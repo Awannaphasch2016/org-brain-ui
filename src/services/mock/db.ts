@@ -1,0 +1,201 @@
+/**
+ * MOCK ONLY — centralized browser persistence for the simulated backend.
+ *
+ * The whole simulated backend state lives in one JSON document stored in
+ * localStorage. Writes are throttled. Other tabs pick up changes through the
+ * `storage` event. Nothing here is imported by UI components.
+ */
+import type {
+  Capability,
+  CodeFile,
+  ConversationEvent,
+  CredentialEntry,
+  DocumentContent,
+  GitHubRepository,
+  HandoffRecord,
+  InputNode,
+  Message,
+  Organization,
+  Project,
+  ProjectId,
+  Question,
+  QuestionDraft,
+  Review,
+  Role,
+  StageKey,
+  User,
+} from "@/domain/types";
+import type { DesignModel } from "./design-model";
+import type { EngineState } from "./engine-types";
+
+export const STORAGE_KEY = "wewebplus.mock.v1";
+
+export interface MockMessage extends Message {
+  /** Full text; `content` reveals it progressively while streaming. */
+  fullText?: string;
+}
+
+export interface MockDocument extends DocumentContent {
+  folderId: string;
+}
+
+export interface MockInputNode extends InputNode {
+  text?: string | null;
+  /** Small binary uploads only (data URL); large binaries keep metadata only. */
+  dataUrl?: string;
+  binary?: boolean;
+  deleted?: boolean;
+  /** Simulated ingestion completes at this epoch ms. */
+  readyAt?: number;
+  /** Ingestion failed after recovery; escalated to the administrator (simulated). */
+  escalated?: boolean;
+}
+
+export interface MockFolder {
+  id: string;
+  parentId: string | null;
+  name: string;
+  description?: string;
+  order: number;
+}
+
+export interface PreviewBuild {
+  buildId: string;
+  verifiedAt: string;
+  model: DesignModel;
+}
+
+export interface MockDb {
+  version: 1;
+  organization: Organization;
+  currentUserId: string;
+  users: User[];
+  roles: Role[];
+  /** Backend-side authorization table. Never consulted by UI code. */
+  roleCapabilities: Record<string, Capability[]>;
+  projects: Record<ProjectId, Project>;
+  messages: Record<string, MockMessage>;
+  questions: Record<string, Question>;
+  drafts: Record<string, QuestionDraft>;
+  reviews: Record<string, Review>;
+  /** reviewId -> userId -> opened document ids */
+  reviewOpens: Record<string, Record<string, string[]>>;
+  documents: Record<string, MockDocument>;
+  deliverableFolders: Record<ProjectId, MockFolder[]>;
+  inputs: Record<string, MockInputNode>;
+  credentials: Record<string, CredentialEntry & { projectId: ProjectId; configureAt?: number }>;
+  credentialRequirements: Record<ProjectId, { name: string; purpose: string }[]>;
+  github: { connected: boolean; login?: string; installationId?: string; repositories: GitHubRepository[] };
+  design: Record<ProjectId, DesignModel>;
+  previews: Record<
+    ProjectId,
+    { design?: PreviewBuild; application?: PreviewBuild; applicationBuilding?: boolean }
+  >;
+  code: Record<ProjectId, Record<string, CodeFile>>;
+  handoff: Record<ProjectId, HandoffRecord>;
+  engine: Record<ProjectId, EngineState>;
+  seq: number;
+}
+
+type DbListener = (event: ConversationEvent | { type: "projects.changed" } | { type: "db.reloaded" }) => void;
+
+let db: MockDb | null = null;
+let seedFactory: (() => MockDb) | null = null;
+const listeners = new Set<DbListener>();
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function registerSeed(factory: () => MockDb) {
+  seedFactory = factory;
+}
+
+function load(): MockDb {
+  if (typeof window !== "undefined") {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as MockDb;
+        if (parsed.version === 1) return parsed;
+      }
+    } catch {
+      // Corrupt or unavailable storage: fall back to a fresh seed.
+    }
+  }
+  if (!seedFactory) throw new Error("Mock seed not registered");
+  return seedFactory();
+}
+
+export function getDb(): MockDb {
+  if (!db) {
+    db = load();
+    if (typeof window !== "undefined") {
+      window.addEventListener("storage", (e) => {
+        if (e.key === STORAGE_KEY && e.newValue) {
+          try {
+            db = JSON.parse(e.newValue) as MockDb;
+            emit({ type: "db.reloaded" });
+          } catch {
+            /* ignore */
+          }
+        }
+      });
+      window.addEventListener("beforeunload", flush);
+    }
+  }
+  return db;
+}
+
+export function flush() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  if (db && typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    } catch {
+      // Quota exceeded — keep running in memory.
+    }
+  }
+}
+
+/** Mark state dirty; persisted with a short throttle. */
+export function persist() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(flush, 250);
+}
+
+export function resetDb() {
+  if (!seedFactory) return;
+  db = seedFactory();
+  flush();
+  emit({ type: "db.reloaded" });
+}
+
+export function subscribeDb(listener: DbListener) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function emit(event: Parameters<DbListener>[0]) {
+  for (const l of listeners) l(event);
+}
+
+export function nextId(prefix: string) {
+  const d = getDb();
+  d.seq += 1;
+  return `${prefix}_${d.seq.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function nowIso() {
+  return new Date().toISOString();
+}
+
+export function clone<T>(value: T): T {
+  return structuredClone(value);
+}
+
+export function stageIndex(stage: StageKey) {
+  return ["intake", "planning", "requirements", "design", "implementation", "testing", "uat", "cicd", "handoff"].indexOf(stage);
+}

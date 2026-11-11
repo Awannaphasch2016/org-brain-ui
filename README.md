@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# WeWebPlus — AI Software Factory frontend
 
-## Getting Started
+Reference frontend for WeWebPlus: a nine-stage Software Factory (Intake → Developer Handoff) with an AI-initiated question/approval protocol, isolated design/application previews, ISO/IEC 29110 work products, project inputs, write-only credentials and two-repository handoff.
 
-First, run the development server:
+All backend behaviour sits behind typed service contracts (`src/services/contracts.ts`). Development runs on stateful **mock adapters** that simulate the factory in the browser; a real backend plugs in through `src/services/http/adapters.ts` without UI changes.
+
+## Run
+
+Requires Node.js 20.9+ (22 LTS recommended).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000
+npm run build      # production build
+npm run lint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Configuration
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Variable | Values | Default |
+|---|---|---|
+| `NEXT_PUBLIC_WEWEBPLUS_ADAPTER` | `mock` \| `http` | `mock` |
+| `NEXT_PUBLIC_WEWEBPLUS_API_URL` | Base URL for the `http` adapter | `/api` |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Trying the mock lifecycle
 
-## Learn More
+Mock mode starts with one sample project, **Riverside Museum Website & CMS**, at Stage 1. Open it from Home, answer the AI's questions, open each deliverable and approve the stage review; the next stage starts automatically. Stage 4 accepts design instructions with selected preview components; Stage 9 approval triggers simulated publication and CI verification, then **Completed**.
 
-To learn more about Next.js, take a look at the following resources:
+State persists in `localStorage` (`wewebplus.mock.v1`). Development-only console helpers:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```js
+__wewebplus.reset()                          // back to the single Stage 1 sample
+__wewebplus.simulateFailure("prj_riverside") // exhausted recovery → Fail state
+__wewebplus.failNextFinalization("prj_riverside")
+__wewebplus.simulateOutage(8000)             // blocking connection screen
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Documentation
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Frontend specification: [`docs/frontend/`](docs/frontend/overview.md) — overview, information architecture, screens and navigation, interactions and states, components, service contracts (for backend implementers), mock behaviour and acceptance criteria.

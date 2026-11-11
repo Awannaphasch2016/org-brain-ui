@@ -1,0 +1,952 @@
+/**
+ * MOCK ONLY — stateful browser-side implementations of every service
+ * contract. Each operation performs the state transition a real backend would
+ * perform, then emits events on the same subscription channels the UI uses.
+ * Operations that would affect external systems (GitHub, secret stores,
+ * notifications) are SIMULATED and say so in user-facing text.
+ */
+import {
+  STAGE_KEYS,
+  type AttentionItem,
+  type Capability,
+  type CodeTreeNode,
+  type ConnectionState,
+  type ConversationEvent,
+  type CredentialEntry,
+  type DeliverableFolder,
+  type DocumentContent,
+  type DocumentSummary,
+  type InputNode,
+  type Message,
+  type PreviewInfo,
+  type Project,
+  type ProjectId,
+  type ProjectSummary,
+  type Question,
+  type Review,
+  type StageKey,
+  type StageView,
+  type StagedInputNode,
+  type UploadInputFile,
+  type WorkspaceTab,
+} from "@/domain/types";
+import type { Locale, WeWebPlusServices } from "../contracts";
+import { ServiceError } from "../errors";
+import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode } from "./db";
+import { applyDecision, haltProject } from "./engine";
+import { instantiateProject } from "./seed";
+
+const latency = <T>(value: T, ms = 60): Promise<T> => new Promise((r) => setTimeout(() => r(clone(value)), ms));
+
+let connectionState: ConnectionState = "online";
+const connectionListeners = new Set<(s: ConnectionState) => void>();
+
+/** Dev helper: simulate a persistent backend outage for `ms` milliseconds. */
+export function simulateOutage(ms: number) {
+  connectionState = "unavailable";
+  connectionListeners.forEach((l) => l(connectionState));
+  setTimeout(() => {
+    connectionState = "online";
+    connectionListeners.forEach((l) => l(connectionState));
+  }, ms);
+}
+
+function guardOnline() {
+  if (connectionState === "unavailable") throw new ServiceError("unavailable", "Backend unavailable");
+}
+
+function me(db: MockDb) {
+  return db.currentUserId;
+}
+
+function project(db: MockDb, pid: ProjectId): Project {
+  guardOnline();
+  const p = db.projects[pid];
+  if (!p) throw new ServiceError("not_found", "Project not found");
+  if (!p.members.some((m) => m.userId === me(db))) throw new ServiceError("permission", "You are not a member of this project");
+  return p;
+}
+
+const TERMINAL = new Set(["completed", "cancelled"]);
+
+function capabilities(db: MockDb, pid: ProjectId): Capability[] {
+  const p = project(db, pid);
+  const m = p.members.find((x) => x.userId === me(db))!;
+  const caps = db.roleCapabilities[m.roleId] ?? [];
+  if (TERMINAL.has(p.status)) return caps.filter((c) => c === "project.view" || c === "settings.view");
+  if (p.status === "failed") return caps.filter((c) => ["project.view", "settings.view", "project.cancel"].includes(c));
+  return caps;
+}
+
+function require(db: MockDb, pid: ProjectId, cap: Capability) {
+  if (!capabilities(db, pid).includes(cap)) throw new ServiceError("permission", "You do not have permission for this action");
+}
+
+const STAGE_TABS: Record<StageKey, WorkspaceTab[]> = {
+  intake: ["deliverables"],
+  planning: ["deliverables"],
+  requirements: ["deliverables"],
+  design: ["preview", "deliverables"],
+  implementation: ["preview", "code", "deliverables"],
+  testing: ["deliverables", "code"],
+  uat: ["preview", "deliverables"],
+  cicd: ["deliverables", "code"],
+  handoff: ["deliverables", "code"],
+};
+
+function attentionItems(db: MockDb): AttentionItem[] {
+  const uid = me(db);
+  const items: AttentionItem[] = [];
+  for (const q of Object.values(db.questions)) {
+    const p = db.projects[q.projectId];
+    if (!p || !p.members.some((m) => m.userId === uid)) continue;
+    const mine = q.assigneeIds.includes(uid);
+    if (q.status === "open" && mine) {
+      items.push({ id: `q:${q.id}`, kind: "question", targetId: q.id, projectId: p.id, projectName: p.name, stage: q.stage, summary: q.title, state: "unanswered", activityAt: q.createdAt });
+    } else if (q.answer?.answeredBy === uid) {
+      items.push({ id: `q:${q.id}`, kind: "question", targetId: q.id, projectId: p.id, projectName: p.name, stage: q.stage, summary: q.title, state: "answered", activityAt: q.answer.answeredAt });
+    }
+  }
+  for (const r of Object.values(db.reviews)) {
+    const p = db.projects[r.projectId];
+    if (!p || !p.members.some((m) => m.userId === uid)) continue;
+    const mine = r.decisions.find((d) => d.userId === uid);
+    const summary = r.kind === "handoff" ? "Approve final handoff" : `Review stage ${STAGE_KEYS.indexOf(r.stage) + 1} deliverables (round ${r.round})`;
+    if (mine) items.push({ id: `r:${r.id}`, kind: "approval", targetId: r.id, projectId: p.id, projectName: p.name, stage: r.stage, summary, state: "answered", activityAt: mine.decidedAt });
+    else if (r.status === "pending" && r.eligibleReviewerIds.includes(uid)) {
+      items.push({ id: `r:${r.id}`, kind: "approval", targetId: r.id, projectId: p.id, projectName: p.name, stage: r.stage, summary, state: "unanswered", activityAt: r.createdAt });
+    }
+  }
+  return items.sort((a, b) => b.activityAt.localeCompare(a.activityAt));
+}
+
+function summary(db: MockDb, p: Project): ProjectSummary {
+  const pending = attentionItems(db).filter((i) => i.projectId === p.id && i.state === "unanswered").length;
+  return {
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    status: p.status,
+    currentStage: p.currentStage,
+    createdAt: p.createdAt,
+    updatedAt: p.updatedAt,
+    lastAccessedAt: p.lastAccessedAt,
+    pendingForMe: pending,
+  };
+}
+
+function stripMessage(m: Message & { fullText?: string }): Message {
+  const { fullText: _f, ...rest } = m;
+  return rest;
+}
+
+function stageOf(db: MockDb, pid: ProjectId, stage: StageKey) {
+  return db.projects[pid].stages[STAGE_KEYS.indexOf(stage)];
+}
+
+function docEditable(db: MockDb, d: DocumentContent) {
+  const caps = capabilities(db, d.projectId);
+  return caps.includes("document.edit") && stageOf(db, d.projectId, d.stage).status === "active" && !d.lockedByAi;
+}
+
+function toDocSummary(db: MockDb, d: DocumentContent): DocumentSummary {
+  const { content: _c, ...rest } = d as DocumentContent & { folderId?: string };
+  const { folderId: _f, ...clean } = rest as typeof rest & { folderId?: string };
+  return { ...clean, editable: docEditable(db, d) };
+}
+
+function toInputNode(db: MockDb, n: MockInputNode): InputNode {
+  const { text: _t, dataUrl: _d, binary: _b, deleted: _x, readyAt: _r, escalated: _e, ...rest } = n;
+  const canManage = capabilities(db, n.projectId).includes("inputs.manage");
+  return { ...rest, editable: Boolean(n.kind === "file" && !n.binary && canManage) };
+}
+
+function liveInputs(db: MockDb, pid: ProjectId) {
+  return Object.values(db.inputs).filter((n) => n.projectId === pid && !n.deleted);
+}
+
+function validateName(name: string) {
+  const n = name.trim();
+  if (!n) throw new ServiceError("validation", "Name is required", { fieldErrors: { name: "required" } });
+  if (/[\\/:*?"<>|]/.test(n)) throw new ServiceError("validation", "Name contains invalid characters", { fieldErrors: { name: "invalid" } });
+  return n;
+}
+
+function uniqueName(siblings: MockInputNode[], name: string) {
+  if (!siblings.some((s) => s.name === name)) return name;
+  const dot = name.lastIndexOf(".");
+  const base = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : "";
+  for (let i = 1; ; i++) {
+    const candidate = `${base} (${i})${ext}`;
+    if (!siblings.some((s) => s.name === candidate)) return candidate;
+  }
+}
+
+function siblingsOf(db: MockDb, pid: ProjectId, parentId: string | null, exclude?: string) {
+  return liveInputs(db, pid).filter((n) => n.parentId === parentId && n.id !== exclude);
+}
+
+const PROCESSING_MS = 1600;
+
+function newFileNode(pid: ProjectId, parentId: string | null, f: UploadInputFile): MockInputNode {
+  const isText = f.text !== null;
+  return {
+    id: nextId("in"),
+    projectId: pid,
+    parentId,
+    kind: "file",
+    name: f.name,
+    mimeType: f.mimeType,
+    size: f.size,
+    processing: "not_ready",
+    readyAt: Date.now() + PROCESSING_MS,
+    editable: isText,
+    text: f.text,
+    binary: !isText,
+    updatedAt: nowIso(),
+  };
+}
+
+function commit(event?: ConversationEvent) {
+  if (event) emit(event);
+  persist();
+}
+
+const repoNamePattern = /^[A-Za-z0-9._-]{1,100}$/;
+export const ISO_SUFFIX = "-iso-29110-deliverables";
+
+export function createMockServices(): WeWebPlusServices {
+  return {
+    adapter: "mock",
+
+    projects: {
+      async list() {
+        guardOnline();
+        const db = getDb();
+        const list = Object.values(db.projects)
+          .filter((p) => p.members.some((m) => m.userId === me(db)))
+          .map((p) => summary(db, p));
+        return latency(list);
+      },
+      async get(pid) {
+        const db = getDb();
+        const p = project(db, pid);
+        return latency({ ...p, pendingForMe: summary(db, p).pendingForMe });
+      },
+      async create(input) {
+        guardOnline();
+        const db = getDb();
+        const fieldErrors: Record<string, string> = {};
+        if (!input.name.trim()) fieldErrors.name = "required";
+        if (!input.members.length) fieldErrors.members = "min_one";
+        const app = input.repositories.application;
+        const iso = input.repositories.isoDeliverables;
+        if (!app || !iso) fieldErrors.repositories = "required";
+        else if (iso.name !== `${app.name}${ISO_SUFFIX}`) fieldErrors.repositories = "naming";
+        if (Object.keys(fieldErrors).length) throw new ServiceError("validation", "Invalid project", { fieldErrors });
+        const slug = input.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "project";
+        const id = `prj_${slug}_${Math.random().toString(36).slice(2, 6)}`;
+        const map = new Map<string, string>();
+        input.inputs.forEach((n) => map.set(n.tempId, nextId("in")));
+        const nodes: Omit<MockInputNode, "projectId">[] = input.inputs.map((n) => ({
+          id: map.get(n.tempId)!,
+          parentId: n.parentTempId ? (map.get(n.parentTempId) ?? null) : null,
+          kind: n.kind,
+          name: n.name,
+          mimeType: n.mimeType,
+          size: n.size,
+          processing: n.kind === "file" ? "not_ready" : undefined,
+          readyAt: n.kind === "file" ? Date.now() + PROCESSING_MS : undefined,
+          editable: n.kind === "file" && n.text != null,
+          text: n.text ?? null,
+          binary: n.kind === "file" && n.text == null,
+          updatedAt: nowIso(),
+        }));
+        const created = instantiateProject(db, id, input, nodes);
+        created.lastAccessedAt = nowIso();
+        emit({ type: "projects.changed" });
+        persist();
+        return latency({ ...created, pendingForMe: 0 }, 300);
+      },
+      async cancel(pid) {
+        const db = getDb();
+        require(db, pid, "project.cancel");
+        const p = db.projects[pid];
+        if (TERMINAL.has(p.status)) throw new ServiceError("validation", "Project is already finished");
+        haltProject(pid);
+        p.status = "cancelled";
+        p.updatedAt = nowIso();
+        const user = db.users.find((u) => u.id === me(db))!;
+        const id = nextId("msg");
+        db.messages[id] = {
+          id,
+          projectId: pid,
+          stage: p.currentStage,
+          kind: "status",
+          author: { type: "system" },
+          content: `Project cancelled by ${user.name}. Execution stopped. No repositories will be published. History and files are preserved read-only.`,
+          createdAt: nowIso(),
+          streaming: false,
+          references: [],
+        };
+        emit({ type: "message.created", projectId: pid, messageId: id });
+        emit({ type: "project.updated", projectId: pid });
+        emit({ type: "projects.changed" });
+        persist();
+        return latency({ ...p, pendingForMe: 0 });
+      },
+      async recordAccess(pid) {
+        const db = getDb();
+        const p = db.projects[pid];
+        if (!p) return;
+        p.lastAccessedAt = nowIso();
+        emit({ type: "projects.changed" });
+        persist();
+      },
+      subscribeList(listener) {
+        return subscribeDb((e) => {
+          if (e.type === "projects.changed" || e.type === "project.updated" || e.type === "db.reloaded" || e.type === "question.updated" || e.type === "review.updated") listener();
+        });
+      },
+    },
+
+    membership: {
+      async getSession() {
+        guardOnline();
+        const db = getDb();
+        return latency({ organization: db.organization, user: db.users.find((u) => u.id === me(db))! }, 0);
+      },
+      async listOrganizationUsers() {
+        return latency(getDb().users);
+      },
+      async listRoles() {
+        return latency(getDb().roles);
+      },
+      async listMembers(pid) {
+        const db = getDb();
+        return latency(project(db, pid).members);
+      },
+      async getAccess(pid) {
+        const db = getDb();
+        const p = project(db, pid);
+        const m = p.members.find((x) => x.userId === me(db))!;
+        return latency({ projectId: pid, userId: me(db), roleId: m.roleId, capabilities: capabilities(db, pid) }, 0);
+      },
+    },
+
+    stages: {
+      async list(pid) {
+        const db = getDb();
+        const p = project(db, pid);
+        return latency(p.stages.map<StageView>((s) => ({ ...s, tabs: STAGE_TABS[s.key], allowsDesignInstructions: s.key === "design" })), 0);
+      },
+      async get(pid, stage) {
+        const db = getDb();
+        const s = stageOf(db, project(db, pid).id, stage);
+        return latency({ ...s, tabs: STAGE_TABS[stage], allowsDesignInstructions: stage === "design" }, 0);
+      },
+    },
+
+    conversation: {
+      async listMessages(pid, stage) {
+        const db = getDb();
+        project(db, pid);
+        const list = Object.values(db.messages)
+          .filter((m) => m.projectId === pid && m.stage === stage)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+          .map(stripMessage);
+        return latency(list, 0);
+      },
+      subscribe(pid, listener) {
+        return subscribeDb((e) => {
+          if (e.type === "db.reloaded") listener({ type: "project.updated", projectId: pid });
+          else if ("projectId" in e && e.projectId === pid) listener(e);
+        });
+      },
+      async sendDesignInstruction(pid, input) {
+        const db = getDb();
+        require(db, pid, "design.instruct");
+        const p = db.projects[pid];
+        if (p.currentStage !== "design") throw new ServiceError("validation", "Design instructions are only accepted during Design / Prototype");
+        if (!input.text.trim()) throw new ServiceError("validation", "Instruction is empty", { fieldErrors: { text: "required" } });
+        const id = nextId("msg");
+        const msg: Message = {
+          id,
+          projectId: pid,
+          stage: "design",
+          kind: "instruction",
+          author: { type: "user", userId: me(db) },
+          content: input.text.trim(),
+          createdAt: nowIso(),
+          streaming: false,
+          references: [],
+          queueStatus: "queued",
+          componentRefs: input.componentRefs,
+        };
+        db.messages[id] = msg;
+        commit({ type: "message.created", projectId: pid, messageId: id });
+        return latency(msg);
+      },
+    },
+
+    questions: {
+      async get(qid) {
+        const db = getDb();
+        const q = db.questions[qid];
+        if (!q) throw new ServiceError("not_found", "Question not found");
+        project(db, q.projectId);
+        return latency(q, 0);
+      },
+      async listForStage(pid, stage) {
+        const db = getDb();
+        project(db, pid);
+        return latency(Object.values(db.questions).filter((q) => q.projectId === pid && q.stage === stage), 0);
+      },
+      async submitAnswer(qid, input) {
+        const db = getDb();
+        const q = db.questions[qid];
+        if (!q) throw new ServiceError("not_found", "Question not found");
+        require(db, q.projectId, "question.answer");
+        if (!q.assigneeIds.includes(me(db))) throw new ServiceError("permission", "This question is not assigned to you");
+        if (q.status === "locked" || q.status === "closed") throw new ServiceError("conflict", "The AI has already resumed with this answer");
+        const v = input.value;
+        if (v.type !== q.type) throw new ServiceError("validation", "Answer type mismatch");
+        if (v.type === "free_text" && !v.text.trim()) throw new ServiceError("validation", "Answer is required", { fieldErrors: { answer: "required" } });
+        if (v.type === "single_choice" && !q.options?.some((o) => o.id === v.optionId)) throw new ServiceError("validation", "Choose an option", { fieldErrors: { answer: "required" } });
+        if (v.type === "multi_choice" && !v.optionIds.length) throw new ServiceError("validation", "Choose at least one option", { fieldErrors: { answer: "min_one" } });
+        for (const a of input.attachmentIds) if (!db.inputs[a]) throw new ServiceError("validation", "Attachment not found");
+        q.answer = { value: v, attachmentIds: input.attachmentIds, answeredBy: me(db), answeredAt: nowIso() };
+        q.status = "answered";
+        q.updatedAt = nowIso();
+        delete db.drafts[`${me(db)}:${qid}`];
+        emit({ type: "question.updated", projectId: q.projectId, questionId: qid });
+        emit({ type: "projects.changed" });
+        persist();
+        return latency(q);
+      },
+      async getDraft(qid) {
+        const db = getDb();
+        return latency(db.drafts[`${me(db)}:${qid}`] ?? null, 0);
+      },
+      async saveDraft(qid, draft) {
+        const db = getDb();
+        db.drafts[`${me(db)}:${qid}`] = { ...draft, savedAt: nowIso() };
+        persist();
+      },
+      async clearDraft(qid) {
+        const db = getDb();
+        delete db.drafts[`${me(db)}:${qid}`];
+        persist();
+      },
+    },
+
+    approvals: {
+      async get(rid) {
+        const db = getDb();
+        const r = db.reviews[rid];
+        if (!r) throw new ServiceError("not_found", "Review not found");
+        project(db, r.projectId);
+        return latency(r, 0);
+      },
+      async listForStage(pid, stage) {
+        const db = getDb();
+        project(db, pid);
+        return latency(
+          Object.values(db.reviews).filter((r) => r.projectId === pid && r.stage === stage).sort((a, b) => a.round - b.round),
+          0,
+        );
+      },
+      async getReviewerContext(rid) {
+        const db = getDb();
+        const r = db.reviews[rid];
+        if (!r) throw new ServiceError("not_found", "Review not found");
+        const caps = capabilities(db, r.projectId);
+        const mine = r.decisions.find((d) => d.userId === me(db));
+        return latency(
+          {
+            reviewId: rid,
+            canDecide: caps.includes("stage.review") && r.status === "pending" && r.eligibleReviewerIds.includes(me(db)) && !mine,
+            openedDocumentIds: db.reviewOpens[rid]?.[me(db)] ?? [],
+            myDecision: mine,
+          },
+          0,
+        );
+      },
+      async recordDocumentOpened(pid, documentId) {
+        const db = getDb();
+        for (const r of Object.values(db.reviews)) {
+          if (r.projectId !== pid || r.status !== "pending" || !r.requiredDocumentIds.includes(documentId)) continue;
+          const opens = (db.reviewOpens[r.id] ??= {});
+          const list = (opens[me(db)] ??= []);
+          if (!list.includes(documentId)) {
+            list.push(documentId);
+            emit({ type: "review.updated", projectId: pid, reviewId: r.id });
+          }
+        }
+        persist();
+      },
+      async approve(rid) {
+        const db = getDb();
+        const r = db.reviews[rid];
+        if (!r) throw new ServiceError("not_found", "Review not found");
+        require(db, r.projectId, "stage.review");
+        if (!r.eligibleReviewerIds.includes(me(db)) || r.status !== "pending") throw new ServiceError("permission", "You cannot decide on this review");
+        const opened = db.reviewOpens[rid]?.[me(db)] ?? [];
+        if (r.requiredDocumentIds.some((d) => !opened.includes(d))) {
+          throw new ServiceError("validation", "Open every required deliverable before approving", { fieldErrors: { documents: "unopened" } });
+        }
+        return latency(applyDecision(rid, me(db), "approved") as Review);
+      },
+      async reject(rid, reason) {
+        const db = getDb();
+        const r = db.reviews[rid];
+        if (!r) throw new ServiceError("not_found", "Review not found");
+        require(db, r.projectId, "stage.review");
+        if (!r.eligibleReviewerIds.includes(me(db)) || r.status !== "pending") throw new ServiceError("permission", "You cannot decide on this review");
+        if (!reason.trim()) throw new ServiceError("validation", "A reason is required", { fieldErrors: { reason: "required" } });
+        return latency(applyDecision(rid, me(db), "rejected", reason.trim()) as Review);
+      },
+    },
+
+    documents: {
+      async getStructure(pid) {
+        const db = getDb();
+        project(db, pid);
+        const folders = db.deliverableFolders[pid] ?? [];
+        const docs = Object.values(db.documents).filter((d) => d.projectId === pid);
+        const build = (parentId: string | null): DeliverableFolder[] =>
+          folders
+            .filter((f) => f.parentId === parentId)
+            .sort((a, b) => a.order - b.order)
+            .map((f) => ({
+              id: f.id,
+              name: f.name,
+              description: f.description,
+              children: build(f.id),
+              documentIds: docs.filter((d) => d.folderId === f.id).map((d) => d.id),
+            }));
+        return latency({ representative: true, root: { id: "root", name: "ISO deliverables", children: build(null), documentIds: [] } }, 0);
+      },
+      async list(pid) {
+        const db = getDb();
+        project(db, pid);
+        return latency(Object.values(db.documents).filter((d) => d.projectId === pid).map((d) => toDocSummary(db, d)), 0);
+      },
+      async get(pid, did) {
+        const db = getDb();
+        project(db, pid);
+        const d = db.documents[did];
+        if (!d || d.projectId !== pid) throw new ServiceError("not_found", "Document not found");
+        const { folderId: _f, ...rest } = d;
+        return latency({ ...rest, editable: docEditable(db, d) }, 0);
+      },
+      async save(pid, did, input) {
+        const db = getDb();
+        require(db, pid, "document.edit");
+        const d = db.documents[did];
+        if (!d || d.projectId !== pid) throw new ServiceError("not_found", "Document not found");
+        if (stageOf(db, pid, d.stage).status !== "active") throw new ServiceError("permission", "Completed-stage documents are read-only");
+        if (d.lockedByAi) throw new ServiceError("conflict", "The AI is editing this document");
+        if (d.version !== input.baseVersion) throw new ServiceError("conflict", "The document changed since you opened it");
+        d.content = input.content;
+        d.version += 1;
+        d.updatedAt = nowIso();
+        d.processing = "not_ready";
+        setTimeout(() => {
+          d.processing = "ready";
+          emit({ type: "documents.updated", projectId: pid });
+          persist();
+        }, 900);
+        commit({ type: "documents.updated", projectId: pid });
+        const { folderId: _f, ...rest } = d;
+        return latency({ ...rest, editable: docEditable(db, d) });
+      },
+      async download(pid, did) {
+        const db = getDb();
+        project(db, pid);
+        const d = db.documents[did];
+        if (!d) throw new ServiceError("not_found", "Document not found");
+        return { filename: `${d.title}.md`, blob: new Blob([d.content], { type: "text/markdown" }) };
+      },
+    },
+
+    inputs: {
+      async list(pid) {
+        const db = getDb();
+        project(db, pid);
+        return latency(liveInputs(db, pid).map((n) => toInputNode(db, n)), 0);
+      },
+      async get(pid, nid) {
+        const db = getDb();
+        project(db, pid);
+        const n = db.inputs[nid];
+        if (!n || n.projectId !== pid || n.deleted) throw new ServiceError("not_found", "File no longer available");
+        return latency({ node: toInputNode(db, n), text: n.text ?? null }, 0);
+      },
+      async createFolder(pid, parentId, name) {
+        const db = getDb();
+        require(db, pid, "inputs.manage");
+        const n = validateName(name);
+        if (siblingsOf(db, pid, parentId).some((s) => s.name === n)) throw new ServiceError("conflict", "An item with this name already exists");
+        const node: MockInputNode = { id: nextId("in"), projectId: pid, parentId, kind: "folder", name: n, editable: false, updatedAt: nowIso() };
+        db.inputs[node.id] = node;
+        commit({ type: "inputs.updated", projectId: pid });
+        return latency(toInputNode(db, node));
+      },
+      async upload(pid, parentId, files, strategy) {
+        const db = getDb();
+        require(db, pid, "inputs.manage");
+        const created: MockInputNode[] = [];
+        for (const f of files) {
+          const siblings = siblingsOf(db, pid, parentId);
+          const existing = siblings.find((s) => s.name === f.name && s.kind === "file");
+          if (existing && !strategy) throw new ServiceError("conflict", `"${f.name}" already exists`, { conflictId: existing.id });
+          if (existing && strategy === "replace") {
+            Object.assign(existing, newFileNode(pid, parentId, f), { id: existing.id });
+            created.push(existing);
+            continue;
+          }
+          const node = newFileNode(pid, parentId, { ...f, name: uniqueName(siblings, f.name) });
+          db.inputs[node.id] = node;
+          created.push(node);
+        }
+        commit({ type: "inputs.updated", projectId: pid });
+        return latency(created.map((n) => toInputNode(db, n)), 200);
+      },
+      async uploadAnswerAttachment(pid, file) {
+        const db = getDb();
+        require(db, pid, "question.answer");
+        let folder = liveInputs(db, pid).find((n) => n.system === "human_answer_attachments");
+        if (!folder) {
+          folder = { id: nextId("in"), projectId: pid, parentId: null, kind: "folder", name: "Human Answer Attachments", system: "human_answer_attachments", editable: false, updatedAt: nowIso() };
+          db.inputs[folder.id] = folder;
+        }
+        const node = newFileNode(pid, folder.id, { ...file, name: uniqueName(siblingsOf(db, pid, folder.id), file.name) });
+        db.inputs[node.id] = node;
+        commit({ type: "inputs.updated", projectId: pid });
+        return latency(toInputNode(db, node), 200);
+      },
+      async rename(pid, nid, name) {
+        const db = getDb();
+        require(db, pid, "inputs.manage");
+        const node = db.inputs[nid];
+        if (!node || node.deleted) throw new ServiceError("not_found", "File no longer available");
+        if (node.system) throw new ServiceError("validation", "System folders cannot be renamed");
+        const n = validateName(name);
+        if (siblingsOf(db, pid, node.parentId, nid).some((s) => s.name === n)) throw new ServiceError("conflict", "An item with this name already exists");
+        node.name = n;
+        node.updatedAt = nowIso();
+        commit({ type: "inputs.updated", projectId: pid });
+        return latency(toInputNode(db, node));
+      },
+      async move(pid, nid, newParentId) {
+        const db = getDb();
+        require(db, pid, "inputs.manage");
+        const node = db.inputs[nid];
+        if (!node || node.deleted) throw new ServiceError("not_found", "File no longer available");
+        if (node.system) throw new ServiceError("validation", "System folders cannot be moved");
+        for (let cur = newParentId; cur; cur = db.inputs[cur]?.parentId ?? null) {
+          if (cur === nid) throw new ServiceError("validation", "A folder cannot be moved into itself");
+        }
+        if (siblingsOf(db, pid, newParentId, nid).some((s) => s.name === node.name)) throw new ServiceError("conflict", "An item with this name already exists in the destination");
+        node.parentId = newParentId;
+        node.updatedAt = nowIso();
+        commit({ type: "inputs.updated", projectId: pid });
+        return latency(toInputNode(db, node));
+      },
+      async remove(pid, nid) {
+        const db = getDb();
+        require(db, pid, "inputs.manage");
+        const node = db.inputs[nid];
+        if (!node || node.deleted) throw new ServiceError("not_found", "File no longer available");
+        if (node.system) throw new ServiceError("validation", "System folders cannot be deleted");
+        const drop = (id: string) => {
+          db.inputs[id].deleted = true;
+          liveInputs(db, pid).filter((c) => c.parentId === id).forEach((c) => drop(c.id));
+        };
+        drop(nid);
+        commit({ type: "inputs.updated", projectId: pid });
+        await latency(null);
+      },
+      async replaceFile(pid, nid, file) {
+        const db = getDb();
+        require(db, pid, "inputs.manage");
+        const node = db.inputs[nid];
+        if (!node || node.deleted || node.kind !== "file") throw new ServiceError("not_found", "File no longer available");
+        Object.assign(node, newFileNode(pid, node.parentId, { ...file, name: node.name }), { id: node.id });
+        commit({ type: "inputs.updated", projectId: pid });
+        return latency(toInputNode(db, node), 200);
+      },
+      async saveText(pid, nid, text) {
+        const db = getDb();
+        require(db, pid, "inputs.manage");
+        const node = db.inputs[nid];
+        if (!node || node.deleted || node.binary) throw new ServiceError("not_found", "File no longer available");
+        node.text = text;
+        node.size = text.length;
+        node.processing = "not_ready";
+        node.readyAt = Date.now() + PROCESSING_MS;
+        node.updatedAt = nowIso();
+        commit({ type: "inputs.updated", projectId: pid });
+        return latency(toInputNode(db, node));
+      },
+      async download(pid, nid) {
+        const db = getDb();
+        project(db, pid);
+        const n = db.inputs[nid];
+        if (!n || n.deleted) throw new ServiceError("not_found", "File no longer available");
+        if (n.dataUrl) {
+          const blob = await (await fetch(n.dataUrl)).blob();
+          return { filename: n.name, blob };
+        }
+        if (n.binary) {
+          // Mock mode keeps only extracted text for binary seed/large files.
+          return { filename: `${n.name}.extracted-text.txt`, blob: new Blob([n.text ?? ""], { type: "text/plain" }) };
+        }
+        return { filename: n.name, blob: new Blob([n.text ?? ""], { type: n.mimeType ?? "text/plain" }) };
+      },
+      async proposeOrganization(files) {
+        // SIMULATED one-time AI organization. Existing folder structures are kept;
+        // loose top-level files are grouped by keywords and file type.
+        const groups: Record<string, RegExp> = {
+          "Terms of Reference": /tor|terms|reference|rfp|scope|contract/i,
+          "Requirements & Specifications": /req|spec|feature|story|annex|functional/i,
+          "Brand & Design": /brand|design|logo|style|figma|guideline|.(png|jpe?g|svg|fig)$/i,
+          "Data & Content": /.(csv|xlsx?|json)$|sitemap|content|inventory|analytics/i,
+        };
+        const out: StagedInputNode[] = files.filter((f) => f.kind === "folder" || f.parentTempId !== null);
+        const folderIds: Record<string, string> = {};
+        for (const f of files.filter((x) => x.kind === "file" && x.parentTempId === null)) {
+          const group = Object.keys(groups).find((g) => groups[g].test(f.name)) ?? "Other References";
+          const existing = out.find((n) => n.kind === "folder" && n.parentTempId === null && n.name === group);
+          if (!folderIds[group]) {
+            folderIds[group] = existing?.tempId ?? `tmp_${Math.random().toString(36).slice(2, 9)}`;
+            if (!existing) out.push({ tempId: folderIds[group], parentTempId: null, kind: "folder", name: group });
+          }
+          out.push({ ...f, parentTempId: folderIds[group] });
+        }
+        return new Promise((r) => setTimeout(() => r(out), 1200));
+      },
+    },
+
+    previews: {
+      async get(pid, target) {
+        const db = getDb();
+        project(db, pid);
+        const pv = db.previews[pid] ?? {};
+        const build = target === "design" ? pv.design : pv.application;
+        // The mock preview runtime reads build data from storage: persist first.
+        flush();
+        const origin = typeof window !== "undefined" ? window.location.origin : "";
+        const info: PreviewInfo = build
+          ? {
+              target,
+              status: "ready",
+              buildId: build.buildId,
+              url: `/preview/runtime.html?project=${encodeURIComponent(pid)}&target=${target}&build=${build.buildId}&host=${encodeURIComponent(origin)}`,
+              origin,
+              verifiedAt: build.verifiedAt,
+              screens: build.model.screens.map((s) => ({ id: s.id, name: s.name, path: s.path })),
+              newerBuildInProgress: target === "application" ? pv.applicationBuilding : false,
+            }
+          : { target, status: "preparing", screens: [] };
+        return latency(info, 0);
+      },
+    },
+
+    code: {
+      async getTree(pid) {
+        const db = getDb();
+        project(db, pid);
+        const root: CodeTreeNode[] = [];
+        for (const path of Object.keys(db.code[pid] ?? {}).sort()) {
+          const parts = path.split("/");
+          let level = root;
+          parts.forEach((part, i) => {
+            const p = parts.slice(0, i + 1).join("/");
+            let node = level.find((n) => n.name === part);
+            if (!node) {
+              node = i === parts.length - 1 ? { path: p, name: part, kind: "file" } : { path: p, name: part, kind: "dir", children: [] };
+              level.push(node);
+            }
+            level = node.children ?? [];
+          });
+        }
+        const sort = (nodes: CodeTreeNode[]) => {
+          nodes.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "dir" ? -1 : 1));
+          nodes.forEach((n) => n.children && sort(n.children));
+        };
+        sort(root);
+        return latency(root, 0);
+      },
+      async getFile(pid, path) {
+        const db = getDb();
+        project(db, pid);
+        const f = db.code[pid]?.[path];
+        if (!f) throw new ServiceError("not_found", "File not found");
+        return latency(f, 0);
+      },
+    },
+
+    github: {
+      async getConnection() {
+        const db = getDb();
+        return latency({ connected: db.github.connected, accountLogin: db.github.login, installationId: db.github.installationId });
+      },
+      async connect() {
+        // SIMULATED GitHub App authorization — no GitHub account is contacted.
+        const db = getDb();
+        db.github.connected = true;
+        db.github.login = "riverside-museum";
+        db.github.installationId = "mock-installation-1";
+        persist();
+        return latency({ connected: true, accountLogin: db.github.login, installationId: db.github.installationId }, 900);
+      },
+      async listRepositories() {
+        const db = getDb();
+        if (!db.github.connected) throw new ServiceError("permission", "Connect GitHub first");
+        return latency(db.github.repositories);
+      },
+      async createRepository(name) {
+        const db = getDb();
+        if (!db.github.connected) throw new ServiceError("permission", "Connect GitHub first");
+        if (!repoNamePattern.test(name)) throw new ServiceError("validation", "Invalid repository name", { fieldErrors: { name: "invalid" } });
+        if (db.github.repositories.some((r) => r.name === name)) throw new ServiceError("conflict", "Repository already exists");
+        const owner = db.github.login!;
+        const repo = { id: `gh_${name}`, owner, name, fullName: `${owner}/${name}`, url: `https://github.com/${owner}/${name}`, private: true, empty: true, accessible: true };
+        db.github.repositories.push(repo);
+        persist();
+        return latency(repo, 500);
+      },
+      async validateRepository(repositoryId, role, appName) {
+        const db = getDb();
+        const r = db.github.repositories.find((x) => x.id === repositoryId);
+        const checks = [
+          { id: "accessible" as const, passed: Boolean(r?.accessible) },
+          { id: "private" as const, passed: Boolean(r?.private) },
+          { id: "empty" as const, passed: Boolean(r?.empty) },
+          ...(role === "iso_deliverables" ? [{ id: "naming" as const, passed: Boolean(r && appName && r.name === `${appName}${ISO_SUFFIX}`) }] : []),
+        ];
+        return latency({ ok: checks.every((c) => c.passed), checks }, 400);
+      },
+    },
+
+    credentials: {
+      async list(pid) {
+        const db = getDb();
+        project(db, pid);
+        const now = Date.now();
+        const list: CredentialEntry[] = Object.values(db.credentials)
+          .filter((c) => c.projectId === pid)
+          .map(({ projectId: _p, configureAt, ...c }) => ({
+            ...c,
+            targets: c.targets.map((t) => ({ ...t, status: t.status === "pending" && configureAt && configureAt <= now ? "configured" : t.status })),
+          }));
+        return latency(list.sort((a, b) => a.name.localeCompare(b.name)), 0);
+      },
+      async listRequirements(pid) {
+        const db = getDb();
+        project(db, pid);
+        const present = new Set(Object.values(db.credentials).filter((c) => c.projectId === pid && c.hasValue).map((c) => c.name));
+        return latency((db.credentialRequirements[pid] ?? []).map((r) => ({ ...r, satisfied: present.has(r.name) })), 0);
+      },
+      async create(pid, input) {
+        const db = getDb();
+        require(db, pid, "credentials.manage");
+        const name = input.name.trim();
+        if (!/^[A-Z][A-Z0-9_]{1,63}$/.test(name)) throw new ServiceError("validation", "Use UPPER_SNAKE_CASE", { fieldErrors: { name: "format" } });
+        if (Object.values(db.credentials).some((c) => c.projectId === pid && c.name === name)) throw new ServiceError("conflict", "A credential with this name exists", { fieldErrors: { name: "duplicate" } });
+        if (!input.value) throw new ServiceError("validation", "A value is required", { fieldErrors: { value: "required" } });
+        // The secret value is intentionally discarded: mock mode never persists raw secrets.
+        const entry = {
+          id: nextId("cred"),
+          projectId: pid,
+          name,
+          description: input.description?.trim() || undefined,
+          hasValue: true,
+          targets: [
+            { system: "github_actions" as const, status: "pending" as const },
+            { system: "aws_secrets_manager" as const, status: "pending" as const },
+          ],
+          updatedAt: nowIso(),
+          configureAt: Date.now() + 1500,
+        };
+        db.credentials[entry.id] = entry;
+        commit({ type: "credentials.updated", projectId: pid });
+        const { projectId: _p, configureAt: _c, ...out } = entry;
+        return latency(out);
+      },
+      async replaceValue(pid, cid, value) {
+        const db = getDb();
+        require(db, pid, "credentials.manage");
+        const c = db.credentials[cid];
+        if (!c || c.projectId !== pid) throw new ServiceError("not_found", "Credential not found");
+        if (!value) throw new ServiceError("validation", "A value is required", { fieldErrors: { value: "required" } });
+        c.hasValue = true;
+        c.updatedAt = nowIso();
+        c.targets = c.targets.map((t) => ({ ...t, status: "pending" }));
+        c.configureAt = Date.now() + 1500;
+        commit({ type: "credentials.updated", projectId: pid });
+        const { projectId: _p, configureAt: _c, ...out } = c;
+        return latency(out);
+      },
+      async remove(pid, cid) {
+        const db = getDb();
+        require(db, pid, "credentials.manage");
+        delete db.credentials[cid];
+        commit({ type: "credentials.updated", projectId: pid });
+        await latency(null);
+      },
+    },
+
+    handoff: {
+      async get(pid) {
+        const db = getDb();
+        project(db, pid);
+        return latency(db.handoff[pid], 0);
+      },
+    },
+
+    attention: {
+      async list() {
+        guardOnline();
+        return latency(attentionItems(getDb()), 0);
+      },
+      subscribe(listener) {
+        return subscribeDb((e) => {
+          if (["projects.changed", "question.updated", "review.updated", "db.reloaded"].includes(e.type)) listener();
+        });
+      },
+    },
+
+    system: {
+      getConnectionState: () => connectionState,
+      subscribeConnection(listener) {
+        connectionListeners.add(listener);
+        return () => connectionListeners.delete(listener);
+      },
+    },
+
+    localization: {
+      getLocale() {
+        try {
+          const v = window.localStorage.getItem("wewebplus.locale");
+          return v === "th" ? "th" : "en";
+        } catch {
+          return "en";
+        }
+      },
+      setLocale(locale: Locale) {
+        try {
+          window.localStorage.setItem("wewebplus.locale", locale);
+        } catch {
+          /* ignore */
+        }
+      },
+      supportedLocales: () => ["en", "th"],
+    },
+  };
+}
+
+export type { Question };

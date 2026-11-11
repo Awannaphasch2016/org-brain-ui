@@ -1,0 +1,97 @@
+# Acceptance Criteria
+
+Checklist of the product acceptance criteria as implemented by this frontend. "Verify" notes assume mock mode (`npm run dev`) with a fresh DB (`__wewebplus.reset()`); see [mock-behavior.md](mock-behavior.md) for the scripted run.
+
+## 1. Product structure
+
+- [ ] **Product name is "WeWebPlus"** everywhere (title, top bar, AI author "WeWebPlus AI"). *Verify:* browser tab title and top-bar logo.
+- [ ] **Single organization, no login/admin/invite screens.** *Verify:* account menu shows user + organization only; Members section says membership is managed by the organization administrator.
+- [ ] **Home lists the user's projects** with status, current stage, 9-step progress and pending count. *Verify:* `/` shows the sample project card.
+- [ ] **Waiting on You** lists questions and approvals across projects, split Unanswered/Answered, with the unanswered count in the top bar. *Verify:* during any question batch, `/waiting` shows the items and the badge count.
+- [ ] **Project workspace = conversation + contextual tabs**; tabs per stage match `StageView.tabs`. *Verify:* Stage 1 shows only Deliverables; Stage 4 shows Preview + Deliverables; Stage 5 Preview + Code + Deliverables.
+- [ ] **Nine stages in fixed order**, completed stages viewable read-only, future stages locked. *Verify:* tracker pills; open a completed stage (history banner) and a locked stage URL (locked message).
+- [ ] **Stages advance automatically** after approval. *Verify:* approve Stage 1 → completion divider and Stage 2 starts.
+- [ ] **Project sidebar** ordered by recent access, searchable, collapsible to an icon rail with tooltips, shows pending indicators. *Verify:* create a second project, switch between them, collapse and hover.
+- [ ] **Project creation**: details, members, two validated GitHub repositories, inputs, one-time AI organization with staged edits, "Approve & Begin Stage 1". *Verify:* pick `marketing-site` (fails Private/Empty) then `customer-portal` + its ISO repo (passes).
+- [ ] **Cancellation** is permanent, confirmed by typing the project name, and leaves the project read-only. *Verify:* Settings → General → Cancel project.
+- [ ] **Scope**: the UI does not present post-handoff provisioning/deployment as done. *Verify:* Stage 8 review shows terraform apply / rolling deployment as "not run"; handoff record says no production release exists.
+
+## 2. Human interaction
+
+- [ ] **AI initiates; conversation is read-only** except Stage 4 design instructions. *Verify:* no composer outside active Stage 4; read-only hint visible.
+- [ ] **Question types** free text, yes/no, single choice, multi choice, with optional note, explanation, references, suggested answer. *Verify:* Stages 1–3 questions.
+- [ ] **Answer lifecycle** open → answered (editable during grace) → locked; closed when no longer relevant. *Verify:* submit, quickly click *Edit answer* and resubmit; after ~3.5 s the lock note appears.
+- [ ] **Drafts** auto-save per user and restore after reload. *Verify:* type a free-text answer, reload, text is restored ("Draft saved").
+- [ ] **Attachments** go to the root "Human Answer Attachments" folder and the AI waits until they are Ready. *Verify:* attach a file to *Content migration volume*; check Project Inputs; attach `corrupt.txt` and observe the AI keeps waiting.
+- [ ] **Grouped questions** render as one card with a title. *Verify:* Stage 4 consistency check.
+- [ ] **Deep links** from Waiting on You scroll to, focus and flash the exact card. *Verify:* click an item; focus ring + pulse on the card.
+- [ ] **Review requires opening every deliverable**; policy all/any shown; simulated co-reviewer clearly flagged. *Verify:* Approve disabled with "x of y opened" until each document is opened.
+- [ ] **Rejection protocol**: reason → clarification (if needed) → restated correction + plan → plan approval → redo → re-review with highlighted changes. *Verify:* reject Stage 2 with "too short", follow the steps; round 2 shows *Changes since previous round* and *Changed* badges.
+- [ ] **Stage 4 design instructions** with component selection/attachment and Queued/Processing/Applied states. *Verify:* select the hero, send "make it larger", watch the pill change and the preview update.
+- [ ] **Consistency check** with grouped questions and side-by-side comparisons; human design decisions are not overridden silently. *Verify:* answer "Yes" to *Design editing*; *Show in preview* flashes the component.
+
+## 3. Documents
+
+- [ ] **ISO deliverables and Project Inputs are separate** views in the Deliverables tab. *Verify:* toggle ISO Deliverables / Project Inputs.
+- [ ] **Representative ISO structure** consumed from `getStructure()` and flagged as representative. *Verify:* notice above the tree.
+- [ ] **Full-width viewer/editor** with Markdown split preview, versioning, download, Back to the originating view. *Verify:* open a document from a review card, edit, save ("Saved as version N"), Back returns to the same stage/tab.
+- [ ] **AI lock and Ready/Not Ready** states visible; locked documents not editable. *Verify:* while "Drafting …" is shown, open the document.
+- [ ] **Completed-stage documents are read-only.** *Verify:* open a Stage 1 document during Stage 2.
+- [ ] **Optimistic concurrency** conflict message. *Verify:* edit the same document in two tabs and save both.
+- [ ] **Project Inputs management**: upload files/folders, drag-and-drop, new folder, rename, move, delete (folder recursive), replace, download, duplicate-name resolution. *Verify:* upload the same file twice → Replace / Keep both.
+- [ ] **Deleted files** show "File no longer available" from historical references. *Verify:* delete an input referenced in Stage 1 messages, click the reference.
+- [ ] **Unsaved-change guards** on editors and the setup wizard (links, Back/Forward, tab close). *Verify:* edit, then click a stage pill → confirm dialog.
+
+## 4. Preview and code
+
+- [ ] **Isolated preview iframe** with typed postMessage contract and origin/source validation. *Verify:* `protocol.ts` / `runtime.html`; messages from other windows are ignored.
+- [ ] **Screen navigation, refresh, full width (Esc exits), open in new tab.** *Verify:* Stage 4 preview toolbar.
+- [ ] **Stage 5 freshness**: only verified builds shown; "A newer build is being verified" while a newer build is in progress; current screen kept on update. *Verify:* watch build-1 → build-2 in Stage 5.
+- [ ] **Stage 7 preview** shows the verified application. *Verify:* Stage 7 Preview tab.
+- [ ] **Code is read-only** and references open the exact file. *Verify:* click the "ci.yml" reference in Stage 8.
+
+## 5. Handoff
+
+- [ ] **Credentials are write-only**, named requirements shown, values never displayed, target status visible (simulated in mock). *Verify:* Settings → Credentials; add the three entries; only "•••••••• Value set" is shown.
+- [ ] **Nothing is published before final approval.** *Verify:* Stage 9 message and Settings → Repositories note.
+- [ ] **Finalizing Handoff → Completed** with repository links, commit SHA and CI link; mock states that no repositories were modified. *Verify:* approve the handoff.
+- [ ] **Finalizing → Fail** shows the failure card and failed status. *Verify:* `__wewebplus.failNextFinalization("prj_riverside")` before approving.
+- [ ] **Completed project is read-only.** *Verify:* banners, no actionable controls, capabilities reduced.
+
+## 6. Technical architecture
+
+- [ ] **UI depends only on service contracts**; adapters selected by `NEXT_PUBLIC_WEWEBPLUS_ADAPTER`. *Verify:* no component imports `services/mock` or `services/http` (`grep -r "services/mock" src/components` is empty).
+- [ ] **Uniform `ServiceError` codes** (validation, permission, not_found, conflict, unavailable). *Verify:* `src/services/errors.ts`; both adapters throw it.
+- [ ] **Backend-computed capabilities**; no role-name checks in UI; terminal projects return read-only capabilities. *Verify:* `useProject().can` is the only gate; cancel the project and observe actions disappear.
+- [ ] **Live updates via subscriptions** (SSE in http adapter). *Verify:* open the same project in two tabs; answers appear in both.
+- [ ] **Mock persistence and resumability**: refresh mid-stream resumes. *Verify:* reload while the AI is writing.
+- [ ] **Failure state** and **connection-outage screen**. *Verify:* `__wewebplus.simulateFailure("prj_riverside")`, `__wewebplus.simulateOutage(5000)`.
+- [ ] **Build succeeds.** *Verify:* `npm run build`.
+
+## 7. Visual quality
+
+- [ ] Consistent light theme from design tokens in `globals.css`; status colours consistent (badges, sidebar dots, review/verification icons).
+- [ ] Loading, empty and error states on every data view (`LoadingState`, `EmptyState`, `ErrorState`).
+- [ ] Previous data kept during reloads (no flicker) — `useLive`.
+- [ ] Fixed-width workspace panel (600 px, 720 px at 2xl) with optional full-width preview; long names truncate.
+*Verify:* walk through all screens at 1280 px and 1920 px widths.
+
+## 8. Localization
+
+- [ ] **English and Thai** with typed dictionaries; Thai must match the English shape (compile-time). *Verify:* switch language in the top bar; `npx tsc --noEmit` fails if a key is missing.
+- [ ] Language persists across reloads (`wewebplus.locale`) and sets `<html lang>`.
+- [ ] Dates and relative times localized (`th-TH` / `en-GB`). *Verify:* message timestamps' tooltips.
+- [ ] Noto Sans Thai font for Thai text.
+- Note: AI-generated content (messages, questions, documents) comes from the backend in its own language and is not translated by the UI.
+
+## 9. Accessibility
+
+- [ ] Skip link to `#main`; landmark regions (`header`, `nav`, `main`, `aside`, labelled sections).
+- [ ] Keyboard access to everything; visible focus ring (`:focus-visible`); tree views with `role="tree"` and Move actions as keyboard alternative to drag-and-drop.
+- [ ] Live regions: finished AI messages announced politely; status messages use `role="status"`; errors use `role="alert"`.
+- [ ] Form fields labelled; invalid fields with `aria-invalid` and described errors.
+- [ ] Dialogs (Radix) trap focus; connection screen is an `alertdialog` and makes the app `inert`.
+- [ ] Wizard moves focus to each step heading; deep-linked cards receive focus.
+- [ ] Icon-only buttons have `aria-label`s and tooltips; collapsed sidebar items expose full name, status and pending count.
+- [ ] `prefers-reduced-motion` disables animations (spinners, flash).
+*Verify:* keyboard-only walkthrough of answering a question, approving a review and editing a document; screen-reader spot check of the conversation.

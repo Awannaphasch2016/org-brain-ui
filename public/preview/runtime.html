@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preview</title>
+<!--
+  MOCK preview runtime. Renders the simulated generated website in an isolated
+  document (own DOM and styles, no shared component tree with WeWebPlus).
+  Communicates with the host only through the typed postMessage contract in
+  src/components/preview/protocol.ts and validates origin + source window.
+-->
+<style>
+  :root { --accent: #1d4ed8; --ink: #1f2430; --muted: #5d6475; --line: #e6e8ee; --soft: #f6f7fa; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.55 Georgia, "Times New Roman", serif; color: var(--ink); background: #fff; }
+  .sans { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  [data-wwp-id] { position: relative; }
+  .hidden-note { display: none; }
+  body.selectable [data-wwp-id] { cursor: pointer; }
+  body.selectable [data-wwp-id]:hover { outline: 2px dashed rgba(29, 78, 216, .55); outline-offset: -2px; }
+  [data-wwp-id].wwp-selected { outline: 3px solid #2563eb !important; outline-offset: -3px; }
+  [data-wwp-id].wwp-selected::after { content: attr(data-wwp-label); position: absolute; top: 4px; right: 4px; background: #2563eb; color: #fff; font: 600 11px/1 system-ui, sans-serif; padding: 4px 6px; border-radius: 4px; z-index: 5; }
+  [data-wwp-id].wwp-flash { animation: flash 1.4s ease-out 2; }
+  @keyframes flash { 0% { box-shadow: inset 0 0 0 4px #f59e0b; } 100% { box-shadow: inset 0 0 0 4px transparent; } }
+  nav.site { display: flex; align-items: center; gap: 28px; padding: 18px 40px; border-bottom: 1px solid var(--line); }
+  nav.site .brand { font-weight: 700; font-size: 19px; letter-spacing: .2px; margin-right: auto; }
+  nav.site a { color: var(--ink); text-decoration: none; font: 500 14px system-ui, sans-serif; }
+  nav.site a.active { color: var(--accent); }
+  .hero { padding: 72px 40px 64px; background: linear-gradient(135deg, var(--accent), #0b1f4d); color: #fff; }
+  .hero h1 { font-size: 42px; line-height: 1.15; margin: 0 0 14px; max-width: 640px; font-weight: 600; }
+  .hero p { font-size: 18px; opacity: .88; margin: 0 0 28px; max-width: 560px; }
+  .btn { display: inline-block; padding: 12px 22px; border-radius: 999px; font: 600 14px system-ui, sans-serif; border: 0; cursor: pointer; text-decoration: none; }
+  .btn.primary { background: #fff; color: var(--accent); }
+  .btn.solid { background: var(--accent); color: #fff; }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  section.block { padding: 40px; }
+  section.block h2 { font-size: 26px; margin: 0 0 20px; font-weight: 600; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
+  .card .img { height: 120px; background: linear-gradient(120deg, #dbe4ff, #f3e8d6); }
+  .card .body { padding: 14px 16px; font-weight: 600; }
+  .card .meta { font: 13px system-ui, sans-serif; color: var(--muted); margin-top: 4px; font-weight: 400; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .chip { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); font: 500 13px system-ui, sans-serif; background: #fff; }
+  .chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .daterange { display: inline-flex; gap: 8px; align-items: center; font: 13px system-ui, sans-serif; color: var(--muted); margin-left: 12px; }
+  .daterange span { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; background: var(--soft); }
+  .info { margin: 0 40px 40px; padding: 24px 28px; border-radius: 12px; background: var(--soft); border: 1px solid var(--line); }
+  .info h2 { margin: 0 0 6px; font-size: 22px; }
+  table.hours { border-collapse: collapse; width: 100%; max-width: 560px; font: 14px system-ui, sans-serif; }
+  table.hours td { border-bottom: 1px solid var(--line); padding: 10px 4px; }
+  table.hours td:last-child { text-align: right; font-weight: 600; }
+  .cta { margin: 0 40px 40px; padding: 28px; border-radius: 12px; border: 1px dashed var(--accent); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  form.editor { max-width: 640px; display: grid; gap: 14px; font-family: system-ui, sans-serif; }
+  form.editor label { font-size: 13px; font-weight: 600; display: grid; gap: 6px; }
+  form.editor .field { border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px; background: var(--soft); color: var(--muted); font-size: 13px; }
+  form.editor .actions { display: flex; gap: 10px; margin-top: 6px; }
+  footer.site { padding: 26px 40px; border-top: 1px solid var(--line); font: 13px system-ui, sans-serif; color: var(--muted); display: flex; gap: 20px; justify-content: space-between; }
+  footer.site a { color: var(--accent); }
+  .size-lg h1, .size-lg h2 { transform-origin: left; font-size: 1.25em; }
+  .size-lg .btn { padding: 15px 28px; font-size: 16px; }
+  .size-sm { font-size: 13px; }
+  .emphasis { box-shadow: inset 0 0 0 3px var(--accent); }
+  .admin-bar { background: #111827; color: #e5e7eb; font: 600 12px system-ui, sans-serif; padding: 8px 40px; letter-spacing: .4px; }
+  .unavailable { font: 14px system-ui, sans-serif; color: var(--muted); padding: 60px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function () {
+  "use strict";
+  var qs = new URLSearchParams(location.search);
+  var project = qs.get("project");
+  var target = qs.get("target") === "application" ? "application" : "design";
+  var hostOrigin = qs.get("host") || "";
+  var framed = window.parent !== window && !qs.get("standalone");
+  var screenId = qs.get("screen") || "home";
+  var selectable = false;
+  var selected = [];
+  var NAV = { "Home": "home", "Exhibitions": "exhibitions", "Visit": "visit", "CMS": "cms" };
+
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+  function loadModel() {
+    // MOCK: simulated build data lives in the mock backend's browser storage.
+    try {
+      var db = JSON.parse(localStorage.getItem("wewebplus.mock.v1"));
+      var pv = db.previews[project] || {};
+      var build = target === "design" ? pv.design : pv.application;
+      return build ? build.model : null;
+    } catch (e) { return null; }
+  }
+  var model = loadModel();
+
+  function post(type, payload) {
+    if (!framed || !hostOrigin) return;
+    var msg = Object.assign({ source: "wewebplus-preview", type: type }, payload);
+    window.parent.postMessage(msg, hostOrigin);
+  }
+
+  function wrap(c, screen, inner, extraClass) {
+    var cls = [extraClass || "", c.props.size ? "size-" + c.props.size : "", c.props.emphasis ? "emphasis" : ""].join(" ");
+    var style = c.props.accent ? ' style="--accent:' + esc(c.props.accent) + '"' : "";
+    return '<div data-wwp-id="' + esc(c.id) + '" data-wwp-type="' + esc(c.type) + '" data-wwp-label="' + esc(c.label) + '" data-wwp-screen="' + esc(screen.id) + '" class="' + cls + '"' + style + ">" + inner + "</div>";
+  }
+
+  function renderComponent(c, screen) {
+    var p = c.props;
+    switch (c.type) {
+      case "nav":
+        return wrap(c, screen, (screen.id === "cms" ? '<div class="admin-bar">CMS · ' + esc(model.siteName) + "</div>" : "") +
+          '<nav class="site"><span class="brand">' + esc(model.siteName) + "</span>" +
+          (p.items || []).map(function (i) { return '<a href="#" data-nav="' + esc(NAV[i] || "home") + '" class="' + (NAV[i] === screen.id ? "active" : "") + '">' + esc(i) + "</a>"; }).join("") + "</nav>");
+      case "hero":
+        return wrap(c, screen, '<header class="hero"><h1>' + esc(p.title) + "</h1><p>" + esc(p.subtitle) + '</p><a class="btn primary" href="#" data-nav="visit">' + esc(p.cta) + "</a></header>");
+      case "cards":
+        return wrap(c, screen, '<section class="block">' + (p.title ? "<h2>" + esc(p.title) + "</h2>" : "") + '<div class="cards">' +
+          (p.items || []).map(function (i, n) { return '<div class="card"><div class="img" style="filter:hue-rotate(' + (n * 35) + 'deg)"></div><div class="body">' + esc(i) + '<div class="meta">' + (n % 2 ? "Until 30 June 2026" : "Now showing") + "</div></div></div>"; }).join("") + "</div></section>");
+      case "filters":
+        return wrap(c, screen, '<section class="block" style="padding-bottom:0"><h2>' + esc(p.title) + '</h2><div class="chips sans">' +
+          (p.options || []).map(function (o, n) { return '<span class="chip ' + (n === 0 ? "on" : "") + '">' + esc(o) + "</span>"; }).join("") +
+          (p.date ? '<span class="daterange">Date range <span>01 Mar 2026</span>–<span>31 Mar 2026</span></span>' : "") + "</div></section>");
+      case "info":
+        return wrap(c, screen, '<div class="info"><h2>' + esc(p.title) + '</h2><div class="sans">' + esc(p.text) + "</div></div>");
+      case "table":
+        return wrap(c, screen, '<section class="block"><h2>' + esc(p.title) + '</h2><table class="hours">' +
+          (p.rows || []).map(function (r) { var x = String(r).split("|"); return "<tr><td>" + esc(x[0]) + "</td><td>" + esc(x[1]) + "</td></tr>"; }).join("") + "</table></section>");
+      case "cta":
+        return wrap(c, screen, '<div class="cta"><span class="sans">' + esc(p.text) + '</span><a class="btn solid" href="#">' + esc(p.cta) + "</a></div>");
+      case "form":
+        return wrap(c, screen, '<section class="block"><h2>' + esc(p.title) + '</h2><form class="editor" onsubmit="return false">' +
+          (p.fields || []).map(function (f) { return "<label>" + esc(f) + '<span class="field">' + esc(f) + "…</span></label>"; }).join("") +
+          '<div class="actions"><button class="btn solid" type="button">' + esc(p.primary) + '</button><button class="btn ghost" type="button">' + esc(p.secondary) + "</button></div></form></section>");
+      case "footer":
+        return wrap(c, screen, '<footer class="site"><span>' + esc(p.text) + "</span>" + (p.accessibilityLink ? '<a href="#">Accessibility statement</a>' : "") + "</footer>");
+      default:
+        return "";
+    }
+  }
+
+  function currentScreen() {
+    return model.screens.filter(function (s) { return s.id === screenId; })[0] || model.screens[0];
+  }
+
+  function render() {
+    var app = document.getElementById("app");
+    if (!model) { app.innerHTML = '<div class="unavailable">Preview build unavailable.</div>'; return; }
+    document.documentElement.style.setProperty("--accent", model.accent || "#1d4ed8");
+    var screen = currentScreen();
+    screenId = screen.id;
+    document.title = screen.name + " · " + model.siteName;
+    app.innerHTML = screen.components.filter(function (c) { return !c.hidden; }).map(function (c) { return renderComponent(c, screen); }).join("");
+    applyHighlight();
+  }
+
+  function applyHighlight() {
+    var nodes = document.querySelectorAll("[data-wwp-id]");
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].classList.toggle("wwp-selected", selected.indexOf(nodes[i].getAttribute("data-wwp-id")) > -1);
+    }
+  }
+
+  function navigate(id, notify) {
+    if (!model || !model.screens.some(function (s) { return s.id === id; })) return;
+    screenId = id;
+    render();
+    window.scrollTo(0, 0);
+    if (notify) post("navigated", { screenId: screenId, path: currentScreen().path });
+  }
+
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (selectable) {
+      var el = t.closest("[data-wwp-id]");
+      e.preventDefault();
+      if (!el) return;
+      var id = el.getAttribute("data-wwp-id");
+      var additive = e.ctrlKey || e.metaKey || e.shiftKey;
+      if (additive) {
+        selected = selected.indexOf(id) > -1 ? selected.filter(function (x) { return x !== id; }) : selected.concat([id]);
+      } else {
+        selected = selected.length === 1 && selected[0] === id ? [] : [id];
+      }
+      applyHighlight();
+      post("selection", {
+        components: selected.map(function (sid) {
+          var n = document.querySelector('[data-wwp-id="' + sid + '"]');
+          return { componentId: sid, screenId: screenId, label: n ? n.getAttribute("data-wwp-label") : sid, componentType: n ? n.getAttribute("data-wwp-type") : "unknown" };
+        })
+      });
+      return;
+    }
+    var link = t.closest("[data-nav]");
+    if (link) { e.preventDefault(); navigate(link.getAttribute("data-nav"), true); }
+    else if (t.closest("a")) e.preventDefault();
+  });
+
+  window.addEventListener("message", function (e) {
+    // Accept only the parent window at the declared host origin.
+    if (!framed || e.source !== window.parent || e.origin !== hostOrigin) return;
+    var d = e.data;
+    if (!d || d.source !== "wewebplus-host") return;
+    if (d.type === "configure") { selectable = !!d.selectable; document.body.classList.toggle("selectable", selectable); }
+    else if (d.type === "navigate" && typeof d.screenId === "string") { selected = []; navigate(d.screenId, true); }
+    else if (d.type === "highlight" && Array.isArray(d.componentIds)) { selected = d.componentIds.filter(function (x) { return typeof x === "string"; }); applyHighlight(); }
+    else if (d.type === "flash" && typeof d.componentId === "string") {
+      var el = document.querySelector('[data-wwp-id="' + CSS.escape(d.componentId) + '"]');
+      if (el) { el.scrollIntoView({ block: "center" }); el.classList.remove("wwp-flash"); void el.offsetWidth; el.classList.add("wwp-flash"); }
+    }
+  });
+
+  render();
+  if (model) post("ready", { screenId: screenId, path: currentScreen().path });
+})();
+</script>
+</body>
+</html>
