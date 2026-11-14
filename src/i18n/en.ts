@@ -177,6 +177,7 @@ export const en = {
     draftSaved: "Draft saved",
     closed: "No longer needs an answer.",
     notAssigned: "Assigned to other project members.",
+    waitingFor: "Waiting for {names} to answer.",
     errorRequired: "Please provide an answer.",
     errorChoose: "Please choose an option.",
     errorChooseMany: "Please choose at least one option.",

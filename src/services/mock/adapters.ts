@@ -32,11 +32,14 @@ import {
 } from "@/domain/types";
 import type { Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError } from "../errors";
-import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode } from "./db";
+import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode, type MockMessage } from "./db";
 import { applyDecision, haltProject } from "./engine";
+import { L, currentLang, localizeDeep, tx } from "./l10n";
 import { instantiateProject } from "./seed";
 
-const latency = <T>(value: T, ms = 60): Promise<T> => new Promise((r) => setTimeout(() => r(clone(value)), ms));
+/** Simulated network latency. Bilingual mock text is resolved to the selected UI language here. */
+const latency = <T>(value: T, ms = 60): Promise<T> =>
+  new Promise((r) => setTimeout(() => r(localizeDeep(clone(value), currentLang())), ms));
 
 let connectionState: ConnectionState = "online";
 const connectionListeners = new Set<(s: ConnectionState) => void>();
@@ -111,7 +114,11 @@ function attentionItems(db: MockDb): AttentionItem[] {
     const p = db.projects[r.projectId];
     if (!p || !p.members.some((m) => m.userId === uid)) continue;
     const mine = r.decisions.find((d) => d.userId === uid);
-    const summary = r.kind === "handoff" ? "Approve final handoff" : `Review stage ${STAGE_KEYS.indexOf(r.stage) + 1} deliverables (round ${r.round})`;
+    const n = STAGE_KEYS.indexOf(r.stage) + 1;
+    const summary =
+      r.kind === "handoff"
+        ? L("อนุมัติการส่งมอบขั้นสุดท้าย", "Approve final handoff")
+        : L(`ตรวจทานผลงานขั้นที่ ${n} (รอบที่ ${r.round})`, `Review stage ${n} deliverables (round ${r.round})`);
     if (mine) items.push({ id: `r:${r.id}`, kind: "approval", targetId: r.id, projectId: p.id, projectName: p.name, stage: r.stage, summary, state: "answered", activityAt: mine.decidedAt });
     else if (r.status === "pending" && r.eligibleReviewerIds.includes(uid)) {
       items.push({ id: `r:${r.id}`, kind: "approval", targetId: r.id, projectId: p.id, projectName: p.name, stage: r.stage, summary, state: "unanswered", activityAt: r.createdAt });
@@ -135,9 +142,16 @@ function summary(db: MockDb, p: Project): ProjectSummary {
   };
 }
 
-function stripMessage(m: Message & { fullText?: string }): Message {
-  const { fullText: _f, ...rest } = m;
+function stripMessage(m: MockMessage): Message {
+  const { streamStartAt: _s, streamEndAt: _e, ...rest } = m;
   return rest;
+}
+
+/** While streaming, reveal the localized text in proportion to elapsed time. */
+function revealStreaming(m: MockMessage, localized: Message, now: number): Message {
+  if (!m.streaming || !m.streamStartAt || !m.streamEndAt) return localized;
+  const ratio = Math.min(1, Math.max(0, (now - m.streamStartAt) / (m.streamEndAt - m.streamStartAt)));
+  return { ...localized, content: localized.content.slice(0, Math.ceil(localized.content.length * ratio)) };
 }
 
 function stageOf(db: MockDb, pid: ProjectId, stage: StageKey) {
@@ -285,7 +299,10 @@ export function createMockServices(): WeWebPlusServices {
           stage: p.currentStage,
           kind: "status",
           author: { type: "system" },
-          content: `Project cancelled by ${user.name}. Execution stopped. No repositories will be published. History and files are preserved read-only.`,
+          content: L(
+            `${user.name} ยกเลิกโครงการแล้ว การทำงานหยุดลง จะไม่มีการเผยแพร่รีโพสิทอรีใด ๆ ประวัติและไฟล์ยังคงอยู่แบบอ่านอย่างเดียว`,
+            `Project cancelled by ${user.name}. Execution stopped. No repositories will be published. History and files are preserved read-only.`,
+          ),
           createdAt: nowIso(),
           streaming: false,
           references: [],
@@ -352,11 +369,12 @@ export function createMockServices(): WeWebPlusServices {
       async listMessages(pid, stage) {
         const db = getDb();
         project(db, pid);
-        const list = Object.values(db.messages)
+        const raw = Object.values(db.messages)
           .filter((m) => m.projectId === pid && m.stage === stage)
-          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
-          .map(stripMessage);
-        return latency(list, 0);
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+        const localized = await latency(raw.map(stripMessage), 0);
+        const now = Date.now();
+        return localized.map((m, i) => revealStreaming(raw[i], m, now));
       },
       subscribe(pid, listener) {
         return subscribeDb((e) => {
@@ -567,7 +585,8 @@ export function createMockServices(): WeWebPlusServices {
         project(db, pid);
         const d = db.documents[did];
         if (!d) throw new ServiceError("not_found", "Document not found");
-        return { filename: `${d.title}.md`, blob: new Blob([d.content], { type: "text/markdown" }) };
+        const lang = currentLang();
+        return { filename: `${tx(d.title, lang)}.md`, blob: new Blob([tx(d.content, lang)], { type: "text/markdown" }) };
       },
     },
 
@@ -702,23 +721,25 @@ export function createMockServices(): WeWebPlusServices {
         }
         if (n.binary) {
           // Mock mode keeps only extracted text for binary seed/large files.
-          return { filename: `${n.name}.extracted-text.txt`, blob: new Blob([n.text ?? ""], { type: "text/plain" }) };
+          return { filename: `${n.name}.extracted-text.txt`, blob: new Blob([tx(n.text, currentLang())], { type: "text/plain" }) };
         }
-        return { filename: n.name, blob: new Blob([n.text ?? ""], { type: n.mimeType ?? "text/plain" }) };
+        return { filename: n.name, blob: new Blob([tx(n.text, currentLang())], { type: n.mimeType ?? "text/plain" }) };
       },
       async proposeOrganization(files) {
         // SIMULATED one-time AI organization. Existing folder structures are kept;
         // loose top-level files are grouped by keywords and file type.
+        const th = currentLang() === "th";
         const groups: Record<string, RegExp> = {
-          "Terms of Reference": /tor|terms|reference|rfp|scope|contract/i,
-          "Requirements & Specifications": /req|spec|feature|story|annex|functional/i,
-          "Brand & Design": /brand|design|logo|style|figma|guideline|.(png|jpe?g|svg|fig)$/i,
-          "Data & Content": /.(csv|xlsx?|json)$|sitemap|content|inventory|analytics/i,
+          [th ? "ขอบเขตงาน (TOR)" : "Terms of Reference"]: /(^|[^a-z])tor([^a-z]|$)|terms|reference|rfp|scope|contract|ขอบเขต|ทีโออาร์|สัญญา/i,
+          [th ? "ความต้องการและข้อกำหนด" : "Requirements & Specifications"]: /req|spec|feature|story|annex|functional|ความต้องการ|ข้อกำหนด|ภาคผนวก/i,
+          [th ? "แบรนด์และการออกแบบ" : "Brand & Design"]: /brand|design|logo|style|figma|guideline|แบรนด์|อัตลักษณ์|ออกแบบ|\.(png|jpe?g|svg|fig)$/i,
+          [th ? "ข้อมูลและเนื้อหา" : "Data & Content"]: /\.(csv|xlsx?|json)$|sitemap|content|inventory|analytics|เนื้อหา|แผนผัง|สถิติ/i,
         };
+        const other = th ? "เอกสารอ้างอิงอื่น ๆ" : "Other References";
         const out: StagedInputNode[] = files.filter((f) => f.kind === "folder" || f.parentTempId !== null);
         const folderIds: Record<string, string> = {};
         for (const f of files.filter((x) => x.kind === "file" && x.parentTempId === null)) {
-          const group = Object.keys(groups).find((g) => groups[g].test(f.name)) ?? "Other References";
+          const group = Object.keys(groups).find((g) => groups[g].test(f.name)) ?? other;
           const existing = out.find((n) => n.kind === "folder" && n.parentTempId === null && n.name === group);
           if (!folderIds[group]) {
             folderIds[group] = existing?.tempId ?? `tmp_${Math.random().toString(36).slice(2, 9)}`;
@@ -744,7 +765,7 @@ export function createMockServices(): WeWebPlusServices {
               target,
               status: "ready",
               buildId: build.buildId,
-              url: `/preview/runtime.html?project=${encodeURIComponent(pid)}&target=${target}&build=${build.buildId}&host=${encodeURIComponent(origin)}`,
+              url: `/preview/runtime.html?project=${encodeURIComponent(pid)}&target=${target}&build=${build.buildId}&lang=${currentLang()}&host=${encodeURIComponent(origin)}`,
               origin,
               verifiedAt: build.verifiedAt,
               screens: build.model.screens.map((s) => ({ id: s.id, name: s.name, path: s.path })),

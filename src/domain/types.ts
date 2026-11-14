@@ -278,6 +278,8 @@ export interface Answer {
   attachmentIds: InputNodeId[];
   answeredBy: UserId;
   answeredAt: ISODateString;
+  /** Present when produced by mock simulation of another member, never by a real user. */
+  simulated?: boolean;
 }
 
 export interface Comparison {

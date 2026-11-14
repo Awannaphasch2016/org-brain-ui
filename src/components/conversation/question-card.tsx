@@ -290,7 +290,10 @@ export function QuestionCard({ question: q, nested }: { question: Question; nest
           <p className="whitespace-pre-wrap text-sm">{valueToText(t, q, q.answer.value)}</p>
           <AttachmentList ids={q.answer.attachmentIds} nodeById={nodeById} />
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span>{t("question.answeredBy", { name: answeredBy?.name ?? "—" })}</span>
+            <span>
+              {t("question.answeredBy", { name: answeredBy?.name ?? "—" })}
+              {q.answer.simulated && <span className="ml-1.5 rounded bg-muted px-1 text-[10px]">{t("common.simulated")}</span>}
+            </span>
             {q.status === "locked" ? (
               <span className="inline-flex items-center gap-1">
                 <Lock className="size-3" aria-hidden />
@@ -310,7 +313,14 @@ export function QuestionCard({ question: q, nested }: { question: Question; nest
       ) : q.status === "closed" ? (
         <p className="mt-3 text-sm text-muted-foreground">{t("question.closed")}</p>
       ) : !canAnswer && !ws.historical ? (
-        <p className="mt-3 text-sm text-muted-foreground">{assigned ? t("errors.permission") : t("question.notAssigned")}</p>
+        assigned ? (
+          <p className="mt-3 text-sm text-muted-foreground">{t("errors.permission")}</p>
+        ) : (
+          <p role="status" className="mt-3 flex items-center gap-2 rounded-md border border-dashed border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning">
+            <Loader2 className="size-3.5 animate-spin" aria-hidden />
+            {t("question.waitingFor", { names: q.assigneeIds.map((u) => userById(u)?.name ?? u).join(", ") })}
+          </p>
+        )
       ) : null}
     </div>
   );

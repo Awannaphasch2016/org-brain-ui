@@ -67,7 +67,14 @@ export function CreateProjectWizard() {
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [members, setMembers] = useState<ProjectMember[]>([{ userId: session.user.id, roleId: roles[0]?.id ?? "" }]);
+  const { users } = useSession();
+  const [members, setMembers] = useState<ProjectMember[]>(() => {
+    const others = users.filter((u) => u.id !== session.user.id).slice(0, 2);
+    return [
+      { userId: session.user.id, roleId: roles[0]?.id ?? "" },
+      ...others.map((u, i) => ({ userId: u.id, roleId: roles[Math.min(i + 1, roles.length - 1)]?.id ?? "" })),
+    ];
+  });
   const [appRepo, setAppRepo] = useState<GitHubRepository | null>(null);
   const [isoRepo, setIsoRepo] = useState<GitHubRepository | null>(null);
   const [appValidation, setAppValidation] = useState<RepositoryValidation | null>(null);
@@ -80,7 +87,7 @@ export function CreateProjectWizard() {
   const [done, setDone] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  const dirty = !done && (name !== "" || description !== "" || inputs.length > 0 || appRepo !== null || members.length !== 1);
+  const dirty = !done && (name !== "" || description !== "" || inputs.length > 0 || appRepo !== null);
   const releaseGuard = useNavigationGuard(dirty, t("create.leave"));
 
   useEffect(() => {

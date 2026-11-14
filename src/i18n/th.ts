@@ -146,7 +146,7 @@ export const th: Dictionary = {
   },
   composer: {
     label: "คำสั่งแก้ไขการออกแบบ",
-    placeholder: "อธิบายการแก้ไขการออกแบบ เช่น ให้ปุ่มบนแบนเนอร์เขียนว่า \"Book tickets\"",
+    placeholder: "อธิบายการแก้ไขการออกแบบ เช่น ให้ปุ่มบนแบนเนอร์เขียนว่า \"จองตั๋ว\"",
     send: "ส่งคำสั่ง",
     attached: "คอมโพเนนต์ที่แนบ",
     removeAttachment: "นำ {label} ออก",
@@ -179,6 +179,7 @@ export const th: Dictionary = {
     draftSaved: "บันทึกฉบับร่างแล้ว",
     closed: "ไม่จำเป็นต้องตอบแล้ว",
     notAssigned: "มอบหมายให้สมาชิกคนอื่นในโครงการ",
+    waitingFor: "รอ {names} ตอบคำถามนี้",
     errorRequired: "โปรดระบุคำตอบ",
     errorChoose: "โปรดเลือกตัวเลือก",
     errorChooseMany: "โปรดเลือกอย่างน้อยหนึ่งตัวเลือก",
