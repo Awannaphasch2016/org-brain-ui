@@ -14,6 +14,7 @@
  *   DEMO_SHOTS=<dir>                 save a screenshot at each step (validation)
  *   DEMO_PACE=1                      pause multiplier (e.g. 0.3 for fast validation)
  *   DEMO_KEEP_OPEN=0                 close the window when finished
+ *   DEMO_VIDEO=<file.webm>           also save a 1920×1080 video of the run (use with DEMO_HEADLESS=1)
  *
  * Simulated team members (Ploy, Arthit) are played by the app's mock backend:
  * they respond 1–3 s after they become the blocker. This script only acts as
@@ -29,6 +30,7 @@ const lang = process.argv[2] === "en" ? "en" : "th";
 const BASE = process.env.DEMO_URL ?? "http://localhost:3000";
 const HEADLESS = process.env.DEMO_HEADLESS === "1";
 const SHOTS = process.env.DEMO_SHOTS;
+const VIDEO = process.env.DEMO_VIDEO;
 const PACE = Number(process.env.DEMO_PACE ?? "1");
 const D = (await import(new URL(`../../src/i18n/${lang}.ts`, import.meta.url).href))[lang];
 const th = lang === "th";
@@ -70,7 +72,10 @@ async function launchBrowser() {
   throw lastError;
 }
 const browser = await launchBrowser();
-const context = await browser.newContext(HEADLESS ? { viewport: { width: 1920, height: 1080 } } : { viewport: null });
+const context = await browser.newContext({
+  ...(HEADLESS ? { viewport: { width: 1920, height: 1080 } } : { viewport: null }),
+  ...(VIDEO ? { recordVideo: { dir: dirname(VIDEO), size: { width: 1920, height: 1080 } } } : {}),
+});
 await context.addInitScript((l) => {
   try {
     localStorage.setItem("wewebplus.locale", l);
@@ -422,7 +427,16 @@ try {
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "failure.png") }).catch(() => {});
   process.exitCode = 1;
 } finally {
-  if (HEADLESS || process.exitCode || process.env.DEMO_KEEP_OPEN === "0") await browser.close();
+  if (VIDEO) {
+    const video = page.video();
+    await context.close();
+    if (video) {
+      await video.saveAs(VIDEO);
+      await video.delete();
+      console.log(`Video saved: ${VIDEO}`);
+    }
+  }
+  if (HEADLESS || process.exitCode || process.env.DEMO_KEEP_OPEN === "0" || VIDEO) await browser.close();
   else {
     console.log("Leaving the browser open. Close the window when you are done.");
     await new Promise((r) => browser.on("disconnected", r));
