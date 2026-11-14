@@ -5,7 +5,7 @@
 ### บันทึกวิดีโอเดโม
 1. ดับเบิลคลิก `run-demo.cmd` ที่โฟลเดอร์หลักของโปรเจกต์
    - สคริปต์จะเปิดเซิร์ฟเวอร์พัฒนา (ถ้ายังไม่ได้เปิด) และเตรียมหน้าต่าง ๆ ให้พร้อมก่อน ครั้งแรกอาจใช้เวลาประมาณ 1 นาที
-2. เมื่อหน้าต่างเบราว์เซอร์เปิดขึ้น ให้เริ่มบันทึกหน้าจอ
+2. เมื่อหน้าต่างเบราว์เซอร์ (Microsoft Edge) เปิดขึ้นเต็มจอ ให้เริ่มบันทึกหน้าจอ
 3. สคริปต์จะทำเดโมทั้งหมดอัตโนมัติ (ประมาณ 6–8 นาที) ตั้งแต่สร้างโครงการใหม่จนถึง "เสร็จสมบูรณ์" พร้อมเคอร์เซอร์และคำบรรยายภาษาไทยด้านบน
 4. เมื่อจบ หน้าต่างจะยังเปิดอยู่ ปิดหน้าต่างเองเมื่อบันทึกเสร็จ
 
@@ -29,7 +29,7 @@
 
 ### Record the demo video
 1. Double-click `run-demo.cmd` in the project folder. It starts the dev server if needed and pre-loads the pages (first run takes about a minute).
-2. Start your screen recorder when the browser window opens.
+2. Start your screen recorder when the browser window (Microsoft Edge, maximized) opens.
 3. The script plays the whole workflow (about 6–8 minutes), from creating a new project to Completed, with a visible cursor and captions at the top.
 4. The window stays open at the end; close it when you have finished recording.
 

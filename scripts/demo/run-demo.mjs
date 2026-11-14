@@ -13,6 +13,7 @@
  *   DEMO_HEADLESS=1                  run without a window (validation)
  *   DEMO_SHOTS=<dir>                 save a screenshot at each step (validation)
  *   DEMO_PACE=1                      pause multiplier (e.g. 0.3 for fast validation)
+ *   DEMO_KEEP_OPEN=0                 close the window when finished
  *
  * Simulated team members (Ploy, Arthit) are played by the app's mock backend:
  * they respond 1–3 s after they become the blocker. This script only acts as
@@ -54,10 +55,21 @@ const prefix = (s) => re(s.split("{")[0].trim());
 // Browser, cursor and captions
 // ---------------------------------------------------------------------------
 
-const browser = await chromium.launch({
-  headless: HEADLESS,
-  args: HEADLESS ? [] : ["--start-maximized"],
-});
+/** Visible window: Microsoft Edge (built into Windows), then Chrome, then the bundled Chromium. */
+async function launchBrowser() {
+  const args = HEADLESS ? [] : ["--start-maximized"];
+  const channels = HEADLESS ? [undefined] : ["msedge", "chrome", undefined];
+  let lastError;
+  for (const channel of channels) {
+    try {
+      return await chromium.launch({ headless: HEADLESS, channel, args });
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError;
+}
+const browser = await launchBrowser();
 const context = await browser.newContext(HEADLESS ? { viewport: { width: 1920, height: 1080 } } : { viewport: null });
 await context.addInitScript((l) => {
   try {
@@ -410,7 +422,7 @@ try {
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "failure.png") }).catch(() => {});
   process.exitCode = 1;
 } finally {
-  if (HEADLESS || process.exitCode) await browser.close();
+  if (HEADLESS || process.exitCode || process.env.DEMO_KEEP_OPEN === "0") await browser.close();
   else {
     console.log("Leaving the browser open. Close the window when you are done.");
     await new Promise((r) => browser.on("disconnected", r));
