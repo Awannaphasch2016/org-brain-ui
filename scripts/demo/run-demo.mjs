@@ -341,7 +341,7 @@ try {
   await click(page.getByRole("button", { name: prefix(D.composer.attachSelection) }));
   await type(page.getByLabel(D.composer.label), T("เปลี่ยนส่วนที่เลือกเป็นสีเขียว", "Make these sections green"));
   await click(button(D.composer.send));
-  await caption(T("สั่งแก้ไขด้วยภาษาธรรมดา — AI ปรับต้นแบบให้ทันที", "Give a plain-language instruction — the AI updates the prototype"), 1500);
+  await caption(D.conversation.revision, 1500);
   const applied = page.getByText(D.conversation.revision, { exact: true });
   await applied.first().waitFor();
   await sleep(1500);
