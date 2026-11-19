@@ -351,7 +351,7 @@ try {
   await type(page.getByLabel(D.composer.label), T('เปลี่ยนข้อความปุ่มเป็น "จองตั๋ว"', 'Change the button label to "Book tickets"'));
   await click(button(D.composer.send));
   await applied.nth(1).waitFor();
-  await caption(T("งานที่เสร็จแล้วย่อเหลือบรรทัดเดียว — กดเพื่อดูรายละเอียดได้", "Finished work folds into one line — click to see the details"), 2200);
+  await caption(D.conversation.revision, 2200);
   await sleep(1500);
   await snap("design-cta");
   await answerQuestions(T("แก้ไขเสร็จแล้ว — ให้ AI ตรวจสอบการออกแบบเทียบกับข้อกำหนด", "Editing done — ask the AI to check the design against the specifications"));
