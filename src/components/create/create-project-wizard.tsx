@@ -54,6 +54,7 @@ import { readUpload } from "@/lib/download";
 import { cn } from "@/lib/utils";
 
 const ISO_SUFFIX = "-iso-29110-deliverables";
+const SHOWN_CHECKS = new Set(["accessible", "private"]);
 const STEPS = ["stepDetails", "stepMembers", "stepRepos", "stepInputs", "stepOrganize"] as const;
 
 type TreeNode = StagedInputNode & { id: string; parentId: string | null };
@@ -72,32 +73,16 @@ function repoSlug(name: string, fallback: string) {
   return slug || fallback;
 }
 
-interface SampleInput {
-  name: string;
-  mimeType: string;
-}
-
-/** Loads the sample input files bundled with the app for the current language. */
-async function loadSampleInputs(locale: string): Promise<StagedInputNode[]> {
-  const base = `/sample-inputs/${locale}`;
-  const manifest = (await (await fetch(`${base}/manifest.json`)).json()) as SampleInput[];
-  return Promise.all(
-    manifest.map(async (f) => {
-      const text = await (await fetch(`${base}/${encodeURIComponent(f.name)}`)).text();
-      return { tempId: tmpId(), parentTempId: null, kind: "file" as const, name: f.name, mimeType: f.mimeType, size: text.length, text };
-    }),
-  );
-}
-
 export function CreateProjectWizard() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const services = useServices();
   const router = useRouter();
   const { session, roles } = useSession();
   const [step, setStep] = useState(0);
-  const [defaults] = useState(() => ({ name: randomProjectName(), description: t("create.sampleDescription") }));
-  const [name, setName] = useState(defaults.name);
-  const [description, setDescription] = useState(defaults.description);
+  // Only generic, low-impact values get defaults; project-specific ones (description, inputs) start empty.
+  const [defaultName] = useState(randomProjectName);
+  const [name, setName] = useState(defaultName);
+  const [description, setDescription] = useState("");
   const [preparingRepos, setPreparingRepos] = useState(false);
   const { users } = useSession();
   const [members, setMembers] = useState<ProjectMember[]>(() => {
@@ -119,23 +104,7 @@ export function CreateProjectWizard() {
   const [done, setDone] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  const [sampleCount, setSampleCount] = useState(0);
-  const dirty = !done && (name !== defaults.name || description !== defaults.description || inputs.length !== sampleCount);
-
-  // Pre-attach the sample input files.
-  useEffect(() => {
-    let cancelled = false;
-    loadSampleInputs(locale)
-      .then((files) => {
-        if (cancelled) return;
-        setInputs((current) => (current.length ? current : files));
-        setSampleCount(files.length);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [locale]);
+  const dirty = !done && (name !== defaultName || description.trim() !== "" || inputs.length > 0);
 
   /** Selects (creating if needed) the default repositories derived from the project name. */
   const prepareDefaultRepos = async () => {
@@ -226,10 +195,6 @@ export function CreateProjectWizard() {
           </Link>
         </Button>
         <h1 className="text-2xl font-semibold tracking-tight">{t("create.title")}</h1>
-        <p className="mt-2 inline-flex items-center gap-2 rounded-md bg-info-soft px-3 py-1.5 text-sm text-accent-foreground">
-          <Sparkles className="size-4" aria-hidden />
-          {t("create.defaultsHint")}
-        </p>
         <ol aria-label={t("create.steps")} className="mt-6 flex items-center gap-2">
           {STEPS.map((s, i) => (
             <li key={s} className="flex flex-1 items-center gap-2" aria-current={i === step ? "step" : undefined}>
@@ -481,7 +446,6 @@ function ReposStep(props: {
           <GitBranch className="size-5" aria-hidden />
           <div className="flex-1">
             <h3 className="text-sm font-semibold">{t("create.githubTitle")}</h3>
-            <p className="text-xs text-muted-foreground">{t("create.githubHint")}</p>
           </div>
           {connection?.connected ? (
             <span className="inline-flex items-center gap-1.5 text-sm text-success">
@@ -500,7 +464,6 @@ function ReposStep(props: {
         <>
           <RepoPicker
             title={t("create.appRepo")}
-            hint={t("create.appRepoHint")}
             repos={repos.filter((r) => !r.name.endsWith(ISO_SUFFIX))}
             selected={props.appRepo}
             validation={props.appValidation}
@@ -512,7 +475,6 @@ function ReposStep(props: {
           />
           <RepoPicker
             title={t("create.isoRepo")}
-            hint={props.appRepo ? t("create.isoRepoHint", { name: isoName }) : t("create.appRepoHint")}
             repos={repos.filter((r) => r.name.endsWith(ISO_SUFFIX))}
             selected={props.isoRepo}
             validation={props.isoValidation}
@@ -524,7 +486,6 @@ function ReposStep(props: {
             fixedName={isoName}
             disabled={!props.appValidation?.ok}
           />
-          <p className="rounded-md bg-info-soft px-3 py-2 text-xs text-accent-foreground">{t("create.noPublishNote")}</p>
         </>
       )}
       {props.error && (
@@ -555,7 +516,6 @@ function ReposStep(props: {
 
 function RepoPicker({
   title,
-  hint,
   repos,
   selected,
   validation,
@@ -565,7 +525,6 @@ function RepoPicker({
   disabled,
 }: {
   title: string;
-  hint: string;
   repos: GitHubRepository[];
   selected: GitHubRepository | null;
   validation: RepositoryValidation | null;
@@ -598,8 +557,7 @@ function RepoPicker({
   return (
     <fieldset disabled={disabled} className="rounded-lg border p-4 disabled:opacity-50">
       <legend className="sr-only">{title}</legend>
-      <h3 className="text-sm font-semibold">{title}</h3>
-      <p className="mb-3 text-xs text-muted-foreground">{hint}</p>
+      <h3 className="mb-3 text-sm font-semibold">{title}</h3>
       <div className="flex flex-wrap items-center gap-2">
         <Select value={selected?.id ?? ""} onValueChange={(v) => onSelect(repos.find((r) => r.id === v)!)}>
           <SelectTrigger id={id} className="w-80" aria-label={`${title}: ${t("create.selectRepo")}`}>
@@ -649,7 +607,8 @@ function RepoPicker({
               {t("common.loading")}
             </li>
           ) : (
-            validation.checks.map((c) => (
+            // Only access and visibility are shown; other checks appear only when they fail.
+            validation.checks.filter((c) => SHOWN_CHECKS.has(c.id) || !c.passed).map((c) => (
               <li key={c.id} className={cn("flex items-center gap-2 text-xs", c.passed ? "text-success" : "text-destructive")}>
                 {c.passed ? <CheckCircle2 className="size-3.5" aria-hidden /> : <XCircle className="size-3.5" aria-hidden />}
                 {t(`create.check_${c.id}` as TranslationKey)}

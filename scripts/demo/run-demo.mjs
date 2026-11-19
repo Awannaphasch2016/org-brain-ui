@@ -21,8 +21,11 @@
  * the signed-in user (Nida).
  */
 import { chromium } from "playwright";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 const lang = process.argv[2] === "en" ? "en" : "th";
 const BASE = process.env.DEMO_URL ?? "http://localhost:3000";
@@ -34,6 +37,10 @@ const D = (await import(new URL(`../../src/i18n/${lang}.ts`, import.meta.url).hr
 const th = lang === "th";
 const T = (thai, english) => (th ? thai : english);
 
+const PROJECT_DESC = T(
+  "เว็บไซต์สาธารณะสองภาษาและระบบจัดการนิทรรศการของพิพิธภัณฑ์ริมน้ำ",
+  "Bilingual public website and exhibition CMS for the Riverside Museum.",
+);
 const REJECT_REASON = T(
   "FR-04 ยังกว้างเกินไป ต้องระบุข้อมูลการเข้าถึงสำหรับผู้พิการ เช่น ทางลาดและรถเข็น",
   "FR-04 is too vague: it must specify accessibility information such as step-free access and wheelchairs.",
@@ -207,7 +214,7 @@ async function answerQuestions(intro) {
 }
 
 const reviewCard = () =>
-  page.locator('section[id^="r-"]').filter({ has: page.getByRole("button", { name: re(D.review.reject), exact: false }) }).last();
+  page.locator('section[id^="r-"]').filter({ has: page.getByRole("button", { name: D.review.reject, exact: true }) }).last();
 
 /** Opens every required deliverable in the full-width viewer, then returns. */
 async function openDeliverables(card, { quick = false } = {}) {
@@ -266,11 +273,12 @@ try {
   await caption(T("WeWebPlus — โรงงานซอฟต์แวร์ AI: เริ่มจากการสร้างโครงการใหม่", "WeWebPlus — AI Software Factory: we start by creating a new project"), 2600);
   await snap("home");
 
-  // Setup wizard (every field is pre-filled with sample defaults) ---------
+  // Setup wizard (generic fields have defaults; project-specific ones are entered) --
   await click(link(D.home.create));
   await page.getByLabel(D.create.name).waitFor();
   await pointAt(page.getByLabel(D.create.name));
-  await caption(T("ทุกช่องกรอกค่าตัวอย่างไว้ให้แล้ว (ชื่อโครงการสุ่ม) — กดถัดไปได้เลย หรือแก้ไขตามต้องการ", "Every field is pre-filled with sample defaults (random project name) — just continue, or change anything"), 2600);
+  await caption(T("ชื่อโครงการมีค่าเริ่มต้นให้ — เพิ่มคำอธิบายโครงการ", "The project name has a default — add the project description"), 2000);
+  await type(page.getByLabel(D.create.description), PROJECT_DESC);
   await snap("details");
   await click(button(D.create.next));
 
@@ -278,12 +286,16 @@ try {
   await snap("members");
   await click(button(D.create.next));
 
-  await page.getByText(D.create.check_naming).waitFor();
+  await page.getByText(D.create.check_accessible).nth(1).waitFor();
   await caption(T("รีโพสิทอรีทั้งสองถูกตั้งชื่อและเลือกไว้ให้แล้ว และผ่านการตรวจสอบ (จำลอง)", "Both repositories are named, selected and checked for you (simulated)"), 2400);
   await snap("repositories");
   await click(button(D.create.next));
 
-  await caption(T("แนบเอกสารตัวอย่างของลูกค้าไว้ให้แล้ว: TOR แนวทางแบรนด์ และข้อมูลเว็บไซต์เดิม", "Sample client documents are already attached: TOR, brand guidelines and current-site data"), 2000);
+  const files = join(here, "inputs", lang);
+  const chooser = page.waitForEvent("filechooser");
+  await click(button(D.inputs.chooseFiles));
+  await (await chooser).setFiles(readdirSync(files).map((f) => join(files, f)));
+  await caption(T("อัปโหลดเอกสารของลูกค้า: TOR แนวทางแบรนด์ และข้อมูลเว็บไซต์เดิม", "Upload the client's documents: TOR, brand guidelines and current-site data"), 2000);
   await snap("inputs");
   await click(button(D.create.next));
   await page.getByText(D.create.staged).waitFor();
@@ -330,7 +342,7 @@ try {
   await type(page.getByLabel(D.composer.label), T("เปลี่ยนส่วนที่เลือกเป็นสีเขียว", "Make these sections green"));
   await click(button(D.composer.send));
   await caption(T("สั่งแก้ไขด้วยภาษาธรรมดา — AI ปรับต้นแบบให้ทันที", "Give a plain-language instruction — the AI updates the prototype"), 1500);
-  const applied = page.getByText(T(/^ปรับต้นแบบแล้ว:/, /^Prototype updated:/));
+  const applied = page.getByText(D.conversation.revision, { exact: true });
   await applied.first().waitFor();
   await sleep(1500);
   await snap("design-green");

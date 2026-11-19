@@ -76,7 +76,8 @@ function plain(markdown: string, max = 110) {
 function summarize(row: Extract<Row, { kind: "done" }>, data: ConversationData, t: TFunction) {
   const [m, reply] = row.messages;
   if (m.kind === "instruction") {
-    return { Icon: SquareMousePointer, text: reply?.summary || (reply ? plain(reply.content) : m.content), sub: m.content };
+    // Short fixed label; the details are one click away.
+    return { Icon: SquareMousePointer, text: reply ? t("conversation.revision") : m.content };
   }
   if (m.kind === "question") {
     const qs = (m.questionIds ?? []).map((id) => data.questions[id]).filter(Boolean);
