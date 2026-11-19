@@ -819,7 +819,7 @@ export function createMockServices(): WeWebPlusServices {
         // SIMULATED GitHub App authorization — no GitHub account is contacted.
         const db = getDb();
         db.github.connected = true;
-        db.github.login = "riverside-museum";
+        db.github.login = "siam-digital-studio";
         db.github.installationId = "mock-installation-1";
         persist();
         return latency({ connected: true, accountLogin: db.github.login, installationId: db.github.installationId }, 900);

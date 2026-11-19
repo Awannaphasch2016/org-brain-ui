@@ -724,51 +724,59 @@ ${NOTE_EN}| Item | Status |
     ),
   },
   "handoff-record": {
-    title: L("บันทึกการส่งมอบให้นักพัฒนา", "Developer Handoff Record"),
+    title: L("บันทึกการส่งมอบให้นักพัฒนา (README)", "Developer Handoff Record (README)"),
     stage: "handoff",
     folder: "handoff",
     content: L(
-      `# บันทึกการส่งมอบให้นักพัฒนา — {project}
+      `# บันทึกการส่งมอบ — {project}
 
-${NOTE_TH}## ที่เก็บโค้ด
-- แอปพลิเคชัน: **{appRepo}**
-- เอกสารส่งมอบ ISO: **{isoRepo}**
+${NOTE_TH}เอกสารนี้สรุปการส่งมอบจากโรงงานซอฟต์แวร์สำหรับผู้รับช่วงต่อ การส่งมอบนี้เป็นเพียงหนึ่งขั้นตอน ยังไม่ใช่การนำเว็บไซต์ขึ้นใช้งานจริง
 
-## คอมมิตที่ส่งมอบ
-บันทึก ณ เวลาที่เผยแพร่
+## 1. สิ่งที่ทำเสร็จแล้ว
+- ดำเนินการครบทั้ง 9 ขั้นตอนของโรงงานซอฟต์แวร์ และทุกขั้นได้รับการอนุมัติจากผู้ตรวจทาน
+- ผ่านการทดสอบทางเทคนิคและการตรวจรับ (UAT) ตามบันทึกการตรวจรับผลิตภัณฑ์
+- เตรียมการกำหนดค่า CI/CD และนิยามโครงสร้างพื้นฐาน และตรวจสอบเท่าที่ทำได้โดยไม่ต้องมีระบบจริง
+- **ยังไม่ได้**จัดเตรียมโครงสร้างพื้นฐานจริงและยังไม่ได้นำขึ้นใช้งาน
 
-## การออกรุ่นสู่การใช้งานจริง
-ยังไม่มีการออกรุ่นสู่การใช้งานจริง ทีมของผู้ว่าจ้างเป็นผู้ดำเนินการนำขึ้นใช้งานภายหลังการส่งมอบ
+## 2. สิ่งที่ส่งมอบและที่อยู่
+| รายการ | ที่อยู่ |
+|---|---|
+| ซอร์สโค้ด ชุดทดสอบ Terraform และเวิร์กโฟลว์ GitHub Actions | **{appRepo}** |
+| เอกสาร ISO/IEC 29110 ที่อนุมัติแล้ว (PDF และ DOCX) และหลักฐานประกอบ | **{isoRepo}** |
+| คอมมิตที่ส่งมอบ | บันทึก ณ เวลาที่เผยแพร่ (ดูในการ์ดสรุปการส่งมอบ) |
+| คู่มือการตั้งค่าสำหรับนักพัฒนา | รีโพสิทอรีเอกสาร ISO → การกำหนดค่าและการส่งมอบ |
+| คู่มือการจัดเตรียมโครงสร้างพื้นฐาน | รีโพสิทอรีเอกสาร ISO → การกำหนดค่าและการส่งมอบ |
 
-## รายการที่ส่งมอบ
-- ซอร์สโค้ดของแอปพลิเคชัน ชุดทดสอบ การกำหนดค่า Terraform เวิร์กโฟลว์ GitHub Actions และการกำหนดค่าการนำขึ้นใช้งาน
-- ผลงานที่ได้รับอนุมัติ (PDF และ DOCX ที่แก้ไขได้) และหลักฐานประกอบที่ได้รับอนุมัติ
-
-## ขั้นตอนถัดไปสำหรับทีมพัฒนา
-1. ปฏิบัติตามคู่มือการตั้งค่าสำหรับนักพัฒนา
-2. จัดเตรียมโครงสร้างพื้นฐานตามคู่มือการจัดเตรียมโครงสร้างพื้นฐาน
-3. สั่งทำงานเวิร์กโฟลว์ Release เมื่อพร้อม
+## 3. ขั้นตอนถัดไปสำหรับผู้รับช่วงต่อ
+1. **รันโปรเจกต์บนเครื่อง** — ทำตามคู่มือการตั้งค่าสำหรับนักพัฒนา (\`npm ci\`, \`npm run dev\`)
+2. **จัดเตรียมโครงสร้างพื้นฐาน (หากจะนำขึ้นใช้งาน)** — ทำตามคู่มือการจัดเตรียมโครงสร้างพื้นฐาน (\`terraform plan\` / \`apply\` บนบัญชี AWS ของคุณ)
+3. **นำขึ้นใช้งาน** — สั่งเวิร์กโฟลว์ Release ใน GitHub Actions เมื่อพร้อม
+4. **พัฒนาต่อ** — เปิดงานใหม่ในรีโพสิทอรีแอปพลิเคชัน เอกสาร ISO ชุดนี้เป็นภาพ ณ วันส่งมอบ ไม่มีการซิงก์อัตโนมัติ
 `,
-      `# Developer Handoff Record — {project}
+      `# Handoff Record — {project}
 
-${NOTE_EN}## Repositories
-- Application: **{appRepo}**
-- ISO deliverables: **{isoRepo}**
+${NOTE_EN}This document summarizes the Software Factory handoff for whoever takes over. The handoff is one step — it does not mean the website is live.
 
-## Handed-off commit
-Recorded at publication time.
+## 1. What's been completed
+- All 9 Software Factory stages finished, each approved by the reviewers.
+- Technical testing and user acceptance (UAT) passed, as recorded in the Product Acceptance Record.
+- CI/CD configuration and infrastructure definitions prepared and verified as far as possible without real infrastructure.
+- Infrastructure has **not** been provisioned and the website has **not** been deployed.
 
-## Production release
-No production release exists. Deployment is performed by the client team after handoff.
+## 2. What was delivered and where
+| Item | Location |
+|---|---|
+| Source code, tests, Terraform and GitHub Actions workflows | **{appRepo}** |
+| Approved ISO/IEC 29110 work products (PDF and DOCX) and evidence | **{isoRepo}** |
+| Handed-off commit | Recorded at publication (see the handoff summary card) |
+| Developer Setup Guide | ISO repository → Configuration & Delivery |
+| Infrastructure Provisioning Guide | ISO repository → Configuration & Delivery |
 
-## Included
-- Application source, tests, Terraform configuration, GitHub Actions workflows and deployment configuration.
-- Approved work products (PDF and editable DOCX) and approved supporting evidence.
-
-## Next steps for the development team
-1. Follow the Developer Setup Guide.
-2. Provision infrastructure using the Infrastructure Provisioning Guide.
-3. Trigger the Release workflow when ready.
+## 3. Next steps for whoever takes over
+1. **Run the project locally** — follow the Developer Setup Guide (\`npm ci\`, \`npm run dev\`).
+2. **Provision the infrastructure (if deploying)** — follow the Infrastructure Provisioning Guide (\`terraform plan\` / \`apply\` in your AWS account).
+3. **Deploy** — trigger the Release workflow in GitHub Actions when ready.
+4. **Continue development** — work in the application repository. These ISO documents are a snapshot at handoff and are not synchronized automatically.
 `,
     ),
   },

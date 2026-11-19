@@ -114,8 +114,8 @@ function postMessage(
   return msg;
 }
 
-function say(db: MockDb, pid: ProjectId, st: EngineState, text: string, refs: Reference[] = []) {
-  postMessage(db, pid, st.stage, { kind: "text", references: refs }, { st, text: fill(db, pid, text) });
+function say(db: MockDb, pid: ProjectId, st: EngineState, text: string, refs: Reference[] = [], summary?: string) {
+  postMessage(db, pid, st.stage, { kind: "text", references: refs, summary }, { st, text: fill(db, pid, text) });
 }
 
 function status(db: MockDb, pid: ProjectId, stage: StageKey, text: string, refs: Reference[] = []) {
@@ -449,17 +449,19 @@ const has = (text: string, en: string[], th: string[]) =>
   en.some((w) => new RegExp(`\\b${w}\\b`).test(text)) || th.some((w) => text.includes(w));
 
 /** Mock design agent: naive keyword interpretation (Thai or English) of a plain-language instruction. */
-function applyInstruction(db: MockDb, pid: ProjectId, msg: Message): string {
+function applyInstruction(db: MockDb, pid: ProjectId, msg: Message): { text: string; summary: string } {
   const model = db.design[pid];
   const text = msg.content.toLowerCase();
   const targets = (msg.componentRefs ?? []).map((r) => findComponent(model, r.componentId)).filter(Boolean) as DesignComponent[];
   const quoted = msg.content.match(/["“”'‘’]([^"“”'‘’]{1,80})["“”'‘’]/)?.[1];
   const color = COLORS.find((c) => has(text, [c.en, ...(c.en === "gray" ? ["grey"] : [])], c.th));
   const changes: string[] = [];
+  const pairs: { label: string; note: string }[] = [];
 
   const mark = (c: DesignComponent, note: string) => {
     c.revisedByHuman = true;
     c.revisedNote = note;
+    pairs.push({ label: c.label, note });
     changes.push(LL((lang) => `${tx(c.label, lang)}: ${tx(note, lang)}`));
   };
 
@@ -497,6 +499,7 @@ function applyInstruction(db: MockDb, pid: ProjectId, msg: Message): string {
       });
     } else {
       model.accent = color.hex;
+      pairs.push({ label: L("ทั้งเว็บไซต์", "Whole site"), note: LL((lang) => (lang === "th" ? `เปลี่ยนสีหลักเป็น${tx(color.name, "th")}` : `accent colour changed to ${tx(color.name, "en")}`)) });
       changes.push(LL((lang) => (lang === "th" ? `เปลี่ยนสีหลักของเว็บไซต์เป็น${tx(color.name, "th")}` : `Site accent colour changed to ${tx(color.name, "en")}`)));
     }
   } else if (targets.length && has(text, ["bigger", "larger", "increase", "prominent"], ["ใหญ่", "ขยาย", "เด่น"])) {
@@ -523,17 +526,28 @@ function applyInstruction(db: MockDb, pid: ProjectId, msg: Message): string {
   }
 
   if (!changes.length) {
-    return L(
+    return {
+      summary: L("ยังไม่ได้เปลี่ยนแปลง — คำสั่งยังไม่ชัดเจน", "No change — the instruction was unclear"),
+      text: L(
       'ยังไม่สามารถแปลงคำสั่งนี้เป็นการเปลี่ยนแปลงที่ชัดเจนได้ กรุณาเลือกคอมโพเนนต์ที่ต้องการ หรือใช้ถ้อยคำ เช่น เปลี่ยนเป็นสีเขียว ทำให้ใหญ่ขึ้น ซ่อน หรือเปลี่ยนข้อความปุ่มเป็น "จองตั๋ว"',
       'I could not map this instruction to a concrete change. Select the component you mean, or use wording such as: make it blue, make it larger, hide it, or set the label to "Book tickets".',
-    );
+      ),
+    };
   }
+  // One-line summary for the collapsed conversation, e.g. "Prototype updated: accent colour changed to green (Hero banner, Featured exhibitions)".
+  const summary = LL((lang) => {
+    const byNote = new Map<string, string[]>();
+    pairs.forEach((p) => byNote.set(tx(p.note, lang), [...(byNote.get(tx(p.note, lang)) ?? []), tx(p.label, lang)]));
+    const parts = [...byNote].map(([note, labels]) => `${note} (${labels.join(", ")})`);
+    return `${lang === "th" ? "ปรับต้นแบบแล้ว" : "Prototype updated"}: ${parts.join("; ")}`;
+  });
   publishDesignBuild(db, pid);
-  return LL((lang) =>
+  const reply = LL((lang) =>
     lang === "th"
       ? `ปรับต้นแบบแล้ว:\n${changes.map((c) => `- ${tx(c, "th")}`).join("\n")}\n\nตัวอย่างแสดงบิลด์การออกแบบ ${model.version} แล้ว`
       : `Updated the prototype:\n${changes.map((c) => `- ${tx(c, "en")}`).join("\n")}\n\nThe preview now shows design build ${model.version}.`,
   );
+  return { text: reply, summary };
 }
 
 /** Processes queued Stage 4 instructions one at a time. Returns true when state changed. */
@@ -545,7 +559,8 @@ function processInstructions(db: MockDb, pid: ProjectId, st: EngineState, now: n
     if (msg) {
       msg.queueStatus = "done";
       emitP({ type: "message.updated", projectId: pid, messageId: msg.id });
-      say(db, pid, st, applyInstruction(db, pid, msg), [{ kind: "preview", targetId: "home", label: L("ตัวอย่างการออกแบบ", "Design preview") }]);
+      const result = applyInstruction(db, pid, msg);
+      say(db, pid, st, result.text, [{ kind: "preview", targetId: "home", label: L("ตัวอย่างการออกแบบ", "Design preview") }], result.summary);
     }
     return true;
   }
@@ -1112,6 +1127,12 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
     h.commitSha = Array.from({ length: 40 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
     h.publishedAt = nowIso();
     h.publishedDocumentIds = Object.values(db.documents).filter((d) => d.projectId === pid).map((d) => d.id);
+    h.approvalCount = Object.values(db.reviews).filter((r) => r.projectId === pid && r.status === "approved").length;
+    h.guides = [
+      { kind: "setup", documentId: docId(pid, "dev-setup") },
+      { kind: "infrastructure", documentId: docId(pid, "infra-guide") },
+      { kind: "release", documentId: docId(pid, "release-prep") },
+    ];
     emitP({ type: "handoff.updated", projectId: pid });
   },
 
@@ -1265,7 +1286,7 @@ function checkWait(db: MockDb, pid: ProjectId, st: EngineState, now: number): bo
       st.queue.unshift(
         {
           t: "say",
-          text: L(`${who ?? "ผู้ตรวจทาน"} ปฏิเสธการตรวจทาน: “${reason}”`, `${who ?? "A reviewer"} rejected the review: “${reason}”.`),
+          text: L(`${who ?? "ผู้ตรวจทาน"} ขอให้แก้ไข: “${reason}”`, `${who ?? "A reviewer"} requested changes: “${reason}”.`),
         },
         { t: "call", handler: "rejection.plan" },
       );

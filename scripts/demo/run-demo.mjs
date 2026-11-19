@@ -21,11 +21,9 @@
  * the signed-in user (Nida).
  */
 import { chromium } from "playwright";
-import { mkdirSync, readdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const here = dirname(fileURLToPath(import.meta.url));
 const lang = process.argv[2] === "en" ? "en" : "th";
 const BASE = process.env.DEMO_URL ?? "http://localhost:3000";
 const HEADLESS = process.env.DEMO_HEADLESS === "1";
@@ -36,13 +34,6 @@ const D = (await import(new URL(`../../src/i18n/${lang}.ts`, import.meta.url).hr
 const th = lang === "th";
 const T = (thai, english) => (th ? thai : english);
 
-const PROJECT_NAME = T("เว็บไซต์พิพิธภัณฑ์ริมน้ำ", "Riverside Museum Website");
-const PROJECT_DESC = T(
-  "เว็บไซต์สาธารณะสองภาษาและระบบจัดการนิทรรศการของพิพิธภัณฑ์ริมน้ำ",
-  "Bilingual public website and exhibition CMS for the Riverside Museum.",
-);
-const APP_REPO = "riverside-museum/riverside-museum-web";
-const ISO_REPO = "riverside-museum/riverside-museum-web-iso-29110-deliverables";
 const REJECT_REASON = T(
   "FR-04 ยังกว้างเกินไป ต้องระบุข้อมูลการเข้าถึงสำหรับผู้พิการ เช่น ทางลาดและรถเข็น",
   "FR-04 is too vague: it must specify accessibility information such as step-free access and wheelchairs.",
@@ -275,40 +266,28 @@ try {
   await caption(T("WeWebPlus — โรงงานซอฟต์แวร์ AI: เริ่มจากการสร้างโครงการใหม่", "WeWebPlus — AI Software Factory: we start by creating a new project"), 2600);
   await snap("home");
 
-  // Setup wizard -------------------------------------------------------------
+  // Setup wizard (every field is pre-filled with sample defaults) ---------
   await click(link(D.home.create));
   await page.getByLabel(D.create.name).waitFor();
-  await type(page.getByLabel(D.create.name), PROJECT_NAME);
-  await type(page.getByLabel(D.create.description), PROJECT_DESC);
+  await pointAt(page.getByLabel(D.create.name));
+  await caption(T("ทุกช่องกรอกค่าตัวอย่างไว้ให้แล้ว (ชื่อโครงการสุ่ม) — กดถัดไปได้เลย หรือแก้ไขตามต้องการ", "Every field is pre-filled with sample defaults (random project name) — just continue, or change anything"), 2600);
+  await snap("details");
   await click(button(D.create.next));
 
-  await caption(T("กำหนดทีม: Nida (ผู้นำโครงการ), Arthit (ผู้ตรวจทาน), Ploy (ผู้รับผิดชอบเนื้อหา)", "The team: Nida (lead), Arthit (reviewer), Ploy (content contributor)"), 2400);
+  await caption(T("ทีมเริ่มต้น: Nida (ผู้นำโครงการ), Arthit (ผู้ตรวจทาน), Ploy (ผู้รับผิดชอบเนื้อหา)", "Default team: Nida (lead), Arthit (reviewer), Ploy (content contributor)"), 2200);
   await snap("members");
   await click(button(D.create.next));
 
-  await caption(T("เชื่อมต่อ GitHub และเลือกรีโพสิทอรีส่วนตัวสองแห่ง (จำลอง)", "Connect GitHub and choose two private repositories (simulated)"), 1800);
-  await click(button(D.create.connect));
-  await click(button(D.create.authorize));
-  await page.getByText(prefix(D.create.connectedAs)).waitFor();
-  await click(page.getByRole("combobox", { name: `${D.create.appRepo}: ${D.create.selectRepo}` }));
-  await click(page.getByRole("option", { name: APP_REPO, exact: true }));
-  await page.getByText(D.create.check_empty).first().waitFor();
-  await click(page.getByRole("combobox", { name: `${D.create.isoRepo}: ${D.create.selectRepo}` }));
-  await click(page.getByRole("option", { name: ISO_REPO, exact: true }));
   await page.getByText(D.create.check_naming).waitFor();
-  await caption(T("ระบบตรวจว่ารีโพสิทอรีเป็นส่วนตัว ว่างเปล่า และตั้งชื่อถูกต้อง", "Repositories are checked: accessible, private, empty, correctly named"), 2200);
+  await caption(T("รีโพสิทอรีทั้งสองถูกตั้งชื่อและเลือกไว้ให้แล้ว และผ่านการตรวจสอบ (จำลอง)", "Both repositories are named, selected and checked for you (simulated)"), 2400);
   await snap("repositories");
   await click(button(D.create.next));
 
-  const files = join(here, "inputs", lang);
-  const chooser = page.waitForEvent("filechooser");
-  await click(button(D.inputs.chooseFiles));
-  await (await chooser).setFiles(readdirSync(files).map((f) => join(files, f)));
-  await caption(T("อัปโหลดเอกสารของลูกค้า: TOR แนวทางแบรนด์ และข้อมูลเว็บไซต์เดิม", "Upload the client's documents: TOR, brand guidelines and current-site data"), 2000);
+  await caption(T("แนบเอกสารตัวอย่างของลูกค้าไว้ให้แล้ว: TOR แนวทางแบรนด์ และข้อมูลเว็บไซต์เดิม", "Sample client documents are already attached: TOR, brand guidelines and current-site data"), 2000);
   await snap("inputs");
   await click(button(D.create.next));
   await page.getByText(D.create.staged).waitFor();
-  await caption(T("AI จัดระเบียบไฟล์เป็นโฟลเดอร์ให้หนึ่งครั้ง — ปรับแก้ได้ก่อนอนุมัติ", "The AI organized the files into folders once — you can adjust before approving"), 2600);
+  await caption(T("AI จัดระเบียบไฟล์เป็นโฟลเดอร์ให้หนึ่งครั้ง — ปรับแก้ได้ก่อนอนุมัติ", "The AI organized the files into folders once — you can adjust before approving"), 2400);
   await snap("organized");
   await click(button(D.create.approveBegin));
 
@@ -328,7 +307,7 @@ try {
   await answerQuestions();
   const card3 = reviewCard();
   await card3.waitFor();
-  await caption(T("ผู้ตรวจทานไม่เห็นด้วยกับข้อกำหนดหนึ่งข้อ — ปฏิเสธพร้อมเหตุผล", "The reviewer disagrees with one requirement — reject with a reason"), 2200);
+  await caption(T("ผู้ตรวจทานไม่เห็นด้วยกับข้อกำหนดหนึ่งข้อ — กด ขอแก้ไข พร้อมเหตุผล", "The reviewer disagrees with one requirement — request changes with a reason"), 2200);
   await openDeliverables(card3, { quick: true });
   await click(reviewCard().getByRole("button", { name: D.review.reject, exact: true }));
   const dialog = page.getByRole("dialog");
@@ -351,14 +330,16 @@ try {
   await type(page.getByLabel(D.composer.label), T("เปลี่ยนส่วนที่เลือกเป็นสีเขียว", "Make these sections green"));
   await click(button(D.composer.send));
   await caption(T("สั่งแก้ไขด้วยภาษาธรรมดา — AI ปรับต้นแบบให้ทันที", "Give a plain-language instruction — the AI updates the prototype"), 1500);
-  await page.getByText(D.composer.done, { exact: true }).first().waitFor();
+  const applied = page.getByText(T(/^ปรับต้นแบบแล้ว:/, /^Prototype updated:/));
+  await applied.first().waitFor();
   await sleep(1500);
   await snap("design-green");
   await click(frame.locator('[data-wwp-id="home-hero"]'));
   await click(page.getByRole("button", { name: prefix(D.composer.attachSelection) }));
   await type(page.getByLabel(D.composer.label), T('เปลี่ยนข้อความปุ่มเป็น "จองตั๋ว"', 'Change the button label to "Book tickets"'));
   await click(button(D.composer.send));
-  await page.getByText(D.composer.done, { exact: true }).nth(1).waitFor();
+  await applied.nth(1).waitFor();
+  await caption(T("งานที่เสร็จแล้วย่อเหลือบรรทัดเดียว — กดเพื่อดูรายละเอียดได้", "Finished work folds into one line — click to see the details"), 2200);
   await sleep(1500);
   await snap("design-cta");
   await answerQuestions(T("แก้ไขเสร็จแล้ว — ให้ AI ตรวจสอบการออกแบบเทียบกับข้อกำหนด", "Editing done — ask the AI to check the design against the specifications"));
@@ -417,7 +398,7 @@ try {
   await page.getByRole("heading", { name: D.finalization.completed, exact: true }).waitFor();
   const done = page.getByRole("heading", { name: D.finalization.completed, exact: true });
   await pointAt(done);
-  await caption(T("เสร็จสมบูรณ์ — โรงงานซอฟต์แวร์ส่งมอบโค้ดและเอกสาร ISO ให้ทีมพัฒนาแล้ว", "Completed — the factory has handed off the code and ISO documents"), 5000);
+  await caption(T("ส่งมอบแล้ว — สรุปสิ่งที่ทำเสร็จ สิ่งที่ส่งมอบและที่อยู่ และขั้นตอนถัดไปสำหรับผู้รับช่วงต่อ", "Handed off — what's done, what was delivered and where, and what to do next"), 5000);
   await snap("completed");
   await hideCaption();
   console.log(`Demo finished in ${Math.round((Date.now() - started) / 1000)} s`);

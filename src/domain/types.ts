@@ -214,6 +214,8 @@ export interface Message {
   kind: MessageKind;
   author: MessageAuthor;
   content: string;
+  /** Optional one-line summary shown when finished work is collapsed. */
+  summary?: string;
   createdAt: ISODateString;
   /** True while the user-facing text is still streaming in. */
   streaming: boolean;
@@ -581,6 +583,10 @@ export interface HandoffRecord {
   completedAt?: ISODateString;
   /** Documents included in the ISO publication (PDF + DOCX each). */
   publishedDocumentIds: DocumentId[];
+  /** Number of stage approvals recorded during the factory run. */
+  approvalCount?: number;
+  /** Guides the next team needs, for the handoff summary. */
+  guides?: { kind: "setup" | "infrastructure" | "release"; documentId: DocumentId }[];
 }
 
 // ---------------------------------------------------------------------------

@@ -59,14 +59,46 @@ const STEPS = ["stepDetails", "stepMembers", "stepRepos", "stepInputs", "stepOrg
 type TreeNode = StagedInputNode & { id: string; parentId: string | null };
 const tmpId = () => `tmp_${Math.random().toString(36).slice(2, 10)}`;
 
+// Sample defaults: a fully random project name, so every new project starts pre-filled.
+const ADJECTIVES = ["Amber", "Bright", "Cedar", "Coral", "Harbor", "Jade", "Lotus", "Maple", "Nova", "Silver", "Summit", "Willow"];
+const NOUNS = ["Bridge", "Compass", "Garden", "Gallery", "Lantern", "Lighthouse", "Market", "Orchard", "River", "Studio"];
+const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+function randomProjectName() {
+  return `${pick(ADJECTIVES)} ${pick(NOUNS)} Website`;
+}
+/** GitHub-safe repository name from a project name (falls back for non-Latin names). */
+function repoSlug(name: string, fallback: string) {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  return slug || fallback;
+}
+
+interface SampleInput {
+  name: string;
+  mimeType: string;
+}
+
+/** Loads the sample input files bundled with the app for the current language. */
+async function loadSampleInputs(locale: string): Promise<StagedInputNode[]> {
+  const base = `/sample-inputs/${locale}`;
+  const manifest = (await (await fetch(`${base}/manifest.json`)).json()) as SampleInput[];
+  return Promise.all(
+    manifest.map(async (f) => {
+      const text = await (await fetch(`${base}/${encodeURIComponent(f.name)}`)).text();
+      return { tempId: tmpId(), parentTempId: null, kind: "file" as const, name: f.name, mimeType: f.mimeType, size: text.length, text };
+    }),
+  );
+}
+
 export function CreateProjectWizard() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const services = useServices();
   const router = useRouter();
   const { session, roles } = useSession();
   const [step, setStep] = useState(0);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
+  const [defaults] = useState(() => ({ name: randomProjectName(), description: t("create.sampleDescription") }));
+  const [name, setName] = useState(defaults.name);
+  const [description, setDescription] = useState(defaults.description);
+  const [preparingRepos, setPreparingRepos] = useState(false);
   const { users } = useSession();
   const [members, setMembers] = useState<ProjectMember[]>(() => {
     const others = users.filter((u) => u.id !== session.user.id).slice(0, 2);
@@ -87,7 +119,47 @@ export function CreateProjectWizard() {
   const [done, setDone] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  const dirty = !done && (name !== "" || description !== "" || inputs.length > 0 || appRepo !== null);
+  const [sampleCount, setSampleCount] = useState(0);
+  const dirty = !done && (name !== defaults.name || description !== defaults.description || inputs.length !== sampleCount);
+
+  // Pre-attach the sample input files.
+  useEffect(() => {
+    let cancelled = false;
+    loadSampleInputs(locale)
+      .then((files) => {
+        if (cancelled) return;
+        setInputs((current) => (current.length ? current : files));
+        setSampleCount(files.length);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [locale]);
+
+  /** Selects (creating if needed) the default repositories derived from the project name. */
+  const prepareDefaultRepos = async () => {
+    if (appRepo && isoRepo && appRepo.name === repoSlug(name, appRepo.name)) return;
+    setPreparingRepos(true);
+    try {
+      const connection = await services.github.getConnection();
+      if (!connection.connected) await services.github.connect();
+      const appName = repoSlug(name, `project-${Date.now().toString(36)}`);
+      const isoName = `${appName}${ISO_SUFFIX}`;
+      const existing = await services.github.listRepositories();
+      const ensure = async (repoName: string) => existing.find((r) => r.name === repoName) ?? (await services.github.createRepository(repoName));
+      const app = await ensure(appName);
+      const iso = await ensure(isoName);
+      setAppRepo(app);
+      setIsoRepo(iso);
+      setAppValidation(await services.github.validateRepository(app.id, "application"));
+      setIsoValidation(await services.github.validateRepository(iso.id, "iso_deliverables", app.name));
+    } catch (e) {
+      toast.error(errorMessage(t, e));
+    } finally {
+      setPreparingRepos(false);
+    }
+  };
   const releaseGuard = useNavigationGuard(dirty, t("create.leave"));
 
   useEffect(() => {
@@ -120,6 +192,7 @@ export function CreateProjectWizard() {
       }
       return;
     }
+    if (step === 1) await prepareDefaultRepos();
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
   };
 
@@ -153,6 +226,10 @@ export function CreateProjectWizard() {
           </Link>
         </Button>
         <h1 className="text-2xl font-semibold tracking-tight">{t("create.title")}</h1>
+        <p className="mt-2 inline-flex items-center gap-2 rounded-md bg-info-soft px-3 py-1.5 text-sm text-accent-foreground">
+          <Sparkles className="size-4" aria-hidden />
+          {t("create.defaultsHint")}
+        </p>
         <ol aria-label={t("create.steps")} className="mt-6 flex items-center gap-2">
           {STEPS.map((s, i) => (
             <li key={s} className="flex flex-1 items-center gap-2" aria-current={i === step ? "step" : undefined}>
@@ -202,7 +279,7 @@ export function CreateProjectWizard() {
               {t("common.back")}
             </Button>
             {step < STEPS.length - 1 ? (
-              <Button onClick={next}>
+              <Button onClick={next} disabled={preparingRepos}>
                 {t("create.next")}
                 <ArrowRight aria-hidden />
               </Button>

@@ -82,7 +82,7 @@ export function instantiateProject(
 
 export function createSeed(): MockDb {
   const now = new Date().toISOString();
-  const owner = "riverside-museum";
+  const owner = "siam-digital-studio";
   const repo = (name: string, empty = true, isPrivate = true) => ({
     id: `gh_${name}`,
     owner,

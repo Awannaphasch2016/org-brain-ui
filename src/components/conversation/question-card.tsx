@@ -53,7 +53,7 @@ export function QuestionGroup({ ids, data, title }: { ids: string[]; data: Conve
   );
 }
 
-function valueToText(t: ReturnType<typeof useI18n>["t"], q: Question, v: AnswerValue) {
+export function valueToText(t: ReturnType<typeof useI18n>["t"], q: Question, v: AnswerValue) {
   switch (v.type) {
     case "free_text":
       return v.text;
