@@ -317,8 +317,8 @@ export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
   intake: [
     status("เริ่มขั้นที่ 1 — กำลังอ่านข้อมูลนำเข้าของโครงการ", "Stage 1 started — reading project inputs"),
     say(
-      "ผมได้รับข้อมูลนำเข้าของ **{project}** และประมวลผลแล้ว เอกสารอธิบายเว็บไซต์พิพิธภัณฑ์สองภาษาพร้อม CMS สำหรับนิทรรศการและข้อมูลการเยี่ยมชม",
-      "I have received the project inputs for **{project}** and processed them. They describe a bilingual museum website with a CMS for exhibitions and visiting information.",
+      "ผมได้รับข้อมูลนำเข้าของ **{project}** และประมวลผลแล้ว {inputsSummary}",
+      "I have received the project inputs for **{project}** and processed them. {inputsSummary}",
       [{ kind: "input", targetId: "*", label: L("ข้อมูลนำเข้าของโครงการ", "Project inputs") }],
     ),
     { t: "pause", ms: 600 },
@@ -449,6 +449,7 @@ export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
       "I am compiling the final handoff record and rendering every approved work product as PDF and editable DOCX.",
     ),
     { t: "docs", keys: ["handoff-record"] },
+    { t: "call", handler: "handoff.prerequisites" },
     say(
       "ยังไม่มีการเผยแพร่ใด ๆ ทั้งสองรีโพสิทอรีจะว่างอยู่จนกว่าคุณจะอนุมัติการส่งมอบ",
       "Nothing has been published yet. Both repositories remain unpopulated until you approve the handoff.",

@@ -170,6 +170,7 @@ export const en = {
     attached: "Attached components",
     removeAttachment: "Remove {label}",
     attachSelection: "Attach selection ({n})",
+    selectionWillAttach: "{n} selected component(s) will be attached when you send.",
     queuedHint: "The AI is busy. Your instruction will be queued.",
     disabledReview: "The design is in review. New design instructions can't be sent while the review is pending.",
     queued: "Queued",

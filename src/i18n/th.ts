@@ -172,6 +172,7 @@ export const th: Dictionary = {
     attached: "คอมโพเนนต์ที่แนบ",
     removeAttachment: "นำ {label} ออก",
     attachSelection: "แนบรายการที่เลือก ({n})",
+    selectionWillAttach: "คอมโพเนนต์ที่เลือก {n} รายการจะถูกแนบเมื่อคุณส่ง",
     queuedHint: "AI กำลังทำงานอยู่ คำสั่งของคุณจะเข้าคิว",
     disabledReview: "การออกแบบอยู่ระหว่างตรวจทาน ไม่สามารถส่งคำสั่งแก้ไขการออกแบบได้ระหว่างนี้",
     queued: "เข้าคิว",

@@ -606,6 +606,8 @@ ${NOTE_TH}## เทคโนโลยีการส่งมอบ
 
 ## ข้อมูลรับรอง (ระบุเฉพาะชื่อ)
 ค่าข้อมูลรับรองกำหนดโดยบุคลากรที่ได้รับอนุญาตในเมนู การตั้งค่าโครงการ → ข้อมูลรับรอง และจัดเก็บในระบบที่ผู้ว่าจ้างเป็นเจ้าของ ค่าดังกล่าวจะไม่ปรากฏในเอกสารนี้
+
+{credentialList}
 `,
       `# Software Configuration — CI/CD & Infrastructure — {project}
 
@@ -627,6 +629,8 @@ ${NOTE_EN}## Delivery technology
 
 ## Credentials (names only)
 Credential values are configured by authorized humans in Project Settings → Credentials and stored in client-owned systems. Values never appear in this document.
+
+{credentialList}
 `,
     ),
   },
@@ -710,6 +714,7 @@ ${NOTE_TH}| รายการ | สถานะ |
 | Terraform format/validate | พร้อม |
 | Terraform plan กับบัญชีของผู้ว่าจ้าง | รอดำเนินการ — ผู้ว่าจ้างดำเนินการภายหลังการส่งมอบ |
 | การนำขึ้นใช้งานจริง | ยังไม่ดำเนินการ — อยู่ในความรับผิดชอบของผู้ว่าจ้างภายหลังการส่งมอบ |
+{credentialReadiness}
 `,
       `# Release Preparation & Deployment Readiness — {project}
 
@@ -720,6 +725,7 @@ ${NOTE_EN}| Item | Status |
 | Terraform format/validate | Ready |
 | Terraform plan against client account | Pending — performed by client after handoff |
 | Production deployment | Not performed — client responsibility after handoff |
+{credentialReadiness}
 `,
     ),
   },
@@ -747,10 +753,10 @@ ${NOTE_TH}เอกสารนี้สรุปการส่งมอบจ�
 | คู่มือการตั้งค่าสำหรับนักพัฒนา | รีโพสิทอรีเอกสาร ISO → การกำหนดค่าและการส่งมอบ |
 | คู่มือการจัดเตรียมโครงสร้างพื้นฐาน | รีโพสิทอรีเอกสาร ISO → การกำหนดค่าและการส่งมอบ |
 
-## 3. ขั้นตอนถัดไปสำหรับผู้รับช่วงต่อ
+{credentialPrereqs}## 3. ขั้นตอนถัดไปสำหรับผู้รับช่วงต่อ
 1. **รันโปรเจกต์บนเครื่อง** — ทำตามคู่มือการตั้งค่าสำหรับนักพัฒนา (\`npm ci\`, \`npm run dev\`)
 2. **จัดเตรียมโครงสร้างพื้นฐาน (หากจะนำขึ้นใช้งาน)** — ทำตามคู่มือการจัดเตรียมโครงสร้างพื้นฐาน (\`terraform plan\` / \`apply\` บนบัญชี AWS ของคุณ)
-3. **นำขึ้นใช้งาน** — สั่งเวิร์กโฟลว์ Release ใน GitHub Actions เมื่อพร้อม
+3. **นำขึ้นใช้งาน** — ตรวจสอบว่ามีข้อมูลรับรองที่จำเป็นครบ (ดูการกำหนดค่าซอฟต์แวร์ → ข้อมูลรับรอง) แล้วสั่งเวิร์กโฟลว์ Release ใน GitHub Actions เมื่อพร้อม
 4. **พัฒนาต่อ** — เปิดงานใหม่ในรีโพสิทอรีแอปพลิเคชัน เอกสาร ISO ชุดนี้เป็นภาพ ณ วันส่งมอบ ไม่มีการซิงก์อัตโนมัติ
 `,
       `# Handoff Record — {project}
@@ -772,10 +778,10 @@ ${NOTE_EN}This document summarizes the Software Factory handoff for whoever take
 | Developer Setup Guide | ISO repository → Configuration & Delivery |
 | Infrastructure Provisioning Guide | ISO repository → Configuration & Delivery |
 
-## 3. Next steps for whoever takes over
+{credentialPrereqs}## 3. Next steps for whoever takes over
 1. **Run the project locally** — follow the Developer Setup Guide (\`npm ci\`, \`npm run dev\`).
 2. **Provision the infrastructure (if deploying)** — follow the Infrastructure Provisioning Guide (\`terraform plan\` / \`apply\` in your AWS account).
-3. **Deploy** — trigger the Release workflow in GitHub Actions when ready.
+3. **Deploy** — make sure every required credential exists (see Software Configuration → Credentials), then trigger the Release workflow in GitHub Actions when ready.
 4. **Continue development** — work in the application repository. These ISO documents are a snapshot at handoff and are not synchronized automatically.
 `,
     ),

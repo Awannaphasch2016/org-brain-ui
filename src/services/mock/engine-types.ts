@@ -23,6 +23,7 @@ export type HandlerName =
   | "rejection.plan"
   | "rejection.afterPlan"
   | "rejection.redo"
+  | "handoff.prerequisites"
   | "handoff.finalize"
   | "handoff.publish"
   | "handoff.verify";

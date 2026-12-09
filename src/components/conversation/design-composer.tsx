@@ -24,14 +24,18 @@ export function DesignComposer({ reviewPending }: { reviewPending: boolean }) {
   const [busy, setBusy] = useState(false);
   const id = useId();
   const aiBusy = project.status === "running";
+  // Components selected in the preview but not yet attached are attached on send,
+  // so an instruction about a selected component is never applied elsewhere.
+  const pendingSelection = ws.selection.filter((s) => !ws.attached.some((a) => a.componentId === s.componentId));
 
   const send = async () => {
     if (!text.trim() || busy) return;
     setBusy(true);
     try {
-      await services.conversation.sendDesignInstruction(ws.projectId, { text, componentRefs: ws.attached });
+      await services.conversation.sendDesignInstruction(ws.projectId, { text, componentRefs: [...ws.attached, ...pendingSelection] });
       setText("");
       ws.setAttached([]);
+      ws.setSelection([]);
     } catch (e) {
       toast.error(errorMessage(t, e));
     } finally {
@@ -94,6 +98,7 @@ export function DesignComposer({ reviewPending }: { reviewPending: boolean }) {
           </Button>
         </form>
         <p id={`${id}-hint`} className="mt-1.5 text-[11px] text-muted-foreground">
+          {pendingSelection.length > 0 && <>{t("composer.selectionWillAttach", { n: pendingSelection.length })} </>}
           {aiBusy ? t("composer.queuedHint") : t("composer.shortcut")}
         </p>
       </div>

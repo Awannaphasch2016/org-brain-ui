@@ -33,7 +33,7 @@ import {
 import type { Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError } from "../errors";
 import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode, type MockMessage } from "./db";
-import { applyDecision, haltProject } from "./engine";
+import { applyDecision, haltProject, syncCredentialQuestion } from "./engine";
 import { L, currentLang, localizeDeep, tx } from "./l10n";
 import { instantiateProject } from "./seed";
 
@@ -894,6 +894,7 @@ export function createMockServices(): WeWebPlusServices {
           configureAt: Date.now() + 1500,
         };
         db.credentials[entry.id] = entry;
+        syncCredentialQuestion(db, pid);
         commit({ type: "credentials.updated", projectId: pid });
         const { projectId: _p, configureAt: _c, ...out } = entry;
         return latency(out);
@@ -916,6 +917,7 @@ export function createMockServices(): WeWebPlusServices {
         const db = getDb();
         require(db, pid, "credentials.manage");
         delete db.credentials[cid];
+        syncCredentialQuestion(db, pid);
         commit({ type: "credentials.updated", projectId: pid });
         await latency(null);
       },
