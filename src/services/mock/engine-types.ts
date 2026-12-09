@@ -54,5 +54,7 @@ export interface EngineState {
   instructionDoneAt?: number;
   /** Simulated co-reviewer decisions (clearly marked as simulated). */
   simulatedDecisions?: { reviewId: string; userId: string; at: number }[];
+  /** Simulated answers by co-members for questions assigned only to them. */
+  simulatedAnswers?: { questionId: string; userId: string; at: number }[];
   vars: Record<string, string | number | boolean | string[]>;
 }

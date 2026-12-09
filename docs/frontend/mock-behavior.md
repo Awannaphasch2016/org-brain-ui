@@ -33,7 +33,7 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 
 ## Simulation engine
 
-- One `setInterval` (60 ms) per browser tab; only the **leader tab** runs it (see multi-tab caveat). Each tick: advance input ingestion, then for each project: apply due simulated co-reviewer decisions → stream the current message → process Stage 4 instructions → check the current wait → execute the next step when `nextAt` has passed → derive project status.
+- One `setInterval` (60 ms) per browser tab; only the **leader tab** runs it (see multi-tab caveat). Each tick: advance input ingestion, then for each project: apply due simulated co-member decisions and answers → stream the current message → process Stage 4 instructions → check the current wait → execute the next step when `nextAt` has passed → derive project status.
 - **Persisted, resumable queue.** Per project `EngineState { stage, queue: Step[], wait, nextAt, stream, halted, vars, … }` is JSON and saved with the DB. A refresh resumes exactly where it stopped. Nothing runs while all tabs are closed; on reopen, past-due timers fire immediately.
 - **Steps**: `say` (streamed text or instant status), `pause`, `docs` (create/lock documents, "Drafting …", then 1.4 s later `docs.finish` → unlocked, Ready, "Work products ready" with references), `ask` (create a question batch and wait), `review` (create a review and wait), `complete_stage`, `call` (named handler that may enqueue more steps).
 - **Streaming**: at least 16 characters per tick (extended to the next space), time-based so a throttled background tab catches up (target ≈ 16 chars per 60 ms since the stream started); `message.delta` per chunk, `message.updated` when complete; steps are spaced by 380 ms.
@@ -42,7 +42,9 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
   - `design_editing`: same, plus no instruction queued/processing.
   - `review`: resumes when the review is no longer pending → approved (`complete_stage`, or `handoff.finalize` for the handoff review) or rejected (rejection protocol).
 - **Status derivation**: `in_review` while waiting on a review, `waiting_for_human` while waiting on questions, otherwise `running` (`finalizing`/terminal statuses are set explicitly).
-- **Simulated co-reviewer.** When a review is posted, every eligible reviewer other than the signed-in user approves automatically after **6 s**; the decision is stored with `simulated: true` and the review card labels it "simulated reviewer". With policy `all`, the stage still waits for the signed-in user's approval.
+- **Simulated co-members.** Other members act only once they are the blocker, after a random **1–3 s**:
+  - *Reviews*: after the signed-in user approves, every remaining eligible reviewer (e.g. Arthit) approves. Decisions carry `simulated: true` and the review card labels them "simulated reviewer".
+  - *Questions*: a question with `assignRole` goes only to members with that role (Stage 1 "Content sign-off owner" → the contributor, Ploy; falls back to everyone if no member has the role). The card shows "Waiting for … to answer"; once the signed-in user's own questions in the batch are answered, the member answers (`answer.simulated: true`, tagged "Simulated").
 - **Other timings**: input ingestion 1.6 s; document save re-processing 0.9 s; credential target configuration 1.5 s; design instruction processing 1.6 s; handoff publish and verify 2.5 s each.
 
 ## Simulated integrations
@@ -84,7 +86,7 @@ Failure and escalation texts state "(Mock mode: no real notification was sent.)"
 
 ## Scripted walkthrough — Riverside Museum Website & CMS
 
-Answers marked ✓ are the AI's recommended answers (*Use suggested answer* fills them in). Each stage ends with a review: open every listed deliverable, then approve (Arthit's simulated approval arrives after 6 s).
+Answers marked ✓ are the AI's recommended answers (*Use suggested answer* fills them in). Each stage ends with a review: open every listed deliverable, then approve (Arthit's simulated approval arrives 1–3 s after yours).
 
 ### Stage 1 — Project Intake / TOR
 1. AI reads the inputs (references to the input files).
@@ -138,7 +140,7 @@ Tip: before answering Yes, select *Exhibition filters* and send "add a date rang
 - Developer Handoff Record; "Nothing has been published yet." → *Final handoff approval* → *Approve handoff & publish* → Finalizing Handoff → Completed (or Fail, see helpers).
 
 ### Rejecting a review (any stage)
-Reject with a reason. Reasons shorter than 25 characters trigger *Clarify the requested correction* (free text). The AI then posts **Intended correction** + **Correction plan** and asks *Approve correction plan* (yes/no; *No* → *Adjust correction plan* free text → new plan). On approval the stage documents are revised (new version, "Revision for review round N" section, *Changed* badges), Stage 4 also publishes a new design build, verification is re-run, and round N+1 is posted with *Changes since previous round*.
+Reject with a reason. The AI restates it directly (no clarifying question) and posts **Intended correction** + **Correction plan** and asks *Approve correction plan* (yes/no; *No* → *Adjust correction plan* free text → new plan). On approval the stage documents are revised (new version, "Revision for review round N" section, *Changed* badges), Stage 4 also publishes a new design build, verification is re-run, and round N+1 is posted with *Changes since previous round*.
 
 ## Design-instruction interpretation (mock design agent)
 
@@ -179,3 +181,12 @@ Installed on `window.__wewebplus` only when `NODE_ENV !== "production"` (i.e. `n
 
 - In a dev build: `__wewebplus.reset()` in the browser console.
 - Any build: remove `localStorage["wewebplus.mock.v1"]` (optionally also `wewebplus.mock.leader`, `wewebplus.locale`, `wewebplus.sidebar.collapsed`) and reload. A corrupt or version-mismatched stored DB is also replaced by a fresh seed on load.
+
+
+## Bilingual scenario content
+
+All simulated factory output — AI messages, questions and options, review summaries and verification lines, ISO documents, deliverable folder names, UAT scenarios and the generated website in the preview — is stored in Thai and English (`src/services/mock/l10n.ts`: `L(th, en)`). The mock adapters resolve it to the selected UI language when returning data, the preview runtime receives `?lang=`, and switching language remounts the app so everything re-renders. User-typed content (answers, instructions, edited documents, project names) is stored as typed. A real backend would generate content in the project's working language instead.
+
+## Demo recording
+
+`run-demo.cmd` / `scripts/demo/run-demo.mjs` (Playwright) plays the whole workflow as the signed-in user, with a visible cursor and captions. See `DEMO.md`.

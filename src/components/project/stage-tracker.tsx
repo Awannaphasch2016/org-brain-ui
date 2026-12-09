@@ -39,11 +39,11 @@ export function StageTracker({ viewing }: { viewing?: StageKey }) {
               ) : (
                 <span className="flex size-4 items-center justify-center rounded-full bg-primary-foreground/20 text-[10px]">{s.number}</span>
               )}
-              {s.status === "active" || isViewing ? (
-                <span className="max-w-48 truncate">{stageName(s.key)}</span>
-              ) : (
-                <span>{s.number}</span>
-              )}
+              {/* Every stage shows a short name; the full name is in the tooltip and page header. */}
+              <span className="whitespace-nowrap">
+                {s.status === "active" ? "" : `${s.number} `}
+                {t(`stagesShort.${s.key}`)}
+              </span>
             </span>
           );
           return (

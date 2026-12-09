@@ -96,7 +96,7 @@ Card content: round number and status, summary, *Changes since previous round* (
 
 1. Reviewer clicks *Reject* and must enter a reason (dialog explains the next steps).
 2. The AI posts that the review was rejected, quoting the reason.
-3. If the reason is insufficient, the AI asks a **clarification** question (free text).
+3. The AI restates the reason directly (the mock skips the optional **clarification** question).
 4. The AI posts a **restated intended correction and a correction plan**, then asks *Approve correction plan* (yes/no).
 5. *No* → AI asks "What should change in the correction plan?" and returns to step 4 with the added input.
 6. *Yes* → the AI redoes the work: affected documents become AI-locked/Not Ready, are revised (new version, `changedInRound`), and stage verification is re-run.

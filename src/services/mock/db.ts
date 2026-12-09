@@ -31,8 +31,12 @@ import type { EngineState } from "./engine-types";
 export const STORAGE_KEY = "wewebplus.mock.v1";
 
 export interface MockMessage extends Message {
-  /** Full text; `content` reveals it progressively while streaming. */
-  fullText?: string;
+  /**
+   * While `streaming`, the (possibly bilingual) `content` is revealed in
+   * proportion to elapsed time between these two epoch-ms timestamps.
+   */
+  streamStartAt?: number;
+  streamEndAt?: number;
 }
 
 export interface MockDocument extends DocumentContent {

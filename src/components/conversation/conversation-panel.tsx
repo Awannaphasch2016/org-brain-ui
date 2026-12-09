@@ -10,7 +10,7 @@ import { useProjectLive } from "@/hooks/use-live";
 import { useProject } from "@/components/project/project-context";
 import { useWorkspace } from "@/components/workspace/workspace-context";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/states";
-import { MessageItem } from "./message-item";
+import { ConversationTimeline } from "./conversation-timeline";
 import { DesignComposer } from "./design-composer";
 
 export interface ConversationData {
@@ -122,13 +122,7 @@ export function ConversationPanel() {
               {!showComposer && !ws.historical && (
                 <p className="rounded-lg border border-dashed bg-background px-3 py-2 text-xs text-muted-foreground">{t("conversation.readOnlyHint")}</p>
               )}
-              <ol className="space-y-4" aria-label={t("conversation.label")}>
-                {messages.map((m) => (
-                  <li key={m.id}>
-                    <MessageItem message={m} data={data!} />
-                  </li>
-                ))}
-              </ol>
+              <ConversationTimeline messages={messages} data={data!} historical={ws.historical || project.currentStage !== ws.stage} focusTarget={focusTarget} />
             </>
           )}
           {(working || streaming) && (
