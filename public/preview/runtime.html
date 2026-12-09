@@ -13,7 +13,7 @@
 <style>
   :root { --accent: #1d4ed8; --ink: #1f2430; --muted: #5d6475; --line: #e6e8ee; --soft: #f6f7fa; }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 15px/1.55 Georgia, "Times New Roman", serif; color: var(--ink); background: #fff; }
+  body { margin: 0; font: 15px/1.6 Georgia, "Leelawadee UI", Tahoma, "Times New Roman", serif; color: var(--ink); background: #fff; }
   .sans { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
   [data-wwp-id] { position: relative; }
   .hidden-note { display: none; }
@@ -79,9 +79,19 @@
   var screenId = qs.get("screen") || "home";
   var selectable = false;
   var selected = [];
-  var NAV = { "Home": "home", "Exhibitions": "exhibitions", "Visit": "visit", "CMS": "cms" };
+  var NAV_SCREENS = ["home", "exhibitions", "visit", "cms"];
+  // Language: explicit ?lang= from the host, else the WeWebPlus UI language.
+  var lang = qs.get("lang") || (function () { try { return localStorage.getItem("wewebplus.locale") === "th" ? "th" : "en"; } catch (e) { return "en"; } })();
+  if (lang !== "th") lang = "en";
+  document.documentElement.lang = lang;
+  var STR = {
+    th: { showing: "กำลังจัดแสดง", until: "ถึง 30 มิ.ย. 2569", dateRange: "ช่วงวันที่", from: "1 มี.ค. 2569", to: "31 มี.ค. 2569", a11y: "คำแถลงการเข้าถึง", unavailable: "ไม่พบบิลด์ตัวอย่าง" },
+    en: { showing: "Now showing", until: "Until 30 June 2026", dateRange: "Date range", from: "01 Mar 2026", to: "31 Mar 2026", a11y: "Accessibility statement", unavailable: "Preview build unavailable." }
+  }[lang];
+  /** Resolves bilingual mock values ({ $l: 1, th, en }) to the selected language. */
+  function t(v) { if (v && typeof v === "object" && v.$l === 1) return v[lang] || v.en; return v == null ? "" : String(v); }
 
-  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function esc(s) { return t(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 
   function loadModel() {
     // MOCK: simulated build data lives in the mock backend's browser storage.
@@ -112,21 +122,21 @@
       case "nav":
         return wrap(c, screen, (screen.id === "cms" ? '<div class="admin-bar">CMS · ' + esc(model.siteName) + "</div>" : "") +
           '<nav class="site"><span class="brand">' + esc(model.siteName) + "</span>" +
-          (p.items || []).map(function (i) { return '<a href="#" data-nav="' + esc(NAV[i] || "home") + '" class="' + (NAV[i] === screen.id ? "active" : "") + '">' + esc(i) + "</a>"; }).join("") + "</nav>");
+          (p.items || []).map(function (i, n) { var sc = NAV_SCREENS[n] || "home"; return '<a href="#" data-nav="' + sc + '" class="' + (sc === screen.id ? "active" : "") + '">' + esc(i) + "</a>"; }).join("") + "</nav>");
       case "hero":
         return wrap(c, screen, '<header class="hero"><h1>' + esc(p.title) + "</h1><p>" + esc(p.subtitle) + '</p><a class="btn primary" href="#" data-nav="visit">' + esc(p.cta) + "</a></header>");
       case "cards":
         return wrap(c, screen, '<section class="block">' + (p.title ? "<h2>" + esc(p.title) + "</h2>" : "") + '<div class="cards">' +
-          (p.items || []).map(function (i, n) { return '<div class="card"><div class="img" style="filter:hue-rotate(' + (n * 35) + 'deg)"></div><div class="body">' + esc(i) + '<div class="meta">' + (n % 2 ? "Until 30 June 2026" : "Now showing") + "</div></div></div>"; }).join("") + "</div></section>");
+          (p.items || []).map(function (i, n) { return '<div class="card"><div class="img" style="filter:hue-rotate(' + (n * 35) + 'deg)"></div><div class="body">' + esc(i) + '<div class="meta">' + (n % 2 ? STR.until : STR.showing) + "</div></div></div>"; }).join("") + "</div></section>");
       case "filters":
         return wrap(c, screen, '<section class="block" style="padding-bottom:0"><h2>' + esc(p.title) + '</h2><div class="chips sans">' +
           (p.options || []).map(function (o, n) { return '<span class="chip ' + (n === 0 ? "on" : "") + '">' + esc(o) + "</span>"; }).join("") +
-          (p.date ? '<span class="daterange">Date range <span>01 Mar 2026</span>–<span>31 Mar 2026</span></span>' : "") + "</div></section>");
+          (p.date ? '<span class="daterange">' + STR.dateRange + ' <span>' + STR.from + '</span>–<span>' + STR.to + '</span></span>' : "") + "</div></section>");
       case "info":
         return wrap(c, screen, '<div class="info"><h2>' + esc(p.title) + '</h2><div class="sans">' + esc(p.text) + "</div></div>");
       case "table":
         return wrap(c, screen, '<section class="block"><h2>' + esc(p.title) + '</h2><table class="hours">' +
-          (p.rows || []).map(function (r) { var x = String(r).split("|"); return "<tr><td>" + esc(x[0]) + "</td><td>" + esc(x[1]) + "</td></tr>"; }).join("") + "</table></section>");
+          (p.rows || []).map(function (r) { var x = t(r).split("|"); return "<tr><td>" + esc(x[0]) + "</td><td>" + esc(x[1]) + "</td></tr>"; }).join("") + "</table></section>");
       case "cta":
         return wrap(c, screen, '<div class="cta"><span class="sans">' + esc(p.text) + '</span><a class="btn solid" href="#">' + esc(p.cta) + "</a></div>");
       case "form":
@@ -134,7 +144,7 @@
           (p.fields || []).map(function (f) { return "<label>" + esc(f) + '<span class="field">' + esc(f) + "…</span></label>"; }).join("") +
           '<div class="actions"><button class="btn solid" type="button">' + esc(p.primary) + '</button><button class="btn ghost" type="button">' + esc(p.secondary) + "</button></div></form></section>");
       case "footer":
-        return wrap(c, screen, '<footer class="site"><span>' + esc(p.text) + "</span>" + (p.accessibilityLink ? '<a href="#">Accessibility statement</a>' : "") + "</footer>");
+        return wrap(c, screen, '<footer class="site"><span>' + esc(p.text) + "</span>" + (p.accessibilityLink ? '<a href="#">' + STR.a11y + '</a>' : "") + "</footer>");
       default:
         return "";
     }
@@ -146,11 +156,11 @@
 
   function render() {
     var app = document.getElementById("app");
-    if (!model) { app.innerHTML = '<div class="unavailable">Preview build unavailable.</div>'; return; }
+    if (!model) { app.innerHTML = '<div class="unavailable">' + STR.unavailable + '</div>'; return; }
     document.documentElement.style.setProperty("--accent", model.accent || "#1d4ed8");
     var screen = currentScreen();
     screenId = screen.id;
-    document.title = screen.name + " · " + model.siteName;
+    document.title = t(screen.name) + " · " + t(model.siteName);
     app.innerHTML = screen.components.filter(function (c) { return !c.hidden; }).map(function (c) { return renderComponent(c, screen); }).join("");
     applyHighlight();
   }

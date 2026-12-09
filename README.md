@@ -38,3 +38,7 @@ __wewebplus.simulateOutage(8000)             // blocking connection screen
 ## Documentation
 
 Frontend specification: [`docs/frontend/`](docs/frontend/overview.md) — overview, information architecture, screens and navigation, interactions and states, components, service contracts (for backend implementers), mock behaviour and acceptance criteria.
+
+## Demo
+
+See [DEMO.md](DEMO.md) — double-click `run-demo.cmd` to play the full workflow (Thai) for recording.

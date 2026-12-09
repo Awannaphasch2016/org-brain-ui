@@ -54,10 +54,24 @@ import { readUpload } from "@/lib/download";
 import { cn } from "@/lib/utils";
 
 const ISO_SUFFIX = "-iso-29110-deliverables";
+const SHOWN_CHECKS = new Set(["accessible", "private"]);
 const STEPS = ["stepDetails", "stepMembers", "stepRepos", "stepInputs", "stepOrganize"] as const;
 
 type TreeNode = StagedInputNode & { id: string; parentId: string | null };
 const tmpId = () => `tmp_${Math.random().toString(36).slice(2, 10)}`;
+
+// Sample defaults: a fully random project name, so every new project starts pre-filled.
+const ADJECTIVES = ["Amber", "Bright", "Cedar", "Coral", "Harbor", "Jade", "Lotus", "Maple", "Nova", "Silver", "Summit", "Willow"];
+const NOUNS = ["Bridge", "Compass", "Garden", "Gallery", "Lantern", "Lighthouse", "Market", "Orchard", "River", "Studio"];
+const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+function randomProjectName() {
+  return `${pick(ADJECTIVES)} ${pick(NOUNS)} Website`;
+}
+/** GitHub-safe repository name from a project name (falls back for non-Latin names). */
+function repoSlug(name: string, fallback: string) {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  return slug || fallback;
+}
 
 export function CreateProjectWizard() {
   const { t } = useI18n();
@@ -65,9 +79,19 @@ export function CreateProjectWizard() {
   const router = useRouter();
   const { session, roles } = useSession();
   const [step, setStep] = useState(0);
-  const [name, setName] = useState("");
+  // Only generic, low-impact values get defaults; project-specific ones (description, inputs) start empty.
+  const [defaultName] = useState(randomProjectName);
+  const [name, setName] = useState(defaultName);
   const [description, setDescription] = useState("");
-  const [members, setMembers] = useState<ProjectMember[]>([{ userId: session.user.id, roleId: roles[0]?.id ?? "" }]);
+  const [preparingRepos, setPreparingRepos] = useState(false);
+  const { users } = useSession();
+  const [members, setMembers] = useState<ProjectMember[]>(() => {
+    const others = users.filter((u) => u.id !== session.user.id).slice(0, 2);
+    return [
+      { userId: session.user.id, roleId: roles[0]?.id ?? "" },
+      ...others.map((u, i) => ({ userId: u.id, roleId: roles[Math.min(i + 1, roles.length - 1)]?.id ?? "" })),
+    ];
+  });
   const [appRepo, setAppRepo] = useState<GitHubRepository | null>(null);
   const [isoRepo, setIsoRepo] = useState<GitHubRepository | null>(null);
   const [appValidation, setAppValidation] = useState<RepositoryValidation | null>(null);
@@ -80,7 +104,31 @@ export function CreateProjectWizard() {
   const [done, setDone] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  const dirty = !done && (name !== "" || description !== "" || inputs.length > 0 || appRepo !== null || members.length !== 1);
+  const dirty = !done && (name !== defaultName || description.trim() !== "" || inputs.length > 0);
+
+  /** Selects (creating if needed) the default repositories derived from the project name. */
+  const prepareDefaultRepos = async () => {
+    if (appRepo && isoRepo && appRepo.name === repoSlug(name, appRepo.name)) return;
+    setPreparingRepos(true);
+    try {
+      const connection = await services.github.getConnection();
+      if (!connection.connected) await services.github.connect();
+      const appName = repoSlug(name, `project-${Date.now().toString(36)}`);
+      const isoName = `${appName}${ISO_SUFFIX}`;
+      const existing = await services.github.listRepositories();
+      const ensure = async (repoName: string) => existing.find((r) => r.name === repoName) ?? (await services.github.createRepository(repoName));
+      const app = await ensure(appName);
+      const iso = await ensure(isoName);
+      setAppRepo(app);
+      setIsoRepo(iso);
+      setAppValidation(await services.github.validateRepository(app.id, "application"));
+      setIsoValidation(await services.github.validateRepository(iso.id, "iso_deliverables", app.name));
+    } catch (e) {
+      toast.error(errorMessage(t, e));
+    } finally {
+      setPreparingRepos(false);
+    }
+  };
   const releaseGuard = useNavigationGuard(dirty, t("create.leave"));
 
   useEffect(() => {
@@ -113,6 +161,7 @@ export function CreateProjectWizard() {
       }
       return;
     }
+    if (step === 1) await prepareDefaultRepos();
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
   };
 
@@ -195,7 +244,7 @@ export function CreateProjectWizard() {
               {t("common.back")}
             </Button>
             {step < STEPS.length - 1 ? (
-              <Button onClick={next}>
+              <Button onClick={next} disabled={preparingRepos}>
                 {t("create.next")}
                 <ArrowRight aria-hidden />
               </Button>
@@ -397,7 +446,6 @@ function ReposStep(props: {
           <GitBranch className="size-5" aria-hidden />
           <div className="flex-1">
             <h3 className="text-sm font-semibold">{t("create.githubTitle")}</h3>
-            <p className="text-xs text-muted-foreground">{t("create.githubHint")}</p>
           </div>
           {connection?.connected ? (
             <span className="inline-flex items-center gap-1.5 text-sm text-success">
@@ -416,7 +464,6 @@ function ReposStep(props: {
         <>
           <RepoPicker
             title={t("create.appRepo")}
-            hint={t("create.appRepoHint")}
             repos={repos.filter((r) => !r.name.endsWith(ISO_SUFFIX))}
             selected={props.appRepo}
             validation={props.appValidation}
@@ -428,7 +475,6 @@ function ReposStep(props: {
           />
           <RepoPicker
             title={t("create.isoRepo")}
-            hint={props.appRepo ? t("create.isoRepoHint", { name: isoName }) : t("create.appRepoHint")}
             repos={repos.filter((r) => r.name.endsWith(ISO_SUFFIX))}
             selected={props.isoRepo}
             validation={props.isoValidation}
@@ -440,7 +486,6 @@ function ReposStep(props: {
             fixedName={isoName}
             disabled={!props.appValidation?.ok}
           />
-          <p className="rounded-md bg-info-soft px-3 py-2 text-xs text-accent-foreground">{t("create.noPublishNote")}</p>
         </>
       )}
       {props.error && (
@@ -471,7 +516,6 @@ function ReposStep(props: {
 
 function RepoPicker({
   title,
-  hint,
   repos,
   selected,
   validation,
@@ -481,7 +525,6 @@ function RepoPicker({
   disabled,
 }: {
   title: string;
-  hint: string;
   repos: GitHubRepository[];
   selected: GitHubRepository | null;
   validation: RepositoryValidation | null;
@@ -514,8 +557,7 @@ function RepoPicker({
   return (
     <fieldset disabled={disabled} className="rounded-lg border p-4 disabled:opacity-50">
       <legend className="sr-only">{title}</legend>
-      <h3 className="text-sm font-semibold">{title}</h3>
-      <p className="mb-3 text-xs text-muted-foreground">{hint}</p>
+      <h3 className="mb-3 text-sm font-semibold">{title}</h3>
       <div className="flex flex-wrap items-center gap-2">
         <Select value={selected?.id ?? ""} onValueChange={(v) => onSelect(repos.find((r) => r.id === v)!)}>
           <SelectTrigger id={id} className="w-80" aria-label={`${title}: ${t("create.selectRepo")}`}>
@@ -565,7 +607,8 @@ function RepoPicker({
               {t("common.loading")}
             </li>
           ) : (
-            validation.checks.map((c) => (
+            // Only access and visibility are shown; other checks appear only when they fail.
+            validation.checks.filter((c) => SHOWN_CHECKS.has(c.id) || !c.passed).map((c) => (
               <li key={c.id} className={cn("flex items-center gap-2 text-xs", c.passed ? "text-success" : "text-destructive")}>
                 {c.passed ? <CheckCircle2 className="size-3.5" aria-hidden /> : <XCircle className="size-3.5" aria-hidden />}
                 {t(`create.check_${c.id}` as TranslationKey)}
