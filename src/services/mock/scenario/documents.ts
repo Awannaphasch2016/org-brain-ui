@@ -6,7 +6,7 @@
  * content does not claim certification or external compliance assessment.
  */
 import type { StageKey } from "@/domain/types";
-import { L } from "../l10n";
+import { L, tx, type Lang } from "../l10n";
 
 export interface FolderSpec {
   id: string;
@@ -38,11 +38,58 @@ export const DELIVERABLE_FOLDERS: FolderSpec[] = [
   { id: "handoff", parentId: null, name: L("การส่งมอบ", "Handoff") },
 ];
 
+/** Project state a document's content depends on, read when the document is drafted. */
+export interface DocContext {
+  /** Required credentials (names only, never values) and whether each entry exists. */
+  credentials: { name: string; purpose: string; added: boolean }[];
+}
+
 export interface DocSpec {
   title: string;
   stage: StageKey;
   folder: string;
-  content: string;
+  /** Bilingual Markdown; may use {project}, {appRepo}, {isoRepo}. */
+  content: string | ((ctx: DocContext) => string);
+}
+
+const missing = (ctx: DocContext) => ctx.credentials.filter((c) => !c.added);
+const code = (names: string[]) => names.map((n) => `\`${n}\``).join(", ");
+
+/** Software Configuration: every required entry with its status. */
+function credentialList(ctx: DocContext, lang: Lang) {
+  if (!ctx.credentials.length) return lang === "th" ? "- ไม่มีข้อมูลรับรองที่จำเป็น" : "- No credentials are required.";
+  return ctx.credentials
+    .map((c) => {
+      const status = c.added
+        ? lang === "th" ? "เพิ่มแล้ว" : "added"
+        : lang === "th" ? "**ยังไม่ได้เพิ่ม — ต้องเพิ่มก่อนนำขึ้นใช้งาน**" : "**not yet added — required before deployment**";
+      return `- \`${c.name}\` — ${tx(c.purpose, lang)} — ${status}`;
+    })
+    .join("\n");
+}
+
+/** Release Preparation: one table row, or nothing when no credentials are required. */
+function credentialRow(ctx: DocContext, lang: Lang) {
+  if (!ctx.credentials.length) return "";
+  const m = missing(ctx).map((c) => c.name);
+  if (lang === "th") {
+    return m.length
+      ? `| ข้อมูลรับรองสำหรับการนำขึ้นใช้งาน | ยังไม่พร้อม — ต้องเพิ่ม ${code(m)} ก่อนนำขึ้นใช้งาน |\n`
+      : "| ข้อมูลรับรองสำหรับการนำขึ้นใช้งาน | พร้อม — เพิ่มครบทุกรายการแล้ว |\n";
+  }
+  return m.length
+    ? `| Deployment credentials | Not ready — ${code(m)} must be added before deployment |\n`
+    : "| Deployment credentials | Ready — all required entries added |\n";
+}
+
+/** Handoff Record: the prerequisites section, only when credentials are still missing. */
+function credentialPrerequisites(ctx: DocContext, lang: Lang) {
+  const m = missing(ctx);
+  if (!m.length) return "";
+  const items = m.map((c) => `- \`${c.name}\` — ${tx(c.purpose, lang)}`).join("\n");
+  return lang === "th"
+    ? `## เงื่อนไขก่อนนำขึ้นใช้งาน: ข้อมูลรับรองที่ยังไม่ได้เพิ่ม\nเลื่อนไว้ในขั้นที่ 8 ต้องเพิ่มรายการต่อไปนี้ในระบบที่ผู้ว่าจ้างเป็นเจ้าของ (GitHub Actions secrets / AWS Secrets Manager) ก่อนสั่งเวิร์กโฟลว์ Release:\n${items}\n\n`
+    : `## Prerequisite before deployment: credentials not yet added\nDeferred at Stage 8. Add these entries in client-owned systems (GitHub Actions secrets / AWS Secrets Manager) before triggering the Release workflow:\n${items}\n\n`;
 }
 
 const NOTE_TH =
@@ -585,7 +632,8 @@ ${NOTE_EN}| Scenario | Requirement | Result | Evidence |
     title: L("การกำหนดค่าซอฟต์แวร์ — CI/CD และโครงสร้างพื้นฐาน", "Software Configuration — CI/CD & Infrastructure"),
     stage: "cicd",
     folder: "si-delivery",
-    content: L(
+    content: (ctx) =>
+      L(
       `# การกำหนดค่าซอฟต์แวร์ — CI/CD และโครงสร้างพื้นฐาน — {project}
 
 ${NOTE_TH}## เทคโนโลยีการส่งมอบ
@@ -607,7 +655,7 @@ ${NOTE_TH}## เทคโนโลยีการส่งมอบ
 ## ข้อมูลรับรอง (ระบุเฉพาะชื่อ)
 ค่าข้อมูลรับรองกำหนดโดยบุคลากรที่ได้รับอนุญาตในเมนู การตั้งค่าโครงการ → ข้อมูลรับรอง และจัดเก็บในระบบที่ผู้ว่าจ้างเป็นเจ้าของ ค่าดังกล่าวจะไม่ปรากฏในเอกสารนี้
 
-{credentialList}
+${credentialList(ctx, "th")}
 `,
       `# Software Configuration — CI/CD & Infrastructure — {project}
 
@@ -630,7 +678,7 @@ ${NOTE_EN}## Delivery technology
 ## Credentials (names only)
 Credential values are configured by authorized humans in Project Settings → Credentials and stored in client-owned systems. Values never appear in this document.
 
-{credentialList}
+${credentialList(ctx, "en")}
 `,
     ),
   },
@@ -704,7 +752,8 @@ Node.js 22, Docker, PostgreSQL 16 (or \`docker compose up db\`).
     title: L("การเตรียมรุ่นและความพร้อมในการนำขึ้นใช้งาน", "Release Preparation & Deployment Readiness"),
     stage: "cicd",
     folder: "si-delivery",
-    content: L(
+    content: (ctx) =>
+      L(
       `# การเตรียมรุ่นและความพร้อมในการนำขึ้นใช้งาน — {project}
 
 ${NOTE_TH}| รายการ | สถานะ |
@@ -714,8 +763,7 @@ ${NOTE_TH}| รายการ | สถานะ |
 | Terraform format/validate | พร้อม |
 | Terraform plan กับบัญชีของผู้ว่าจ้าง | รอดำเนินการ — ผู้ว่าจ้างดำเนินการภายหลังการส่งมอบ |
 | การนำขึ้นใช้งานจริง | ยังไม่ดำเนินการ — อยู่ในความรับผิดชอบของผู้ว่าจ้างภายหลังการส่งมอบ |
-{credentialReadiness}
-`,
+${credentialRow(ctx, "th")}`,
       `# Release Preparation & Deployment Readiness — {project}
 
 ${NOTE_EN}| Item | Status |
@@ -725,15 +773,15 @@ ${NOTE_EN}| Item | Status |
 | Terraform format/validate | Ready |
 | Terraform plan against client account | Pending — performed by client after handoff |
 | Production deployment | Not performed — client responsibility after handoff |
-{credentialReadiness}
-`,
+${credentialRow(ctx, "en")}`,
     ),
   },
   "handoff-record": {
     title: L("บันทึกการส่งมอบให้นักพัฒนา (README)", "Developer Handoff Record (README)"),
     stage: "handoff",
     folder: "handoff",
-    content: L(
+    content: (ctx) =>
+      L(
       `# บันทึกการส่งมอบ — {project}
 
 ${NOTE_TH}เอกสารนี้สรุปการส่งมอบจากโรงงานซอฟต์แวร์สำหรับผู้รับช่วงต่อ การส่งมอบนี้เป็นเพียงหนึ่งขั้นตอน ยังไม่ใช่การนำเว็บไซต์ขึ้นใช้งานจริง
@@ -753,10 +801,10 @@ ${NOTE_TH}เอกสารนี้สรุปการส่งมอบจ�
 | คู่มือการตั้งค่าสำหรับนักพัฒนา | รีโพสิทอรีเอกสาร ISO → การกำหนดค่าและการส่งมอบ |
 | คู่มือการจัดเตรียมโครงสร้างพื้นฐาน | รีโพสิทอรีเอกสาร ISO → การกำหนดค่าและการส่งมอบ |
 
-{credentialPrereqs}## 3. ขั้นตอนถัดไปสำหรับผู้รับช่วงต่อ
+${credentialPrerequisites(ctx, "th")}## 3. ขั้นตอนถัดไปสำหรับผู้รับช่วงต่อ
 1. **รันโปรเจกต์บนเครื่อง** — ทำตามคู่มือการตั้งค่าสำหรับนักพัฒนา (\`npm ci\`, \`npm run dev\`)
 2. **จัดเตรียมโครงสร้างพื้นฐาน (หากจะนำขึ้นใช้งาน)** — ทำตามคู่มือการจัดเตรียมโครงสร้างพื้นฐาน (\`terraform plan\` / \`apply\` บนบัญชี AWS ของคุณ)
-3. **นำขึ้นใช้งาน** — ตรวจสอบว่ามีข้อมูลรับรองที่จำเป็นครบ (ดูการกำหนดค่าซอฟต์แวร์ → ข้อมูลรับรอง) แล้วสั่งเวิร์กโฟลว์ Release ใน GitHub Actions เมื่อพร้อม
+3. **นำขึ้นใช้งาน** — สั่งเวิร์กโฟลว์ Release ใน GitHub Actions เมื่อพร้อม
 4. **พัฒนาต่อ** — เปิดงานใหม่ในรีโพสิทอรีแอปพลิเคชัน เอกสาร ISO ชุดนี้เป็นภาพ ณ วันส่งมอบ ไม่มีการซิงก์อัตโนมัติ
 `,
       `# Handoff Record — {project}
@@ -778,10 +826,10 @@ ${NOTE_EN}This document summarizes the Software Factory handoff for whoever take
 | Developer Setup Guide | ISO repository → Configuration & Delivery |
 | Infrastructure Provisioning Guide | ISO repository → Configuration & Delivery |
 
-{credentialPrereqs}## 3. Next steps for whoever takes over
+${credentialPrerequisites(ctx, "en")}## 3. Next steps for whoever takes over
 1. **Run the project locally** — follow the Developer Setup Guide (\`npm ci\`, \`npm run dev\`).
 2. **Provision the infrastructure (if deploying)** — follow the Infrastructure Provisioning Guide (\`terraform plan\` / \`apply\` in your AWS account).
-3. **Deploy** — make sure every required credential exists (see Software Configuration → Credentials), then trigger the Release workflow in GitHub Actions when ready.
+3. **Deploy** — trigger the Release workflow in GitHub Actions when ready.
 4. **Continue development** — work in the application repository. These ISO documents are a snapshot at handoff and are not synchronized automatically.
 `,
     ),

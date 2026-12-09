@@ -9,6 +9,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  FlaskConical,
   FolderPlus,
   FolderUp,
   GitBranch,
@@ -623,6 +624,7 @@ function RepoPicker({
 
 function InputsStep({ inputs, setInputs }: { inputs: StagedInputNode[]; setInputs: (v: StagedInputNode[]) => void }) {
   const { t } = useI18n();
+  const services = useServices();
   const filesRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -671,6 +673,12 @@ function InputsStep({ inputs, setInputs }: { inputs: StagedInputNode[]; setInput
   return (
     <div>
       <p className="mb-4 text-sm text-muted-foreground">{t("create.inputsHint")}</p>
+      {services.adapter === "mock" && (
+        <p className="mb-4 flex items-start gap-2 rounded-md border border-dashed border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning">
+          <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {t("create.mockInputsNotice")}
+        </p>
+      )}
       <div
         onDragOver={(e) => {
           e.preventDefault();

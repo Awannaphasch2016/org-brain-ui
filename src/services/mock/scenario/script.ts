@@ -202,7 +202,7 @@ export const QUESTIONS: Record<string, QuestionSpec> = {
       opt("added", "เพิ่มข้อมูลรับรองแล้ว", "Credentials have been added"),
       opt("later", "ดำเนินการต่อโดยยังไม่มี และระบุเป็นเงื่อนไขก่อนส่งมอบ", "Proceed without them and list them as handoff prerequisites"),
     ],
-    recommended: { type: "single_choice", optionId: "added" },
+    // No suggestion: whether the entries exist is a fact the backend checks when the answer is submitted.
   },
 };
 
@@ -316,11 +316,7 @@ const status = (th: string, en: string): Step => ({ t: "say", kind: "status", te
 export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
   intake: [
     status("เริ่มขั้นที่ 1 — กำลังอ่านข้อมูลนำเข้าของโครงการ", "Stage 1 started — reading project inputs"),
-    say(
-      "ผมได้รับข้อมูลนำเข้าของ **{project}** และประมวลผลแล้ว {inputsSummary}",
-      "I have received the project inputs for **{project}** and processed them. {inputsSummary}",
-      [{ kind: "input", targetId: "*", label: L("ข้อมูลนำเข้าของโครงการ", "Project inputs") }],
-    ),
+    { t: "call", handler: "intake.readInputs" },
     { t: "pause", ms: 600 },
     say(
       "บางประเด็นยังไม่ระบุชัดเจนในข้อมูลนำเข้า ผมต้องการการตัดสินใจจากทีมก่อนสรุปขอบเขตงาน",

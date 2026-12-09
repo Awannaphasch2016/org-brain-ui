@@ -86,7 +86,7 @@ Failure and escalation texts state "(Mock mode: no real notification was sent.)"
 
 ## Scripted walkthrough — Riverside Museum Website & CMS
 
-Every project, including one created with *Create project*, replays this script: the mock does not read the content of a project's inputs. For any project other than the sample, Stage 1's first AI message says so ("Mock mode: this is a scripted sample conversation…") instead of summarizing the inputs, so the museum questions and documents that follow are not mistaken for an analysis of the user's own inputs.
+Every project, including one created with *Create project*, replays this script: the mock does not read the content of a project's inputs. The wizard's *Inputs* step says so in mock mode. For any project other than the sample (engine flag `scriptMatchesInputs`, set only in the seed), Stage 1's first AI message does not summarize the inputs, and a status line says the conversation replays the Riverside Museum sample script.
 
 Answers marked ✓ are the AI's recommended answers (*Use suggested answer* fills them in). Each stage ends with a review: open every listed deliverable, then approve (Arthit's simulated approval arrives 1–3 s after yours).
 
@@ -135,7 +135,7 @@ Tip: before answering Yes, select *Exhibition filters* and send "add a date rang
 
 ### Stage 8 — CI/CD Setup & Verification
 - CI/CD and Terraform files generated; requirements `AWS_DEPLOY_ROLE_ARN`, `CMS_DATABASE_URL`, `CMS_SESSION_SECRET` appear in Settings → Credentials.
-- *Deployment credentials*: add the three entries (any values), then ✓ "Credentials have been added". The AI suggests that answer only once every required entry exists; until then it makes no suggestion and names the missing entries (updated as credentials are added or removed). If "Credentials have been added" is chosen while entries are missing, the AI lists them and asks again. "Proceed without them…" defers them (warning in the review).
+- *Deployment credentials*: add the three entries (any values), then choose "Credentials have been added". The AI makes no suggestion here: whether the entries exist is checked when the answer is submitted, and while any are missing the answer is refused with an inline error naming them (no new question round). "Proceed without them…" defers them (warning in the review).
 - Documents drafted after the answer reflect the actual credential state (names only, never values): *Software Configuration → Credentials (names only)* lists every required entry as added or not yet added, and *Release Preparation* has a *Deployment credentials* row (Ready / Not ready).
 - Documents: Software Configuration, Infrastructure Provisioning Guide, Developer Setup Guide, Release Preparation & Deployment Readiness → review. Verification marks terraform plan/apply and rolling deployment as *not run* (no client infrastructure yet).
 
@@ -143,11 +143,11 @@ Tip: before answering Yes, select *Exhibition filters* and send "add a date rang
 - Developer Handoff Record; any credentials still missing (deferred at Stage 8) are listed in it under *Prerequisite before deployment*, and the AI names them in the conversation. "Nothing has been published yet." → *Final handoff approval* → *Approve handoff & publish* → Finalizing Handoff → Completed (or Fail, see helpers).
 
 ### Rejecting a review (any stage)
-Reject with a reason. The AI restates it directly (no clarifying question) and posts **Intended correction** + **Correction plan** and asks *Approve correction plan* (yes/no; *No* → *Adjust correction plan* free text → new plan). On approval the stage documents are revised (new version, *Changed* badges). The mock cannot rewrite content: it only appends a "Revision for review round N" section that records the reviewer's feedback and says the content above was not rewritten. Round N+1's *Changes since previous round* therefore says "Revision note added (mock mode does not rewrite the document content…)", never that the correction was made, Stage 4 also publishes a new design build, verification is re-run, and round N+1 is posted with *Changes since previous round*.
+Reject with a reason. The AI restates it directly (no clarifying question) and posts **Intended correction** + **Correction plan** and asks *Approve correction plan* (yes/no; *No* → *Adjust correction plan* free text → new plan). On approval the stage documents get a new version (*Changed* badges). The mock cannot rewrite content: it only appends a "Revision for review round N" section recording the reviewer's feedback. Stage 4 also publishes a new design build, verification is re-run, and round N+1 is posted with *Changes since previous round*, which says "Revision note added (simulated): …", never that the correction was made.
 
 ## Design-instruction interpretation (mock design agent)
 
-Plain-language instructions are matched by keywords against the attached components (`targets`). Components selected in the preview but not yet attached are attached when the instruction is sent (the composer says so beforehand), so a selection is never silently ignored. The first matching rule wins:
+Plain-language instructions are matched by keywords against the components selected in the preview (`targets`). Selecting is attaching: the selection (kept across screens) shows as chips in the composer and is sent with the next instruction. The first matching rule wins:
 
 | # | Condition | Change |
 |---|---|---|
