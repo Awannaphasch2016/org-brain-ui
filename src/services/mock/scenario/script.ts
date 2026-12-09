@@ -371,8 +371,8 @@ export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
     { t: "call", handler: "design.generate" },
     { t: "docs", keys: ["software-design"] },
     say(
-      "ต้นแบบการออกแบบพร้อมแล้วในแท็บ **ตัวอย่าง** เลือกคอมโพเนนต์ได้หนึ่งหรือหลายรายการ (กด Ctrl/⌘ ค้างไว้เพื่อเลือกหลายรายการ) แนบเข้ากับคำสั่ง แล้วอธิบายสิ่งที่ต้องการเปลี่ยนด้วยภาษาธรรมดา หรือสั่งโดยไม่เลือกคอมโพเนนต์ก็ได้",
-      "The design prototype is ready in **Preview**. Select one or more components (Ctrl/⌘-click to multi-select), attach them, and describe changes in plain language. You can also give instructions without selecting anything.",
+      "ต้นแบบการออกแบบพร้อมแล้วในแท็บ **ตัวอย่าง** เลือกคอมโพเนนต์ได้หนึ่งหรือหลายรายการ (กด Ctrl/⌘ ค้างไว้เพื่อเลือกหลายรายการ) แล้วอธิบายสิ่งที่ต้องการเปลี่ยนด้วยภาษาธรรมดา คำสั่งจะใช้กับคอมโพเนนต์ที่เลือก หรือสั่งโดยไม่เลือกคอมโพเนนต์ก็ได้",
+      "The design prototype is ready in **Preview**. Select one or more components (Ctrl/⌘-click to multi-select) and describe changes in plain language; the instruction applies to the selection. You can also give instructions without selecting anything.",
       [
         { kind: "preview", targetId: "home", label: L("ตัวอย่างการออกแบบ", "Design preview") },
         docRef("software-design", "การออกแบบซอฟต์แวร์", "Software Design"),
