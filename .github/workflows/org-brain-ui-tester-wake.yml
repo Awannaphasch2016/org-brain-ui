@@ -1,0 +1,58 @@
+name: Org Brain UI tester wake
+
+# Wakes the Claude Code routine trig_01BNJB8jCZ1xzMpMTNfCfjnj
+# ("org-brain-ui-tester-wake") as soon as an issue gets the "Org Brain UI" or
+# "walkthrough" label, is reopened with one, or someone comments on an issue
+# that has one. The agent's own comments carry <!-- agent:org-brain-ui-tester -->
+# and are skipped, so it never wakes itself. Needs the repository secret
+# CLAUDE_ROUTINE_TOKEN_ORG_BRAIN_UI_TESTER: the routine's API trigger token
+# (claude.ai: the task, Edit, + in the Trigger row, API, Generate token).
+# Without it the job fails and nothing is sent.
+
+on:
+  issues:
+    types: [labeled, reopened]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: org-brain-ui-tester-wake-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  wake:
+    if: >-
+      !github.event.issue.pull_request &&
+      (contains(github.event.issue.labels.*.name, 'Org Brain UI') || contains(github.event.issue.labels.*.name, 'walkthrough')) &&
+      (github.event_name != 'issues' || github.event.action != 'labeled' || github.event.label.name == 'Org Brain UI' || github.event.label.name == 'walkthrough') &&
+      (github.event_name != 'issue_comment' || !contains(github.event.comment.body, '<!-- agent:org-brain-ui-tester -->'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Fire the org-brain-ui-tester routine
+        env:
+          TOKEN: ${{ secrets.CLAUDE_ROUTINE_TOKEN_ORG_BRAIN_UI_TESTER }}
+          FIRE_URL: https://api.anthropic.com/v1/claude_code/routines/trig_01BNJB8jCZ1xzMpMTNfCfjnj/fire
+          EVENT: ${{ github.event_name }}.${{ github.event.action }}
+          ISSUE: ${{ github.event.issue.number }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+          COMMENT_URL: ${{ github.event.comment.html_url }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::The secret CLAUDE_ROUTINE_TOKEN_ORG_BRAIN_UI_TESTER is not set."
+            exit 1
+          fi
+          # Ids and links only: the agent reads the issue itself.
+          text="Event ${EVENT} on issue #${ISSUE} by ${ACTOR}: ${COMMENT_URL:-$ISSUE_URL}"
+          jq -n --arg text "$text" '{text: $text}' > body.json
+          curl --silent --show-error --fail-with-body --max-time 30 \
+            -X POST "$FIRE_URL" \
+            -H "Authorization: Bearer ${TOKEN}" \
+            -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
+            -H "anthropic-version: 2023-06-01" \
+            -H "Content-Type: application/json" \
+            --data @body.json \
+            | jq '{claude_code_session_id, claude_code_session_url}'
