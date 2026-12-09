@@ -1,72 +1,58 @@
-# Wakes the org-brain-ui tester (the Claude Code routine
-# "Monitor Org Brain UI + walkthrough GitHub issues") when something it
-# watches changes, instead of it polling GitHub every hour.
-#
-# The request carries only ids and links (event, issue number, actor, URL),
-# never issue or comment text. The routine reads the real content from GitHub.
-#
-# Secret: CLAUDE_ROUTINE_TOKEN_ORG_BRAIN_UI_TESTER (the routine's API token).
-# Marker: comments the tester posts contain <!-- org-brain-ui-tester -->,
-# so its own comments don't wake it again.
-name: org-brain-ui tester wake
+name: Org Brain UI tester wake
+
+# Wakes the Claude Code routine trig_01BNJB8jCZ1xzMpMTNfCfjnj
+# ("org-brain-ui-tester-wake") as soon as an issue gets the "Org Brain UI" or
+# "walkthrough" label, is reopened with one, or someone comments on an issue
+# that has one. The agent's own comments carry <!-- agent:org-brain-ui-tester -->
+# and are skipped, so it never wakes itself. Needs the repository secret
+# CLAUDE_ROUTINE_TOKEN_ORG_BRAIN_UI_TESTER: the routine's API trigger token
+# (claude.ai: the task, Edit, + in the Trigger row, API, Generate token).
+# Without it the job fails and nothing is sent.
 
 on:
   issues:
     types: [labeled, reopened]
   issue_comment:
     types: [created]
-  pull_request:
-    types: [labeled, reopened]
 
 permissions: {}
 
 concurrency:
-  group: org-brain-ui-tester-wake-${{ github.event.issue.number || github.event.pull_request.number }}
+  group: org-brain-ui-tester-wake-${{ github.event.issue.number }}
   cancel-in-progress: false
 
 jobs:
   wake:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
     if: >-
-      (
-        contains(github.event.issue.labels.*.name, 'Org Brain UI') ||
-        contains(github.event.issue.labels.*.name, 'walkthrough') ||
-        contains(github.event.pull_request.labels.*.name, 'Org Brain UI') ||
-        contains(github.event.pull_request.labels.*.name, 'walkthrough')
-      ) && (
-        github.event.action != 'labeled' ||
-        github.event.label.name == 'Org Brain UI' ||
-        github.event.label.name == 'walkthrough'
-      ) && (
-        github.event_name != 'issue_comment' ||
-        !contains(github.event.comment.body, '<!-- org-brain-ui-tester -->')
-      )
+      !github.event.issue.pull_request &&
+      (contains(github.event.issue.labels.*.name, 'Org Brain UI') || contains(github.event.issue.labels.*.name, 'walkthrough')) &&
+      (github.event_name != 'issues' || github.event.action != 'labeled' || github.event.label.name == 'Org Brain UI' || github.event.label.name == 'walkthrough') &&
+      (github.event_name != 'issue_comment' || !contains(github.event.comment.body, '<!-- agent:org-brain-ui-tester -->'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
     steps:
-      - name: Fire the routine
+      - name: Fire the org-brain-ui-tester routine
         env:
           TOKEN: ${{ secrets.CLAUDE_ROUTINE_TOKEN_ORG_BRAIN_UI_TESTER }}
-          TRIGGER_ID: trig_01SG68KVzc4CbtBkSCjfpjNE
-          EVENT: ${{ github.event_name }}
-          ACTION: ${{ github.event.action }}
-          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          FIRE_URL: https://api.anthropic.com/v1/claude_code/routines/trig_01BNJB8jCZ1xzMpMTNfCfjnj/fire
+          EVENT: ${{ github.event_name }}.${{ github.event.action }}
+          ISSUE: ${{ github.event.issue.number }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+          COMMENT_URL: ${{ github.event.comment.html_url }}
           ACTOR: ${{ github.actor }}
-          LINK: ${{ github.event.comment.html_url || github.event.issue.html_url || github.event.pull_request.html_url }}
         run: |
           if [ -z "$TOKEN" ]; then
-            echo "::error::Secret CLAUDE_ROUTINE_TOKEN_ORG_BRAIN_UI_TESTER is not set (or not available to this event)."
+            echo "::error::The secret CLAUDE_ROUTINE_TOKEN_ORG_BRAIN_UI_TESTER is not set."
             exit 1
           fi
-          body=$(jq -n --arg t "Event $EVENT/$ACTION on #$NUMBER by $ACTOR: $LINK" '{text: $t}')
-          status=$(curl -sS -o response.json -w '%{http_code}' -X POST \
-            "https://api.anthropic.com/v1/claude_code/routines/$TRIGGER_ID/fire" \
-            -H "Authorization: Bearer $TOKEN" \
+          # Ids and links only: the agent reads the issue itself.
+          text="Event ${EVENT} on issue #${ISSUE} by ${ACTOR}: ${COMMENT_URL:-$ISSUE_URL}"
+          jq -n --arg text "$text" '{text: $text}' > body.json
+          curl --silent --show-error --fail-with-body --max-time 30 \
+            -X POST "$FIRE_URL" \
+            -H "Authorization: Bearer ${TOKEN}" \
             -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
             -H "anthropic-version: 2023-06-01" \
             -H "Content-Type: application/json" \
-            --data "$body")
-          echo "Fire request answered HTTP $status"
-          case "$status" in
-            2*) ;;
-            *) echo "::error::Routine fire failed with HTTP $status"; exit 1 ;;
-          esac
+            --data @body.json \
+            | jq '{claude_code_session_id, claude_code_session_url}'
