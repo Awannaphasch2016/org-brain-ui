@@ -15,6 +15,7 @@ export const en = {
     account: "Account",
     signedInAs: "Signed in as {name}",
     organization: "Organization",
+    signOut: "Sign out",
   },
   common: {
     loading: "Loading…",

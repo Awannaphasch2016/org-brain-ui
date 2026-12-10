@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Check, FlaskConical, Globe, Home, Inbox } from "lucide-react";
+import { SignOutButton, useUser } from "@clerk/nextjs";
+import { Check, FlaskConical, Globe, Home, Inbox, LogOut } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
 import { useSession } from "./session";
 import { UserAvatar } from "@/components/common/user-avatar";
+import { Logo } from "./logo";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,21 +22,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/services/contracts";
 
-export function Logo() {
-  return (
-    <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
-      <span aria-hidden className="flex size-7 items-center justify-center rounded-md bg-primary text-[13px] font-bold text-primary-foreground">
-        W+
-      </span>
-      <span>WeWebPlus</span>
-    </span>
-  );
-}
-
 export function TopBar() {
   const { t, locale, setLocale } = useI18n();
   const services = useServices();
   const { session } = useSession();
+  const { user: signedInUser } = useUser();
   const pathname = usePathname();
   const { data: items } = useLive(() => services.attention.list(), [], (cb) => services.attention.subscribe(cb));
   const pending = items?.filter((i) => i.state === "unanswered").length ?? 0;
@@ -122,6 +114,18 @@ export function TopBar() {
               <div className="text-xs text-muted-foreground">{t("nav.organization")}</div>
               <div className="text-sm">{session.organization.name}</div>
             </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {signedInUser && (
+              <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">
+                {t("nav.signedInAs", { name: signedInUser.primaryEmailAddress?.emailAddress ?? signedInUser.id })}
+              </DropdownMenuLabel>
+            )}
+            <SignOutButton>
+              <DropdownMenuItem>
+                <LogOut aria-hidden />
+                {t("nav.signOut")}
+              </DropdownMenuItem>
+            </SignOutButton>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

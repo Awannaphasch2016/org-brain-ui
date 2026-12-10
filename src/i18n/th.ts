@@ -17,6 +17,7 @@ export const th: Dictionary = {
     account: "บัญชี",
     signedInAs: "เข้าสู่ระบบในชื่อ {name}",
     organization: "องค์กร",
+    signOut: "ออกจากระบบ",
   },
   common: {
     loading: "กำลังโหลด…",
