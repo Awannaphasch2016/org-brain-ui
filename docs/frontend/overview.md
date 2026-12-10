@@ -64,7 +64,7 @@ There is no client state library: data is loaded through service calls and refre
 | `src/components/app/*` | App shell: providers, session, top bar, skip link, connection gate |
 | `src/components/project/*` | Project context, sidebar, header, stage tracker |
 | `src/components/workspace/*` | Stage workspace: conversation + right-hand tabs coordination |
-| `src/components/conversation/*` | Messages, question cards, review cards, design composer, finalization card |
+| `src/components/conversation/*` | Messages, question cards, review cards, finalization card |
 | `src/components/deliverables/*`, `inputs/*`, `files/*` | ISO deliverable tree, Project Inputs manager, generic file tree + dialogs |
 | `src/components/documents/*` | Full-width document / input viewers and editor |
 | `src/components/preview/*` | Isolated preview iframe host + postMessage protocol |

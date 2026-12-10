@@ -328,31 +328,14 @@ try {
   await caption(T("AI แก้ไขเอกสารและส่งตรวจทานรอบที่ 2 พร้อมไฮไลต์สิ่งที่เปลี่ยน", "The AI revises the documents and resubmits round 2 with the changes highlighted"), 1500);
   await reviewAndApprove({ quick: true, intro: T("รอบที่ 2: เห็นการเปลี่ยนแปลงจากรอบก่อนชัดเจน", "Round 2: the changes since the last round are highlighted") });
 
-  // Stage 4 — design prototype --------------------------------------------------
+  // Stage 4 — architecture and design document ----------------------------------
   await stageTitle(4, D.stages.design);
-  const frame = page.frameLocator(`iframe[title="${D.preview.frameTitle}"]`);
-  await frame.locator('[data-wwp-id="home-hero"]').waitFor();
-  await button(D.question.submit).first().waitFor();
-  await caption(T("ต้นแบบเว็บไซต์แสดงในหน้าต่างแยก — เลือกส่วนที่ต้องการแก้ไขได้หลายส่วน", "The generated prototype runs in an isolated preview — select one or more parts"), 2400);
-  await click(frame.locator('[data-wwp-id="home-hero"]'));
-  await click(frame.locator('[data-wwp-id="home-featured"]'), { modifiers: ["Control"] });
-  await type(page.getByLabel(D.composer.label), T("เปลี่ยนส่วนที่เลือกเป็นสีเขียว", "Make these sections green"));
-  await click(button(D.composer.send));
-  await caption(D.conversation.revision, 1500);
-  const applied = page.getByText(D.conversation.revision, { exact: true });
-  await applied.first().waitFor();
-  await sleep(1500);
-  await snap("design-green");
-  await click(frame.locator('[data-wwp-id="home-hero"]'));
-  await type(page.getByLabel(D.composer.label), T('เปลี่ยนข้อความปุ่มเป็น "จองตั๋ว"', 'Change the button label to "Book tickets"'));
-  await click(button(D.composer.send));
-  await applied.nth(1).waitFor();
-  await caption(D.conversation.revision, 2200);
-  await sleep(1500);
-  await snap("design-cta");
-  await answerQuestions(T("แก้ไขเสร็จแล้ว — ให้ AI ตรวจสอบการออกแบบเทียบกับข้อกำหนด", "Editing done — ask the AI to check the design against the specifications"));
-  await answerQuestions(T("AI พบจุดที่ไม่สอดคล้อง พร้อมเปรียบเทียบต้นแบบกับข้อกำหนดแบบเคียงข้าง", "The AI found discrepancies and compares prototype and specification side by side"));
-  await reviewAndApprove({ quick: true });
+  await reviewAndApprove({
+    intro: T(
+      "ขั้นออกแบบเป็นเอกสารสถาปัตยกรรมและการออกแบบ ตรวจทานบนการ์ด — ต้องการเปลี่ยนอะไรให้กด ขอแก้ไข",
+      "Design is an architecture and design document reviewed on its card — use Revise to request changes",
+    ),
+  });
 
   // Stage 5 — implementation ----------------------------------------------------
   await stageTitle(5, D.stages.implementation);

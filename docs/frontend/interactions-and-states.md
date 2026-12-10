@@ -3,7 +3,7 @@
 ## 1. AI–human protocol
 
 - **The AI initiates.** Every conversation item is produced by the factory: text and status messages, question cards, review cards, stage-completion dividers, and the Stage 9 finalization card. Humans respond only through the controls inside those cards.
-- **The conversation is read-only** for humans, with one exception: in the active Stage 4 (Design / Prototype) users with `design.instruct` get a composer for design instructions. Elsewhere a hint reads "The AI asks when it needs you. Answer questions and approvals in the cards below."
+- **The conversation is read-only** for humans, in every stage. A hint reads "The AI asks when it needs you. Answer questions and approvals in the cards below."
 - **Streaming.** AI text messages arrive with `streaming: true` and grow until `streaming: false`; a caret is shown while streaming and a polite live region announces each finished AI message (first 160 characters). A "AI is working…" / "AI is writing…" indicator shows while the project is `running`/`finalizing` in the viewed stage or a message is streaming.
 - **Scrolling.** The panel sticks to the bottom while the reader is at the bottom; otherwise a "New messages" pill appears.
 
@@ -17,7 +17,6 @@
 | `question` | ai | `QuestionGroup` for `questionIds` (grouped card when >1 question or when `content` carries a group title) |
 | `review` | ai | `ReviewCard` for `reviewId` |
 | `completion` | ai | Green divider "Stage N completed. …" |
-| `instruction` | user | Right-aligned bubble with queue status pill and attached component chips (Stage 4) |
 | `finalization` | ai | `FinalizationCard` driven by `message.finalization` |
 
 ### References
@@ -43,7 +42,7 @@ Reference chips (`Reference.kind`) open the referenced item:
 | `single_choice` | Radio list with option descriptions + optional note | `{ type: "single_choice", optionId, note? }` |
 | `multi_choice` | Checkbox list + optional note | `{ type: "multi_choice", optionIds, note? }` |
 
-Optional card features: `explanation` and `references` (collapsible "Why am I asked this?"), `recommended` (AI suggestion with *Use suggested answer*), `allowAttachments`, `comparison` (side-by-side prototype vs specification), `groupId`/`groupTitle`.
+Optional card features: `explanation` and `references` (collapsible "Why am I asked this?"), `recommended` (AI suggestion with *Use suggested answer*), `allowAttachments`, `groupId`/`groupTitle`.
 
 Client-side validation: free text must be non-blank; choice types need a selection; multi-choice needs ≥1 option. The backend re-validates (`validation` with `fieldErrors.answer`) and the card shows the server message.
 
@@ -69,7 +68,7 @@ Users who are not assignees see "Assigned to other project members."; assignees 
 
 **Drafts.** Personal per-user drafts are restored on load (only for `open` questions the user can answer) and auto-saved 600 ms after each change (`QuestionService.saveDraft`); "Draft saved" is shown. A successful submit clears the draft server-side.
 
-**Grouped questions.** When the AI asks several related questions at once they render as one group card with a title (e.g. "Design consistency check — 3 items"); each question is still answered and locked individually, but the AI resumes only when all of them are answered.
+**Grouped questions.** When the AI asks several related questions at once they render as one group card (with a title when the message carries one); each question is still answered and locked individually, but the AI resumes only when all of them are answered.
 
 ### Attachments
 
@@ -104,38 +103,20 @@ Card content: round number and status, summary, *Changes since previous round* (
 
 Approval of a stage review completes the stage; the next stage starts automatically ("Stage N completed. K work products approved. The next stage has started automatically.").
 
-## 4. Stage 4 — design editing and consistency check
+## 4. Stage 4 — Architecture / Design
 
-### Design instructions
+Architecture / Design follows Org Brain's ISO workflow: its deliverable is a **document**, the Software Design (architecture, screens, interaction notes), reviewed on the stage's review card like any other stage's documents.
 
-- Composer is shown only when: viewing Stage 4, Stage 4 is the active stage, not historical, user has `design.instruct`, project not `failed`. It is replaced by "Design is in review…" while a review is pending.
-- Users select components in the Preview (click; Ctrl/⌘/Shift-click for multi-select). The selection is kept across screens and appears as chips in the composer; it is what the next instruction is about, with no separate attach step. Removing a chip deselects the component; sending clears the selection. Instructions may also be sent with nothing selected. Ctrl/⌘+Enter sends.
-- Each instruction is a user message with `componentRefs` and a queue status:
+- The AI writes the Software Design, posts its verification, then the stage review card. The document opens from the card, from the message reference or from the Deliverables tab.
+- Changes are requested on the card with *Revise* (Request revision) and a reason; the AI restates the correction, proposes a plan and posts a new round (see §3). There is no free-text composer, no component selection and no prototype.
+- The stage has no Preview tab (tabs: Deliverables). Previews start at Implementation (Build).
 
-| `queueStatus` | Pill | Meaning |
-|---|---|---|
-| `queued` | Queued | Accepted, waiting for the AI (hint "The AI is busy. Your instruction will be queued." while the project is `running`) |
-| `processing` | Processing | The AI is applying it |
-| `done` | Applied | Finished; the AI replies with what changed and the new design build |
-| `not_applied` | Not applied | The stage completed before the backend processed it; it was not applied |
+## 5. Preview (Stages 5, 7)
 
-While a design review is pending the composer is disabled (instructions can't be sent).
-
-Instructions are processed one at a time in order. Attached-component chips on a sent instruction re-focus the preview on that component.
-
-### Editing complete → consistency check
-
-- While editing, the AI keeps an open yes/no question "Is design editing complete?". *No* keeps editing (the AI asks again); *Yes* triggers a consistency check of the prototype against the Requirements Specification and Software Design. The AI does not resume while instructions are still queued or processing.
-- Discrepancies are posted as one **grouped** set of single-choice questions, each with a **side-by-side comparison**: prototype area (label, excerpt, *Show in preview* → navigates and flashes the component) next to the specification (section, excerpt, *Open specification*).
-- Options per item: *Update the prototype to match the specification*, *Update the specification to match the prototype*, *Return to design editing*. For components changed by a human instruction the AI recommends keeping the human's decision (spec update) and states that the change came from the user's instruction — it does not override design decisions without asking.
-- Outcome: prototype updates publish a new design build; specification updates append a "Design decisions confirmed by stakeholders" section to the Software Design; *Return to design editing* re-opens editing. Otherwise "Design consistency check passed" and the stage review is posted.
-
-## 5. Preview (Stages 4, 5, 7)
-
-- Isolated iframe (see [service-contracts.md](service-contracts.md#preview-iframe-contract)). Toolbar: screen selector, current path, build label ("Design build design-N" / "Verified build build-N"), refresh, full-width toggle (Esc exits), open in new tab.
-- Before the first build: "Preparing first preview" (design: "The design prototype is being generated."; application: "A preview appears once the first build has been verified.").
+- Isolated iframe (see [service-contracts.md](service-contracts.md#preview-iframe-contract)). Toolbar: screen selector, current path, build label ("Verified build build-N"), refresh, full-width toggle (Esc exits), open in new tab.
+- Before the first build: "Preparing first preview" ("A preview appears once the first build has been verified.").
 - **Freshness (Stage 5).** The application preview only ever shows the latest *verified* build. When a newer build is being implemented/verified, `PreviewInfo.newerBuildInProgress` shows "A newer build is being verified" above the frame while the previous verified build stays usable. The iframe reloads only when `PreviewInfo.url` changes (new build) or on explicit refresh, and keeps the current screen.
-- Component selection is enabled only for the design target in active Stage 4 with `design.instruct`.
+- The preview is view-only: components can't be selected. References in messages can still navigate to a screen and flash a component.
 
 ## 6. Stage 7 — UAT
 
@@ -165,7 +146,7 @@ Org Brain UI collects no secrets (owner decision, 10 Dec 2026; #32). The organiz
 | `ProjectStatus` | Badge | Meaning / derived from |
 |---|---|---|
 | `running` | AI working (spinner) | AI executing, nothing waiting on humans |
-| `waiting_for_human` | Waiting for input | Open question batch (including Stage 4 editing) |
+| `waiting_for_human` | Waiting for input | Open question batch |
 | `in_review` | In review | Pending review |
 | `finalizing` | Finalizing handoff (spinner) | Handoff approved, publication + CI verification in progress |
 | `completed` | Completed | Terminal, read-only |

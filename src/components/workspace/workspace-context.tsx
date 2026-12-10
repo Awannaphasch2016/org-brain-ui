@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useContext, type Dispatch, type SetStateAction } from "react";
-import type { ComponentRef, StageKey, WorkspaceTab } from "@/domain/types";
+import { createContext, useContext } from "react";
+import type { StageKey, WorkspaceTab } from "@/domain/types";
 
 /** Coordinates the conversation (center) and contextual workspace (right). */
 export interface WorkspaceController {
@@ -11,13 +11,6 @@ export interface WorkspaceController {
   historical: boolean;
   activeTab: WorkspaceTab | null;
   setTab: (tab: WorkspaceTab) => void;
-  /**
-   * Stage 4: components selected in the preview, across screens. The selection
-   * is what the next design instruction is about; there is no separate
-   * "attached" state.
-   */
-  selection: ComponentRef[];
-  setSelection: Dispatch<SetStateAction<ComponentRef[]>>;
   /** Open the preview at a screen and highlight a component. */
   focusPreview: (screenId: string, componentId?: string) => void;
   previewFocus: { screenId: string; componentId?: string; nonce: number } | null;

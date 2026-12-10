@@ -88,7 +88,7 @@ const STAGE_TABS: Record<StageKey, WorkspaceTab[]> = {
   intake: ["deliverables"],
   planning: ["deliverables"],
   requirements: ["deliverables"],
-  design: ["preview", "deliverables"],
+  design: ["deliverables"],
   implementation: ["preview", "code", "deliverables"],
   testing: ["deliverables", "code"],
   uat: ["preview", "deliverables"],
@@ -361,12 +361,12 @@ export function createMockServices(): WeWebPlusServices {
       async list(pid) {
         const db = getDb();
         const p = project(db, pid);
-        return latency(p.stages.map<StageView>((s) => ({ ...s, tabs: STAGE_TABS[s.key], allowsDesignInstructions: s.key === "design" })), 0);
+        return latency(p.stages.map<StageView>((s) => ({ ...s, tabs: STAGE_TABS[s.key] })), 0);
       },
       async get(pid, stage) {
         const db = getDb();
         const s = stageOf(db, project(db, pid).id, stage);
-        return latency({ ...s, tabs: STAGE_TABS[stage], allowsDesignInstructions: stage === "design" }, 0);
+        return latency({ ...s, tabs: STAGE_TABS[stage] }, 0);
       },
     },
 
@@ -386,30 +386,6 @@ export function createMockServices(): WeWebPlusServices {
           if (e.type === "db.reloaded") listener({ type: "project.updated", projectId: pid });
           else if ("projectId" in e && e.projectId === pid) listener(e);
         });
-      },
-      async sendDesignInstruction(pid, input) {
-        const db = getDb();
-        require(db, pid, "design.instruct");
-        const p = db.projects[pid];
-        if (p.currentStage !== "design") throw new ServiceError("validation", "Design instructions are only accepted during Design / Prototype");
-        if (!input.text.trim()) throw new ServiceError("validation", "Instruction is empty", { fieldErrors: { text: "required" } });
-        const id = nextId("msg");
-        const msg: Message = {
-          id,
-          projectId: pid,
-          stage: "design",
-          kind: "instruction",
-          author: { type: "user", userId: me(db) },
-          content: input.text.trim(),
-          createdAt: nowIso(),
-          streaming: false,
-          references: [],
-          queueStatus: "queued",
-          componentRefs: input.componentRefs,
-        };
-        db.messages[id] = msg;
-        commit({ type: "message.created", projectId: pid, messageId: id });
-        return latency(msg);
       },
     },
 
@@ -761,7 +737,7 @@ export function createMockServices(): WeWebPlusServices {
         const db = getDb();
         project(db, pid);
         const pv = db.previews[pid] ?? {};
-        const build = target === "design" ? pv.design : pv.application;
+        const build = pv.application;
         // The mock preview runtime reads build data from storage: persist first.
         flush();
         const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -770,11 +746,11 @@ export function createMockServices(): WeWebPlusServices {
               target,
               status: "ready",
               buildId: build.buildId,
-              url: `/preview/runtime.html?project=${encodeURIComponent(pid)}&target=${target}&build=${build.buildId}&lang=${currentLang()}&host=${encodeURIComponent(origin)}`,
+              url: `/preview/runtime.html?project=${encodeURIComponent(pid)}&build=${build.buildId}&lang=${currentLang()}&host=${encodeURIComponent(origin)}`,
               origin,
               verifiedAt: build.verifiedAt,
               screens: build.model.screens.map((s) => ({ id: s.id, name: s.name, path: s.path })),
-              newerBuildInProgress: target === "application" ? pv.applicationBuilding : false,
+              newerBuildInProgress: pv.applicationBuilding,
             }
           : { target, status: "preparing", screens: [] };
         return latency(info, 0);

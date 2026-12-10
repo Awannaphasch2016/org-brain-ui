@@ -8,8 +8,8 @@ Generated, with `slack-parity.json` beside it, by `node scripts/parity/build-sla
 
 | Status | Meaning | States | Transitions |
 |---|---|---|---|
-| mapped | Org Brain UI has an element with the same logic today (mock). | 13 | 46 |
-| partial | An element exists but the logic or feedback differs; see its discrepancy. | 55 | 40 |
+| mapped | Org Brain UI has an element with the same logic today (mock). | 14 | 46 |
+| partial | An element exists but the logic or feedback differs; see its discrepancy. | 54 | 40 |
 | missing | Nothing on the web yet; the reason says why. | 61 | 115 |
 | server-only | Enforced inside Org Brain; nothing for the web to show. | 0 | 2 |
 
@@ -44,7 +44,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 ### D4. No way to reply to the agent
 
 - **Slack:** Members reply in the thread: a typed answer to a question, an instruction after a reply without a card, "continue". While an approval card waits, a typed message is held and the person is told privately to use the card.
-- **Org Brain UI today:** Members can only answer structured question cards. The only free-text composer is the Stage 4 design-instruction composer.
+- **Org Brain UI today:** Members can only answer structured question cards. There is no free-text composer (the Stage 4 design-instruction composer was removed in #31).
 - **Proposal:** A conversation composer, gated by run.reply, that is enabled while an agent run is waiting or has replied without a card. While an approval card waits, the composer is disabled with the reason shown, instead of accepting a message and then holding it. That's the same rule, enforced before the person types rather than after.
 - **Next:** Fix in the UI once the contract is agreed in #16.
 - **IDs:** `AR-06`, `TR-AR-04`, `TR-AR-11`, `TR-TM-01`, `TR-X-18`
@@ -124,9 +124,9 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 ### ISO-2. Design step
 
 - **Slack:** Architecture is a document; a change is Request revision on its card.
-- **Org Brain UI today:** Design is a prototype with a preview; people give instructions on selected components.
+- **Org Brain UI today:** Architecture / Design is a document reviewed on its card; Revise requests changes. The prototype, preview and design instructions were removed.
 - **Proposal:** Follow Org Brain.
-- **Next:** Owner decided (10 Dec): follow Org Brain.
+- **Next:** Done (#31).
 - **IDs:** the ISO workflow's own steps, mapped when its state model is shared
 
 ### ISO-3. Repositories
@@ -148,15 +148,15 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 ### ISO-5. Credentials
 
 - **Slack:** No credentials store; hosting is connected by the organization.
-- **Org Brain UI today:** Stage 8 collects deployment credentials.
+- **Org Brain UI today:** No credentials store; Release uses the organization's hosting connection.
 - **Proposal:** Follow Org Brain.
-- **Next:** Owner decided (10 Dec): follow Org Brain.
+- **Next:** Done (#32).
 - **IDs:** the ISO workflow's own steps, mapped when its state model is shared
 
 ### ISO-6. Previews
 
 - **Slack:** A preview deployment per Build, used by the readiness checks and UAT.
-- **Org Brain UI today:** Previews in Design and Implementation.
+- **Org Brain UI today:** Previews from Implementation onwards; Design has none since #31. Not yet one per Build.
 - **Proposal:** Follow Org Brain.
 - **Next:** Owner decided (10 Dec): follow Org Brain.
 - **IDs:** the ISO workflow's own steps, mapped when its state model is shared
@@ -170,7 +170,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 | `PH-TOR` | TOR | Stage tracker → Intake | — | Active stage highlighted | mapped |
 | `PH-PLN` | Project plan | Stage tracker → Planning | — | Active stage highlighted | mapped |
 | `PH-SRS` | Requirements (SRS) | Stage tracker → Requirements | — | Active stage highlighted | mapped |
-| `PH-ARC` | Architecture | Stage tracker → Design | — | Active stage highlighted | partial (ISO-2): the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `PH-ARC` | Architecture | Stage tracker → Architecture / Design | — | Active stage highlighted | mapped |
 | `PH-ISS` | Feature-issue plan | Stage tracker | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
 | `PH-BLD` | Build | Stage tracker → Implementation | — | Active stage highlighted | mapped |
 | `PH-TST` | Testing | Stage tracker → Testing | — | Active stage highlighted | mapped |
@@ -344,25 +344,25 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `ST-ARC-01` | Architecture running | Stage Design (/projects/:id/stages/design) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3): the web's Design is a prototype, not an Architecture document (ISO-2) |
-| `ST-ARC-02` | Architecture refused (no card) | Stage Design (/projects/:id/stages/design) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4): the web's Design is a prototype, not an Architecture document (ISO-2) |
-| `ST-ARC-03` | Architecture card | Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2): the web's Design is a prototype, not an Architecture document (ISO-2) |
-| `ST-ARC-04` | Architecture revision requested | Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1): the web's Design is a prototype, not an Architecture document (ISO-2) |
-| `ST-ARC-05` | Architecture approved, recording | Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11): the web's Design is a prototype, not an Architecture document (ISO-2) |
-| `ST-ARC-06` | Architecture recording blocked | Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11): the web's Design is a prototype, not an Architecture document (ISO-2) |
-| `ST-ARC-07` | Architecture rejected | Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Rejected, nothing merged; the project stops | missing (D1): the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `ST-ARC-01` | Architecture running | Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3) |
+| `ST-ARC-02` | Architecture refused (no card) | Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4) |
+| `ST-ARC-03` | Architecture card | Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-ARC-04` | Architecture revision requested | Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-ARC-05` | Architecture approved, recording | Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-ARC-06` | Architecture recording blocked | Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-ARC-07` | Architecture rejected | Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Rejected, nothing merged; the project stops | missing (D1) |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
 | `TR-ARC-01` | ST-SRS-05 → ST-ARC-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
-| `TR-ARC-02` | ST-ARC-01 → ST-ARC-02 | failure | message.created event | The agent's reply | partial (D4): the web's Design is a prototype, not an Architecture document (ISO-2) |
-| `TR-ARC-03` | ST-ARC-02 → ST-ARC-01 | valid | Reply to the agent | The run continues | missing (D4): the web's Design is a prototype, not an Architecture document (ISO-2) |
-| `TR-ARC-04` | ST-ARC-01 → ST-ARC-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped: the web's Design is a prototype, not an Architecture document (ISO-2) |
-| `TR-ARC-05` | ST-ARC-03 → ST-ARC-04 | valid | Request revision (today: Reject) with a reason | Card closed with the reason | partial (D1): the web's Design is a prototype, not an Architecture document (ISO-2) |
-| `TR-ARC-06` | ST-ARC-04 → ST-ARC-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped: the web's Design is a prototype, not an Architecture document (ISO-2) |
-| `TR-ARC-07` | ST-ARC-03 → ST-ARC-05 | valid | Approve | Card Approved | mapped: the web's Design is a prototype, not an Architecture document (ISO-2) |
-| `TR-ARC-08` | ST-ARC-05 → ST-ARC-06 | failure | stage.updated event | "Recording blocked" on the card | missing (D11): the web's Design is a prototype, not an Architecture document (ISO-2) |
-| `TR-ARC-09` | ST-ARC-03 → ST-ARC-07 | valid | Reject with a reason, after confirming | Project stops; nothing merged | missing (D1): the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `TR-ARC-02` | ST-ARC-01 → ST-ARC-02 | failure | message.created event | The agent's reply | partial (D4) |
+| `TR-ARC-03` | ST-ARC-02 → ST-ARC-01 | valid | Reply to the agent | The run continues | missing (D4) |
+| `TR-ARC-04` | ST-ARC-01 → ST-ARC-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
+| `TR-ARC-05` | ST-ARC-03 → ST-ARC-04 | valid | Request revision (today: Reject) with a reason | Card closed with the reason | partial (D1) |
+| `TR-ARC-06` | ST-ARC-04 → ST-ARC-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
+| `TR-ARC-07` | ST-ARC-03 → ST-ARC-05 | valid | Approve | Card Approved | mapped |
+| `TR-ARC-08` | ST-ARC-05 → ST-ARC-06 | failure | stage.updated event | "Recording blocked" on the card | missing (D11) |
+| `TR-ARC-09` | ST-ARC-03 → ST-ARC-07 | valid | Reject with a reason, after confirming | Project stops; nothing merged | missing (D1) |
 
 ## Step: Feature-issue plan
 

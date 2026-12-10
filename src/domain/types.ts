@@ -60,7 +60,6 @@ export type Capability =
   | "stage.review"
   | "document.edit"
   | "inputs.manage"
-  | "design.instruct"
   | "settings.view";
 
 export interface ProjectAccess {
@@ -118,8 +117,6 @@ export type WorkspaceTab = "preview" | "code" | "deliverables";
 export interface StageView extends StageState {
   /** Right-hand workspace tabs relevant for this stage, in display order. */
   tabs: WorkspaceTab[];
-  /** Whether humans may initiate prototype-editing instructions (Stage 4 only). */
-  allowsDesignInstructions: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -191,19 +188,9 @@ export type MessageKind =
   | "question"
   | "review"
   | "completion"
-  | "instruction"
   | "finalization";
 
 export type MessageAuthor = { type: "ai" } | { type: "system" } | { type: "user"; userId: UserId };
-
-export type QueueStatus = "queued" | "processing" | "done" | "not_applied";
-
-export interface ComponentRef {
-  screenId: string;
-  componentId: string;
-  label: string;
-  componentType: string;
-}
 
 export interface Message {
   id: MessageId;
@@ -220,9 +207,6 @@ export interface Message {
   references: Reference[];
   questionIds?: QuestionId[];
   reviewId?: ReviewId;
-  /** Stage 4 human instructions only. */
-  queueStatus?: QueueStatus;
-  componentRefs?: ComponentRef[];
   /** Stage 9 finalization outcome messages. */
   finalization?: FinalizationState;
 }
@@ -240,11 +224,6 @@ export type ConversationEvent =
   | { type: "preview.updated"; projectId: ProjectId }
   | { type: "code.updated"; projectId: ProjectId }
   | { type: "handoff.updated"; projectId: ProjectId };
-
-export interface DesignInstructionInput {
-  text: string;
-  componentRefs: ComponentRef[];
-}
 
 // ---------------------------------------------------------------------------
 // Questions
@@ -281,16 +260,11 @@ export interface Answer {
   simulated?: boolean;
 }
 
-export interface Comparison {
-  prototype: { screenId: string; componentId: string; label: string; excerpt: string };
-  specification: { documentId: DocumentId; section: string; excerpt: string };
-}
-
 export interface Question {
   id: QuestionId;
   projectId: ProjectId;
   stage: StageKey;
-  /** Groups related questions posted together (e.g. design discrepancies). */
+  /** Groups related questions posted together (e.g. the intake clarifications). */
   groupId?: string;
   groupTitle?: string;
   type: QuestionType;
@@ -301,7 +275,6 @@ export interface Question {
   options?: QuestionOption[];
   recommended?: AnswerValue;
   allowAttachments: boolean;
-  comparison?: Comparison;
   assigneeIds: UserId[];
   status: QuestionStatus;
   answer?: Answer;
@@ -483,7 +456,8 @@ export interface UploadInputFile {
 // Preview & code
 // ---------------------------------------------------------------------------
 
-export type PreviewTarget = "design" | "application";
+/** Previews start at Build (Implementation): only the verified application build is previewed. */
+export type PreviewTarget = "application";
 
 export interface PreviewScreen {
   id: string;

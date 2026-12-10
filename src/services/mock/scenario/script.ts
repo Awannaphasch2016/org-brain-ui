@@ -136,15 +136,6 @@ export const QUESTIONS: Record<string, QuestionSpec> = {
     ),
     recommended: { type: "yes_no", value: true },
   },
-  "design.editingComplete": {
-    type: "yes_no",
-    title: L("การแก้ไขการออกแบบ", "Design editing"),
-    prompt: L(
-      "แก้ไขการออกแบบเสร็จแล้วหรือยัง ตอบ ใช่ เมื่อต้องการให้ผมตรวจสอบการออกแบบเทียบกับข้อกำหนด ระหว่างนี้คุณยังส่งคำสั่งแก้ไขการออกแบบได้",
-      "Is design editing complete? Answer Yes when you want me to check the design against the specifications. You can keep sending design instructions until then.",
-    ),
-    recommended: { type: "yes_no", value: true },
-  },
   "rejection.clarify": {
     type: "free_text",
     title: L("อธิบายการแก้ไขที่ต้องการ", "Clarify the requested correction"),
@@ -233,12 +224,12 @@ export const REVIEWS: Record<StageKey, ReviewSpec> = {
   },
   design: {
     summary: L(
-      "ต้นแบบและเอกสารการออกแบบซอฟต์แวร์ผ่านการตรวจสอบความสอดคล้องกับความต้องการแล้ว",
-      "The prototype and Software Design have been checked for consistency with the requirements.",
+      "เอกสารการออกแบบซอฟต์แวร์ (สถาปัตยกรรมและการออกแบบ) พร้อมให้ตรวจทานแล้ว",
+      "The Software Design (architecture and design) is ready for review.",
     ),
     verification: [
       v("v1", "ทุกหน้าจอเชื่อมโยงกับความต้องการ", "All screens map to requirements"),
-      v("v2", "ตรวจสอบความสอดคล้องของการออกแบบ", "Design consistency check", "pass", "แก้ไขความไม่สอดคล้องตามการตัดสินใจของคุณแล้ว", "Discrepancies resolved with your decisions"),
+      v("v2", "การออกแบบสอดคล้องกับข้อกำหนดความต้องการ", "Design consistent with the Requirements Specification"),
     ],
   },
   implementation: {
@@ -354,19 +345,18 @@ export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
     { t: "review", key: "requirements" },
   ],
   design: [
-    status("เริ่มขั้นที่ 4 — กำลังสร้างต้นแบบการออกแบบ", "Stage 4 started — generating design prototype"),
-    say("ผมกำลังสร้างต้นแบบสำหรับสี่หน้าจอตามที่กำหนดในความต้องการ", "I am generating the prototype for the four screens defined in the requirements."),
-    { t: "call", handler: "design.generate" },
+    status("เริ่มขั้นที่ 4 — กำลังจัดทำเอกสารการออกแบบ", "Stage 4 started — preparing the architecture and design document"),
+    say(
+      "ผมกำลังจัดทำเอกสารการออกแบบซอฟต์แวร์ ได้แก่ สถาปัตยกรรม หน้าจอสี่หน้าที่กำหนดในความต้องการ และหมายเหตุการโต้ตอบ",
+      "I am writing the Software Design: the architecture, the four screens defined in the requirements, and the interaction notes.",
+    ),
     { t: "docs", keys: ["software-design"] },
     say(
-      "ต้นแบบการออกแบบพร้อมแล้วในแท็บ **ตัวอย่าง** เลือกคอมโพเนนต์ได้หนึ่งหรือหลายรายการ (กด Ctrl/⌘ ค้างไว้เพื่อเลือกหลายรายการ) แล้วอธิบายสิ่งที่ต้องการเปลี่ยนด้วยภาษาธรรมดา คำสั่งจะใช้กับคอมโพเนนต์ที่เลือก หรือสั่งโดยไม่เลือกคอมโพเนนต์ก็ได้",
-      "The design prototype is ready in **Preview**. Select one or more components (Ctrl/⌘-click to multi-select) and describe changes in plain language; the instruction applies to the selection. You can also give instructions without selecting anything.",
-      [
-        { kind: "preview", targetId: "home", label: L("ตัวอย่างการออกแบบ", "Design preview") },
-        docRef("software-design", "การออกแบบซอฟต์แวร์", "Software Design"),
-      ],
+      "ผลการตรวจสอบ: ทุกหน้าจอเชื่อมโยงกับความต้องการ และการออกแบบสอดคล้องกับข้อกำหนดความต้องการ",
+      "Verification: every screen maps to a requirement, and the design is consistent with the Requirements Specification.",
+      [docRef("software-design", "การออกแบบซอฟต์แวร์", "Software Design")],
     ),
-    { t: "call", handler: "design.enterEditing" },
+    { t: "review", key: "design" },
   ],
   implementation: [
     status("เริ่มขั้นที่ 5 — กำลังพัฒนาแอปพลิเคชัน", "Stage 5 started — implementing the application"),

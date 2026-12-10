@@ -4,8 +4,8 @@
  * built preview at its own origin instead.
  *
  * Text values are bilingual (see ./l10n.ts); the runtime renders them in the
- * language selected in WeWebPlus. Text a human sets via a design instruction
- * is stored as typed.
+ * language selected in WeWebPlus. The model follows the approved Software
+ * Design; the Implementation stage builds it into the application preview.
  */
 import { L } from "./l10n";
 
@@ -25,10 +25,6 @@ export interface DesignComponent {
   type: DesignComponentType;
   label: string;
   props: Record<string, string | string[] | boolean | number>;
-  hidden?: boolean;
-  /** Set when a human instruction changed the component. */
-  revisedByHuman?: boolean;
-  revisedNote?: string;
 }
 
 export interface DesignScreen {
@@ -39,7 +35,6 @@ export interface DesignScreen {
 }
 
 export interface DesignModel {
-  version: number;
   accent: string;
   siteName: string;
   screens: DesignScreen[];
@@ -62,7 +57,7 @@ export function createDesignModel(): DesignModel {
     label: L("ส่วนท้าย", "Footer"),
     props: {
       text: L("© 2569 พิพิธภัณฑ์ริมน้ำ เปิดวันอังคาร–อาทิตย์ 10:00–18:00 น.", "© 2026 Riverside Museum. Open Tue–Sun, 10:00–18:00."),
-      accessibilityLink: false,
+      accessibilityLink: true,
     },
   });
   const exhibitions = [
@@ -74,7 +69,6 @@ export function createDesignModel(): DesignModel {
     L("ครัวริมน้ำ", "River Kitchens"),
   ];
   return {
-    version: 1,
     accent: "#1d4ed8",
     siteName,
     screens: [
@@ -94,7 +88,7 @@ export function createDesignModel(): DesignModel {
                 "สำรวจวิถีชีวิตริมน้ำกว่า 120 ปี ผ่านงานศิลปะ จดหมายเหตุ และภาพยนตร์",
                 "Explore 120 years of riverside life through art, archive and film.",
               ),
-              cta: L("ซื้อตั๋วเลย", "Buy tickets now"),
+              cta: L("จองตั๋ว", "Book tickets"),
             },
           },
           {
@@ -128,7 +122,7 @@ export function createDesignModel(): DesignModel {
             props: {
               title: L("นิทรรศการ", "Exhibitions"),
               options: [L("ทั้งหมด", "All"), L("กำลังจัดแสดง", "Current"), L("กำลังจะมาถึง", "Upcoming"), L("ที่ผ่านมา", "Past")],
-              date: false,
+              date: true,
             },
           },
           {

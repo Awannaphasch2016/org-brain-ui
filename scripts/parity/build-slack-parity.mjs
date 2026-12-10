@@ -30,7 +30,7 @@ const discrepancies = [
     action: "Fix in the UI once the contract is agreed in #16; the mock can simulate it before then." },
   { id: "D4", title: "No way to reply to the agent", ids: ["AR-06", "TR-AR-04", "TR-AR-11", "TR-TM-01", "TR-X-18"],
     slack: "Members reply in the thread: a typed answer to a question, an instruction after a reply without a card, \"continue\". While an approval card waits, a typed message is held and the person is told privately to use the card.",
-    web: "Members can only answer structured question cards. The only free-text composer is the Stage 4 design-instruction composer.",
+    web: "Members can only answer structured question cards. There is no free-text composer (the Stage 4 design-instruction composer was removed in #31).",
     proposal: "A conversation composer, gated by run.reply, that is enabled while an agent run is waiting or has replied without a card. While an approval card waits, the composer is disabled with the reason shown, instead of accepting a message and then holding it. That's the same rule, enforced before the person types rather than after.",
     action: "Fix in the UI once the contract is agreed in #16." },
   { id: "D5", title: "Setup is a different process", ids: ["SU-00", "SU-01", "SU-02", "SU-03", "SU-04", "SU-05", "SU-06", "SU-07", "SU-08", "SU-09", "SU-10", "SU-11", "SU-12", "SU-13"],
@@ -75,13 +75,13 @@ const discrepancies = [
     action: "Contract and UI change; needs a Figma update for the stage tracker." },
   ...[
     ["ISO-1", "Steps", "Ten steps, each an agent run ending in an approval card: TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing, UAT, Release, Closure.", "Nine stages: Intake, Planning, Requirements, Design, Implementation, Testing, UAT, CI/CD, Handoff. Missing: Feature-issue plan, Release, Closure. Web-only: CI/CD."],
-    ["ISO-2", "Design step", "Architecture is a document; a change is Request revision on its card.", "Design is a prototype with a preview; people give instructions on selected components."],
+    ["ISO-2", "Design step", "Architecture is a document; a change is Request revision on its card.", "Architecture / Design is a document reviewed on its card; Revise requests changes. The prototype, preview and design instructions were removed.", "Done (#31)."],
     ["ISO-3", "Repositories", "One repository per project, created by Org Brain through its GitHub App.", "Two repositories chosen by the person: the application and `<app>-iso-29110-deliverables`."],
     ["ISO-4", "Input", "The terms of reference: text or one .md/.txt file.", "A folder tree of client files, organized by the AI."],
-    ["ISO-5", "Credentials", "No credentials store; hosting is connected by the organization.", "Stage 8 collects deployment credentials."],
-    ["ISO-6", "Previews", "A preview deployment per Build, used by the readiness checks and UAT.", "Previews in Design and Implementation."],
-  ].map(([id, title, slack, web]) => ({ id, title, ids: [], slack, web,
-    proposal: "Follow Org Brain.", action: "Owner decided (10 Dec): follow Org Brain." })),
+    ["ISO-5", "Credentials", "No credentials store; hosting is connected by the organization.", "No credentials store; Release uses the organization's hosting connection.", "Done (#32)."],
+    ["ISO-6", "Previews", "A preview deployment per Build, used by the readiness checks and UAT.", "Previews from Implementation onwards; Design has none since #31. Not yet one per Build."],
+  ].map(([id, title, slack, web, done]) => ({ id, title, ids: [], slack, web,
+    proposal: "Follow Org Brain.", action: done ?? "Owner decided (10 Dec): follow Org Brain." })),
 ];
 
 // ---------------------------------------------------------------------------
@@ -190,7 +190,7 @@ const STEPS = {
   TOR: { stage: "intake", label: "Intake" },
   PLN: { stage: "planning", label: "Planning" },
   SRS: { stage: "requirements", label: "Requirements" },
-  ARC: { stage: "design", label: "Design", note: "the web's Design is a prototype, not an Architecture document (ISO-2)" },
+  ARC: { stage: "design", label: "Architecture / Design" },
   ISS: null,
   BLD: { stage: "implementation", label: "Implementation" },
   TST: { stage: "testing", label: "Testing" },

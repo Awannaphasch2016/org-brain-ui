@@ -7,11 +7,6 @@ import type { MessageKind, Reference, StageKey } from "@/domain/types";
 export type HandlerName =
   | "intake.afterQuestions"
   | "intake.readInputs"
-  | "design.generate"
-  | "design.enterEditing"
-  | "design.afterEditingAnswer"
-  | "design.consistencyCheck"
-  | "design.applyResolutions"
   | "impl.firstBuild"
   | "impl.secondBuild"
   | "code.application"
@@ -36,12 +31,11 @@ export type Step =
   | { t: "ask"; questions: string[]; then?: HandlerName }
   | { t: "review"; key: string }
   | { t: "complete_stage" }
-  | { t: "call"; handler: HandlerName; arg?: string };
+  | { t: "call"; handler: HandlerName };
 
 export type Wait =
   | { type: "questions"; questionIds: string[]; then?: HandlerName; graceUntil?: number }
-  | { type: "review"; reviewId: string }
-  | { type: "design_editing"; questionId: string; graceUntil?: number };
+  | { type: "review"; reviewId: string };
 
 export interface EngineState {
   stage: StageKey;
@@ -50,9 +44,6 @@ export interface EngineState {
   nextAt: number;
   stream: { messageId: string; startedAt?: number } | null;
   halted: boolean;
-  /** Stage 4: id of the instruction currently being processed. */
-  processingInstructionId?: string;
-  instructionDoneAt?: number;
   /** Simulated co-reviewer decisions (clearly marked as simulated). */
   simulatedDecisions?: { reviewId: string; userId: string; at: number }[];
   /** Simulated answers by co-members for questions assigned only to them. */

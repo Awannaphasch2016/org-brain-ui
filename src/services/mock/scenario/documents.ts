@@ -149,7 +149,7 @@ ${NOTE_TH}## 1. ขอบเขต
 ตามที่บันทึกไว้ในสรุปขอบเขตเบื้องต้น
 
 ## 2. วงจรการดำเนินงาน
-โรงงานซอฟต์แวร์ดำเนินงานเก้าขั้นตอน ได้แก่ การรับข้อมูล การวางแผน ความต้องการ การออกแบบ / ต้นแบบ การพัฒนา การทดสอบ / QA การทดสอบการยอมรับโดยผู้ใช้ (UAT) การตั้งค่าและตรวจสอบ CI/CD และการส่งมอบให้นักพัฒนา
+โรงงานซอฟต์แวร์ดำเนินงานเก้าขั้นตอน ได้แก่ การรับข้อมูล การวางแผน ความต้องการ สถาปัตยกรรม / การออกแบบ การพัฒนา การทดสอบ / QA การทดสอบการยอมรับโดยผู้ใช้ (UAT) การตั้งค่าและตรวจสอบ CI/CD และการส่งมอบให้นักพัฒนา
 
 ## 3. หมุดหมายสำคัญ
 | หมุดหมาย | เป้าหมาย | จุดตรวจของผู้ว่าจ้าง |
@@ -180,7 +180,7 @@ ${NOTE_EN}## 1. Scope
 As recorded in the Initial Scope Summary.
 
 ## 2. Lifecycle
-The Software Factory executes nine stages: Intake, Planning, Requirements, Design / Prototype, Implementation, Testing / QA, UAT, CI/CD Setup & Verification and Developer Handoff.
+The Software Factory executes nine stages: Intake, Planning, Requirements, Architecture / Design, Implementation, Testing / QA, UAT, CI/CD Setup & Verification and Developer Handoff.
 
 ## 3. Milestones
 | Milestone | Target | Client checkpoint |

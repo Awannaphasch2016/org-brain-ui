@@ -81,7 +81,7 @@ This is a first cut. It reuses the existing contract in [`service-contracts.md`]
 | Transitions | Per-feature methods (`approve`, `reject`, `submitAnswer`) | Each method sends `transitionId`, `expectedVersion` and an idempotency key. Refusals return `permission` or `conflict` with a reason code |
 | Approval cards | `ApprovalService` | `requestRevision` and a terminal `reject` (D1); checks status and `approveBlockedBy` (D2); `card_closed` / `card_replaced` conflicts (D8) |
 | Agent runs | none | New `AgentRun` type, `run.updated` event, `checkNow`, `retry` (D3) |
-| Replies to the agent | `sendDesignInstruction` (Stage 4 only) | A general `reply(runId, text)`, refused while a card waits (D4) |
+| Replies to the agent | none (the Stage 4 design-instruction composer was removed, ISO-2) | A general `reply(runId, text)`, refused while a card waits (D4) |
 | Questions | `QuestionService` | Maps onto `run_questions`. Per-user drafts stay in the browser unless the owner wants them synced |
 | Waiting on You | `AttentionService` | Built from open cards for which the user is an approver, plus open questions assigned to them |
 | Setup | `ProjectService.create` | Rebuilt on Slack's steps (D5); per-step approvers (D6) |

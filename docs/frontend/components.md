@@ -28,21 +28,19 @@ All feature components are client components that obtain services via `useServic
 | Component | Responsibility | Key props |
 |---|---|---|
 | `StageWorkspace` | Resolves stage + tab from URL, locked/not-found states, banners, builds the `WorkspaceController`, lays out conversation and tabs | `stage: string` |
-| `WorkspaceContext` / `useWorkspace()` | Controller shared by conversation and tabs: `projectId`, `stage`, `historical`, `activeTab`/`setTab`, preview `selection` (also the next instruction's components; no separate attached state), `focusPreview(screenId, componentId?)`, `focusCode(path)`, `documentHref(id)`, `inputHref(id)` | — |
+| `WorkspaceContext` / `useWorkspace()` | Controller shared by conversation and tabs: `projectId`, `stage`, `historical`, `activeTab`/`setTab`, `focusPreview(screenId, componentId?)`, `focusCode(path)`, `documentHref(id)`, `inputHref(id)` | — |
 | `WorkspacePanel` | Right-hand tabs (Preview / Code / Deliverables), fixed width or full width | `tabs`, `fullWidth`, `onFullWidthChange` |
 
 ## Conversation — `src/components/conversation`
 
 | Component | Responsibility | Key props |
 |---|---|---|
-| `ConversationPanel` | Loads messages, questions and reviews for the stage; live updates; stick-to-bottom; deep-link focus (`?question=`/`?review=`); live-region announcements; shows `DesignComposer` when allowed | — |
+| `ConversationPanel` | Loads messages, questions and reviews for the stage; live updates; stick-to-bottom; deep-link focus (`?question=`/`?review=`); live-region announcements; read-only hint | — |
 | `MessageItem` | Renders one message by `kind` | `message`, `data: ConversationData` |
 | `QuestionGroup` | Single card or titled group of questions | `ids`, `data`, `title?` |
-| `QuestionCard` | Answer form by type, suggestion, explanation, comparison, attachments, drafts, edit-during-grace, status pill | `question`, `nested?` |
-| `ComparisonPanel` (internal) | Prototype vs specification side-by-side with *Show in preview* / *Open specification* | — |
+| `QuestionCard` | Answer form by type, suggestion, explanation, attachments, drafts, edit-during-grace, status pill | `question`, `nested?` |
 | `ReviewCard` | Review content, opened-deliverable tracking, UAT table, verification, reviewers & decisions, approve/reject | `review` |
 | `RejectDialog` (internal) | Required reason | `reviewId` |
-| `DesignComposer` | Stage 4 instruction input with chips for the components selected in the preview | `reviewPending` |
 | `FinalizationCard` | Finalizing / Completed / Fail status with repos, commit, CI link | `message` |
 | `ReferenceChip`, `ReferenceList` | Clickable references by kind | `reference` / `references` |
 
@@ -71,8 +69,8 @@ All feature components are client components that obtain services via `useServic
 
 | Component | Path | Responsibility | Key props |
 |---|---|---|---|
-| `PreviewTab` | `preview/preview-tab.tsx` | Loads `PreviewInfo` for `design` (Stage 4) or `application`; preparing state | `fullWidth`, `onFullWidthChange` |
-| `PreviewFrame` (internal) | same | Sandboxed iframe host, toolbar, selection bar, focus requests, postMessage handling | `info`, `selectable` |
+| `PreviewTab` | `preview/preview-tab.tsx` | Loads the `application` `PreviewInfo` (stages from Implementation on); preparing state | `fullWidth`, `onFullWidthChange` |
+| `PreviewFrame` (internal) | same | Sandboxed iframe host, toolbar, focus requests, postMessage handling | `info` |
 | `protocol.ts` | `preview/protocol.ts` | Message types, `parsePreviewMessage` validation | — |
 | `CodeExplorer` | `code/code-explorer.tsx` | Read-only tree + file view with line numbers; honours `focusCode` | — |
 

@@ -34,21 +34,21 @@ The project sidebar is rendered only inside project routes (`ProjectShell`). Hom
 
 Stage keys are fixed (`STAGE_KEYS` in `src/domain/types.ts`). Display names come from the i18n dictionary.
 
-| # | Key | Name (EN) | Right-hand tabs (in order) | Design instructions | Typical human touchpoints |
-|---|---|---|---|---|---|
-| 1 | `intake` | Project Intake / TOR | Deliverables | — | Clarifying questions, stage review |
-| 2 | `planning` | Planning | Deliverables | — | Planning questions, stage review |
-| 3 | `requirements` | Requirements | Deliverables | — | Ambiguity questions, stage review |
-| 4 | `design` | Design / Prototype | Preview, Deliverables | **Yes** | Design instructions, "editing complete?", consistency-check decisions, stage review |
-| 5 | `implementation` | Implementation | Preview, Code, Deliverables | — | Stage review (preview of verified builds) |
-| 6 | `testing` | Testing / QA | Deliverables, Code | — | Deviation decision, stage review |
-| 7 | `uat` | UAT | Preview, Deliverables | — | Not-testable scenario decision, acceptance review |
-| 8 | `cicd` | CI/CD Setup & Verification | Deliverables, Code | — | Stage review. No credentials are collected: Release deploys through the organization's hosting connection |
-| 9 | `handoff` | Developer Handoff | Deliverables, Code | — | Final handoff approval → Finalizing → Completed / Fail |
+| # | Key | Name (EN) | Right-hand tabs (in order) | Typical human touchpoints |
+|---|---|---|---|---|
+| 1 | `intake` | Project Intake / TOR | Deliverables | Clarifying questions, stage review |
+| 2 | `planning` | Planning | Deliverables | Planning questions, stage review |
+| 3 | `requirements` | Requirements | Deliverables | Ambiguity questions, stage review |
+| 4 | `design` | Architecture / Design | Deliverables | Stage review of the Software Design document (*Revise* to request changes) |
+| 5 | `implementation` | Implementation | Preview, Code, Deliverables | Stage review (preview of verified builds) |
+| 6 | `testing` | Testing / QA | Deliverables, Code | Deviation decision, stage review |
+| 7 | `uat` | UAT | Preview, Deliverables | Not-testable scenario decision, acceptance review |
+| 8 | `cicd` | CI/CD Setup & Verification | Deliverables, Code | Stage review. No credentials are collected: Release deploys through the organization's hosting connection |
+| 9 | `handoff` | Developer Handoff | Deliverables, Code | Final handoff approval → Finalizing → Completed / Fail |
 
-Tabs and the design-instruction flag are **delivered by the backend** per stage (`StageView.tabs`, `StageView.allowsDesignInstructions`); the table above is the mock's `STAGE_TABS`. The first tab in the list is the default when the URL has no valid `?tab=`.
+Tabs are **delivered by the backend** per stage (`StageView.tabs`); the table above is the mock's `STAGE_TABS`. The first tab in the list is the default when the URL has no valid `?tab=`.
 
-Preview target: Stage 4 shows the **design** prototype (`PreviewTarget = "design"`); every other stage that has a Preview tab shows the verified **application** build.
+Preview target: every stage that has a Preview tab shows the verified **application** build (`PreviewTarget = "application"`). Previews start at Implementation (Build); Architecture / Design is a document reviewed on its card and has no preview.
 
 The Deliverables tab has two separate views (radio group): **ISO Deliverables** (generated work products in the representative folder tree) and **Project Inputs** (original client materials). It opens on Project Inputs in Stage 1 and on ISO Deliverables in all other stages.
 
