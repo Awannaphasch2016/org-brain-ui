@@ -13,7 +13,7 @@
 |---|---|---|
 | `text` | ai | Markdown body + reference chips |
 | `status` | ai | Compact one-line status with references |
-| `status` | system | Highlighted (danger tone) notice — used for cancellation and failure |
+| `status` | system | Highlighted (danger tone) notice — used for cancellation, failure and rejection; never folded into the finished-work history |
 | `question` | ai | `QuestionGroup` for `questionIds` (grouped card when >1 question or when `content` carries a group title) |
 | `review` | ai | `ReviewCard` for `reviewId` |
 | `completion` | ai | Green divider "Stage N completed. …" |
@@ -52,7 +52,7 @@ Client-side validation: free text must be non-blank; choice types need a selecti
 open ──submit──▶ answered ──AI resumes──▶ locked
   │                 │  ▲
   │                 └──┘ edit & resubmit (grace period)
-  └──────────── closed (no longer relevant: project cancelled/failed/completed)
+  └──────────── closed (no longer relevant: project cancelled/failed/rejected/completed)
 ```
 
 | Status | Card | Who can act |
@@ -80,26 +80,51 @@ Users who are not assignees see "Assigned to other project members."; assignees 
 
 A stage ends with a review card (`Review.kind = "stage"`); Stage 9 ends with the final handoff approval (`kind = "handoff"`).
 
-Card content: round number and status, summary, *Changes since previous round* (re-review), deliverables to review with *Opened / Not opened yet* and *Changed* markers, UAT scenario table (Stage 7), verification results (pass / warning / fail / info with optional link), unresolved issues, approval policy text, eligible reviewers with each decision (simulated decisions tagged "simulated reviewer"), rejection reasons.
+Card content: round number and status, summary, *Changes since previous round* (re-review), deliverables to review (links, with a *Changed* marker), UAT scenario table (Stage 7), **Checks** (running / pass / warning / fail / info with optional link), **Open items** (each with "Due by <stage>"), approval policy text, eligible reviewers with each decision (simulated decisions tagged "simulated reviewer"), the reasons given for Request revision, Reject draft and Reject.
+
+Card status badge: *Pending*, *Approved*, *Revision requested*, *Draft rejected* (Project plan), *Rejected* (terminal), *Superseded*.
+
+### Decisions (as in Org Brain's Slack card, D1)
+
+| Button | When | Dialog | Effect |
+|---|---|---|---|
+| **Approve** (*Approve handoff & publish* on the handoff card) | Always shown to a reviewer who can decide, except after a failed check | none | Counts towards the policy; when complete the stage ends and the next starts |
+| **Request revision** | Always | "Request revision" — "Explain what needs to change. The AI will propose a correction plan and ask for approval before redoing the work." Reason required. Confirm: *Request revision* | Card → *Revision requested*; the correction protocol below; a new round follows |
+| **Reject draft** | Planning (Project plan) card only (`Review.allowsRejectDraft`), in place of Reject — Slack's plan card has no Reject | "Reject draft" — "The draft is closed and the project continues. The AI will draft the plan again." *Reason (optional)*. Confirm: *Reject draft* | Card → *Draft rejected*; the AI posts "<name> rejected the draft…. The AI will draft the plan again." and posts a new round without a correction-plan question. The project does not stop |
+| **Reject** | Every card except the Project plan card (outlined, red) | "Reject and stop the project?" — "The pull request will be closed and the project stops. Nothing will be merged, and there is no way back." Reason required. Confirm: *Reject and stop project* (destructive) | Card → *Rejected*, with "The pull request was closed; nothing was merged." Project status **Rejected** (terminal, read-only, no further AI work). The conversation ends with a system line "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged." The stage tracker stops at that stage (red pill with ✕, tooltip "Rejected — the project stopped here"); a banner says "This project was rejected. Nothing was merged. It is read-only and cannot resume." |
+
+An empty required reason shows "A reason is required." in the dialog. Request revision, Reject draft and Reject decide the round at once, whatever the policy.
+
+### What gates Approve (D2)
+
+The server computes `Review.canApprove` and `Review.approveBlockedBy { reason, detail }`; the card never derives it. Opening the deliverables is **not** required.
+
+| `approveBlockedBy.reason` | Card |
+|---|---|
+| `checks_running` | Approve disabled; spinner line "Checks running (x of y)" (`detail` = "x of y" finished). The Checks list shows a spinner per running check. |
+| `checks_failed` | Approve hidden; "A check failed: <name>. The card goes back to the AI to fix it." The card then goes back to the AI automatically (status *Revision requested*), at most twice per step. When `autoFixesLeft` is 0: "A check failed: <name>. Automatic fixes are used up; request a revision or reject." |
+| `open_items` | Approve disabled; "Open items due by this step: <n>" with the due items listed. |
+
+A forced Approve is refused with `conflict` reason `not_ready` ("Approve isn't available yet: checks are running or failed, or open items are due.").
 
 ### Rules
 
 | Rule | Enforcement |
 |---|---|
-| Must open every required deliverable before approving | Opening a document in the viewer calls `ApprovalService.recordDocumentOpened(projectId, documentId)`. The Approve button stays disabled with "Open every deliverable before approving (x of y opened)" until `ReviewerContext.openedDocumentIds` covers `requiredDocumentIds`. The backend rejects early approvals with `validation` (`fieldErrors.documents = "unopened"`). Rejecting does not require opening. |
 | Who can decide | `ReviewerContext.canDecide` (backend: reviewer eligible, review pending, user has not decided, capability `stage.review`). Hidden in historical view. |
-| Approval policy | `Review.policy` from the project contract: `all` (every eligible reviewer must approve) or `any` (one approval suffices). Any single rejection rejects the round. |
-| One decision per reviewer per round | After deciding, "You approved/rejected this review." |
+| Approval policy | `Review.policy` from the project contract: `all` (every eligible reviewer must approve) or `any` (one approval suffices). |
+| One decision per reviewer per round | After approving (policy `all`, others pending), "You approved this review." |
+| Closed card | A decision on a card that is no longer open fails with `conflict` reason `card_closed`/`card_replaced`: "This card is no longer open. Use the newest card." |
 
-### Rejection → correction protocol
+### Request revision → correction protocol
 
-1. Reviewer clicks *Reject* and must enter a reason (dialog explains the next steps).
-2. The AI posts that the review was rejected, quoting the reason.
+1. Reviewer clicks *Request revision* and must enter a reason (dialog explains the next steps).
+2. The AI posts that a revision was requested, quoting the reason.
 3. The AI restates the reason directly (the mock skips the optional **clarification** question).
 4. The AI posts a **restated intended correction and a correction plan**, then asks *Approve correction plan* (yes/no).
 5. *No* → AI asks "What should change in the correction plan?" and returns to step 4 with the added input.
 6. *Yes* → the AI redoes the work: affected documents become AI-locked/Not Ready, are revised (new version, `changedInRound`), and stage verification is re-run.
-7. A new review round is posted with `changesSinceLastRound` and `changedDocumentIds` highlighted. Opened-document tracking starts over for the new round.
+7. A new review round is posted with `changesSinceLastRound` and `changedDocumentIds` highlighted. Its checks run again before Approve turns on.
 
 Approval of a stage review completes the stage; the next stage starts automatically ("Stage N completed. K work products approved. The next stage has started automatically.").
 
@@ -108,7 +133,7 @@ Approval of a stage review completes the stage; the next stage starts automatica
 Architecture / Design follows Org Brain's ISO workflow: its deliverable is a **document**, the Software Design (architecture, screens, interaction notes), reviewed on the stage's review card like any other stage's documents.
 
 - The AI writes the Software Design, posts its verification, then the stage review card. The document opens from the card, from the message reference or from the Deliverables tab.
-- Changes are requested on the card with *Revise* (Request revision) and a reason; the AI restates the correction, proposes a plan and posts a new round (see §3). There is no free-text composer, no component selection and no prototype.
+- Changes are requested on the card with *Request revision* and a reason; the AI restates the correction, proposes a plan and posts a new round (see §3). There is no free-text composer, no component selection and no prototype.
 - The stage has no Preview tab (tabs: Deliverables). Previews start at Implementation (Build).
 
 ## 5. Preview (Stages 5, 7)
@@ -128,7 +153,7 @@ The acceptance review lists every scenario with requirement id, status and evide
 | `failed` | Failed | |
 | `not_tested` | Not Tested | Shown with `reason`; never counted as passed |
 
-When a scenario cannot be executed (e.g. depends on a third-party system), the AI asks how acceptance should treat it (exclude with documented reason vs keep as Not Tested). If it stays Not Tested it is also listed under unresolved issues. Scenarios that failed and were fixed during the run are reported in the conversation.
+When a scenario cannot be executed (e.g. depends on a third-party system), the AI asks how acceptance should treat it (exclude with documented reason vs keep as Not Tested). If it stays Not Tested it is also listed under open items (due by Handoff in the mock). Scenarios that failed and were fixed during the run are reported in the conversation.
 
 ## 7. Stage 8 — no credentials
 
@@ -152,6 +177,7 @@ Org Brain UI collects no secrets (owner decision, 10 Dec 2026; #32). The organiz
 | `completed` | Completed | Terminal, read-only |
 | `failed` | Failed | Automatic recovery exhausted; administrator responsible |
 | `cancelled` | Cancelled | Terminal, read-only, never resumes |
+| `rejected` | Rejected (red) | Terminal: a reviewer rejected a step; the pull request was closed and nothing was merged (§3). Read-only, never resumes, nothing waits on anyone |
 
 ## 10. Failure state
 
@@ -159,7 +185,7 @@ When automatic recovery is exhausted the backend sets `failed`, stops execution,
 
 ## 11. Cancellation
 
-Settings → General → *Cancel project…* (capability `project.cancel`, project not completed/cancelled). The confirmation dialog requires typing the exact project name. Effects: execution stops, streaming messages are finalized, open questions closed / pending reviews superseded, status `cancelled`, system message "Project cancelled by <name>. Execution stopped. No repositories will be published. History and files are preserved read-only." Cancellation is irreversible.
+Settings → General → *Cancel project…* (capability `project.cancel`, project not completed/cancelled/rejected). The confirmation dialog requires typing the exact project name. Effects: execution stops, streaming messages are finalized, open questions closed / pending reviews superseded, status `cancelled`, system message "Project cancelled by <name>. Execution stopped. No repositories will be published. History and files are preserved read-only." Cancellation is irreversible.
 
 ## 12. Connection outage
 

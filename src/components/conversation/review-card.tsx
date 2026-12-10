@@ -6,17 +6,17 @@ import { toast } from "sonner";
 import {
   AlertTriangle,
   CheckCircle2,
-  Circle,
-  CircleCheck,
   ClipboardCheck,
   ExternalLink,
+  FilePen,
   FileText,
   Info,
   Loader2,
   PackageCheck,
+  RotateCcw,
   XCircle,
 } from "lucide-react";
-import type { DocumentSummary, Review, ReviewerContext, VerificationOutcome } from "@/domain/types";
+import { STAGE_KEYS, type DocumentSummary, type Review, type ReviewStatus, type ReviewerContext, type VerificationOutcome } from "@/domain/types";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useProjectLive } from "@/hooks/use-live";
@@ -38,19 +38,31 @@ import {
 import { cn } from "@/lib/utils";
 
 const OUTCOME: Record<VerificationOutcome, { Icon: typeof Info; cls: string }> = {
+  running: { Icon: Loader2, cls: "animate-spin text-muted-foreground motion-reduce:animate-none" },
   pass: { Icon: CheckCircle2, cls: "text-success" },
   warning: { Icon: AlertTriangle, cls: "text-warning" },
   fail: { Icon: XCircle, cls: "text-destructive" },
   info: { Icon: Info, cls: "text-muted-foreground" },
 };
 
+const STATUS_CLS: Record<ReviewStatus, string> = {
+  pending: "bg-warning-soft text-warning",
+  approved: "bg-success-soft text-success",
+  revision_requested: "bg-info-soft text-accent-foreground",
+  draft_rejected: "bg-info-soft text-accent-foreground",
+  rejected: "bg-danger-soft text-destructive",
+  superseded: "bg-muted text-muted-foreground",
+};
+
+type DecisionMode = "revision" | "rejectDraft" | "reject";
+
 export function ReviewCard({ review: r }: { review: Review }) {
-  const { t } = useI18n();
+  const { t, stageName } = useI18n();
   const services = useServices();
   const ws = useWorkspace();
   const { userById } = useSession();
   const uid = useId();
-  const [rejectOpen, setRejectOpen] = useState(false);
+  const [dialog, setDialog] = useState<DecisionMode | null>(null);
   const [busy, setBusy] = useState(false);
 
   const { data } = useProjectLive<{ ctx: ReviewerContext; docs: DocumentSummary[] }>(
@@ -64,10 +76,11 @@ export function ReviewCard({ review: r }: { review: Review }) {
   );
   const ctx = data?.ctx;
   const docTitle = (id: string) => data?.docs.find((d) => d.id === id)?.title ?? id;
-  const opened = r.requiredDocumentIds.filter((d) => ctx?.openedDocumentIds.includes(d)).length;
-  const allOpened = opened === r.requiredDocumentIds.length;
   const canDecide = Boolean(ctx?.canDecide) && !ws.historical;
   const isHandoff = r.kind === "handoff";
+  const block = r.approveBlockedBy;
+  const stageIdx = STAGE_KEYS.indexOf(r.stage);
+  const dueItems = r.openItems.filter((i) => STAGE_KEYS.indexOf(i.dueBy) <= stageIdx);
 
   const approve = async () => {
     setBusy(true);
@@ -80,13 +93,6 @@ export function ReviewCard({ review: r }: { review: Review }) {
     }
   };
 
-  const statusCls = {
-    pending: "bg-warning-soft text-warning",
-    approved: "bg-success-soft text-success",
-    rejected: "bg-danger-soft text-destructive",
-    superseded: "bg-muted text-muted-foreground",
-  }[r.status];
-
   return (
     <section
       id={`r-${r.id}`}
@@ -95,6 +101,7 @@ export function ReviewCard({ review: r }: { review: Review }) {
       className={cn(
         "rounded-xl border bg-background shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring",
         r.status === "pending" && "border-primary/30 ring-1 ring-primary/10",
+        r.status === "rejected" && "border-destructive/30",
       )}
     >
       <header className="flex items-center gap-2 border-b px-4 py-3">
@@ -103,7 +110,7 @@ export function ReviewCard({ review: r }: { review: Review }) {
           {isHandoff ? t("review.handoffTitle") : t("review.title")}
         </h3>
         <span className="text-xs text-muted-foreground">{t("review.round", { n: r.round })}</span>
-        <span className={cn("ml-auto rounded-full px-2 py-0.5 text-[11px] font-medium", statusCls)}>{t(`review.${r.status}`)}</span>
+        <span className={cn("ml-auto rounded-full px-2 py-0.5 text-[11px] font-medium", STATUS_CLS[r.status])}>{t(`review.${r.status}`)}</span>
       </header>
 
       <div className="space-y-4 p-4">
@@ -123,31 +130,17 @@ export function ReviewCard({ review: r }: { review: Review }) {
         <div>
           <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("review.deliverables")}</h4>
           <ul className="divide-y rounded-md border">
-            {r.requiredDocumentIds.map((d) => {
-              const isOpened = ctx?.openedDocumentIds.includes(d);
-              const changed = r.changedDocumentIds.includes(d);
-              return (
-                <li key={d}>
-                  <Link href={ws.documentHref(d)} className="flex items-center gap-2.5 px-3 py-2 text-sm hover:bg-muted/60">
-                    <FileText className="size-4 shrink-0 text-primary" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">{docTitle(d)}</span>
-                    {changed && <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">{t("review.changed")}</span>}
-                    {r.status === "pending" &&
-                      (isOpened ? (
-                        <span className="inline-flex items-center gap-1 text-xs text-success">
-                          <CircleCheck className="size-3.5" aria-hidden />
-                          {t("review.opened")}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                          <Circle className="size-3.5" aria-hidden />
-                          {t("review.notOpened")}
-                        </span>
-                      ))}
-                  </Link>
-                </li>
-              );
-            })}
+            {r.requiredDocumentIds.map((d) => (
+              <li key={d}>
+                <Link href={ws.documentHref(d)} className="flex items-center gap-2.5 px-3 py-2 text-sm hover:bg-muted/60">
+                  <FileText className="size-4 shrink-0 text-primary" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{docTitle(d)}</span>
+                  {r.changedDocumentIds.includes(d) && (
+                    <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">{t("review.changed")}</span>
+                  )}
+                </Link>
+              </li>
+            ))}
           </ul>
         </div>
 
@@ -214,12 +207,14 @@ export function ReviewCard({ review: r }: { review: Review }) {
           </ul>
         </div>
 
-        {r.unresolvedIssues.length > 0 && (
+        {r.openItems.length > 0 && (
           <div className="rounded-md border border-warning/25 bg-warning-soft p-3">
-            <h4 className="text-xs font-semibold text-warning">{t("review.issues")}</h4>
+            <h4 className="text-xs font-semibold text-warning">{t("review.openItems")}</h4>
             <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">
-              {r.unresolvedIssues.map((i) => (
-                <li key={i}>{i}</li>
+              {r.openItems.map((i) => (
+                <li key={i.id}>
+                  {i.text} <span className="text-xs text-muted-foreground">· {t("review.dueBy", { stage: stageName(i.dueBy) })}</span>
+                </li>
               ))}
             </ul>
           </div>
@@ -240,6 +235,7 @@ export function ReviewCard({ review: r }: { review: Review }) {
                       "font-medium",
                       !d && "text-muted-foreground",
                       d?.decision === "approved" && "text-success",
+                      (d?.decision === "revision_requested" || d?.decision === "draft_rejected") && "text-warning",
                       d?.decision === "rejected" && "text-destructive",
                     )}
                   >
@@ -252,58 +248,113 @@ export function ReviewCard({ review: r }: { review: Review }) {
           </ul>
         </div>
 
-        {r.decisions.filter((d) => d.decision === "rejected" && d.reason).map((d) => (
-          <blockquote key={d.userId} className="rounded-md border-l-4 border-destructive/40 bg-danger-soft px-3 py-2 text-sm">
+        {r.decisions.filter((d) => d.decision !== "approved" && d.reason).map((d) => (
+          <blockquote
+            key={d.userId}
+            className={cn(
+              "rounded-md border-l-4 px-3 py-2 text-sm",
+              d.decision === "rejected" ? "border-destructive/40 bg-danger-soft" : "border-primary/30 bg-info-soft",
+            )}
+          >
             <span className="font-medium">{userById(d.userId)?.name}:</span> {d.reason}
           </blockquote>
         ))}
 
-        {ctx?.myDecision && r.status === "pending" && (
-          <p className="text-sm text-muted-foreground">{ctx.myDecision.decision === "approved" ? t("review.youApproved") : t("review.youRejected")}</p>
-        )}
+        {r.status === "rejected" && <p className="text-sm font-medium text-destructive">{t("review.rejectedNote")}</p>}
+
+        {ctx?.myDecision && r.status === "pending" && <p className="text-sm text-muted-foreground">{t("review.youApproved")}</p>}
 
         {canDecide && (
           <div className="space-y-2">
             {isHandoff && <p className="text-xs text-muted-foreground">{t("review.handoffNote")}</p>}
-            {!allOpened && (
-              <p id={`${uid}-hint`} className="text-xs text-warning">
-                {t("review.mustOpen", { opened, total: r.requiredDocumentIds.length })}
+            {block?.reason === "checks_running" && (
+              <p id={`${uid}-hint`} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+                <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
+                {t("review.checksRunning", { detail: block.detail })}
               </p>
             )}
-            <div className="flex gap-2">
-              <Button onClick={approve} disabled={!allOpened || busy} aria-describedby={!allOpened ? `${uid}-hint` : undefined}>
-                {busy ? <Loader2 className="animate-spin" aria-hidden /> : <CheckCircle2 aria-hidden />}
-                {isHandoff ? t("review.approveHandoff") : t("review.approve")}
+            {block?.reason === "checks_failed" && (
+              <p id={`${uid}-hint`} className="text-xs text-destructive" role="status">
+                {(r.autoFixesLeft ?? 0) > 0 ? t("review.checkFailed", { name: block.detail }) : t("review.checkFailedNoRetry", { name: block.detail })}
+              </p>
+            )}
+            {block?.reason === "open_items" && (
+              <div id={`${uid}-hint`} className="text-xs text-warning">
+                <p>{t("review.openItemsDue", { n: block.detail })}</p>
+                <ul className="mt-0.5 list-disc pl-5">
+                  {dueItems.map((i) => (
+                    <li key={i.id}>{i.text}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {block?.reason !== "checks_failed" && (
+                <Button onClick={approve} disabled={!r.canApprove || busy} aria-describedby={block ? `${uid}-hint` : undefined}>
+                  {busy ? <Loader2 className="animate-spin" aria-hidden /> : <CheckCircle2 aria-hidden />}
+                  {isHandoff ? t("review.approveHandoff") : t("review.approve")}
+                </Button>
+              )}
+              <Button variant="outline" onClick={() => setDialog("revision")} disabled={busy}>
+                <RotateCcw aria-hidden />
+                {t("review.requestRevision")}
               </Button>
-              <Button variant="outline" onClick={() => setRejectOpen(true)} disabled={busy}>
-                <XCircle aria-hidden />
-                {t("review.reject")}
-              </Button>
+              {/* As in Slack, the Project plan card offers Reject draft in place of Reject. */}
+              {r.allowsRejectDraft ? (
+                <Button variant="outline" onClick={() => setDialog("rejectDraft")} disabled={busy}>
+                  <FilePen aria-hidden />
+                  {t("review.rejectDraft")}
+                </Button>
+              ) : (
+                <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDialog("reject")} disabled={busy}>
+                  <XCircle aria-hidden />
+                  {t("review.reject")}
+                </Button>
+              )}
             </div>
           </div>
         )}
       </div>
-      <RejectDialog open={rejectOpen} onOpenChange={setRejectOpen} reviewId={r.id} />
+      <DecisionDialog mode={dialog} onClose={() => setDialog(null)} reviewId={r.id} />
     </section>
   );
 }
 
-function RejectDialog({ open, onOpenChange, reviewId }: { open: boolean; onOpenChange: (o: boolean) => void; reviewId: string }) {
+const DIALOG = {
+  revision: { title: "review.revisionTitle", description: "review.revisionDescription", confirm: "review.confirmRevision", required: true },
+  rejectDraft: { title: "review.rejectDraftTitle", description: "review.rejectDraftDescription", confirm: "review.confirmRejectDraft", required: false },
+  reject: { title: "review.rejectTitle", description: "review.rejectDescription", confirm: "review.confirmReject", required: true },
+} as const;
+
+/** Reason dialog for Request revision, Reject draft and the terminal Reject. */
+function DecisionDialog({ mode, onClose, reviewId }: { mode: DecisionMode | null; onClose: () => void; reviewId: string }) {
   const { t } = useI18n();
   const services = useServices();
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const id = useId();
+  // Keep the last mode while the dialog animates closed.
+  const [shown, setShown] = useState<DecisionMode>("revision");
+  if (mode && mode !== shown) setShown(mode);
+  const copy = DIALOG[mode ?? shown];
+
+  const close = () => {
+    onClose();
+    setReason("");
+    setError(null);
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reason.trim()) return setError(t("review.reasonRequired"));
+    const m = mode ?? shown;
+    if (copy.required && !reason.trim()) return setError(t("review.reasonRequired"));
     setBusy(true);
     try {
-      await services.approvals.reject(reviewId, reason);
-      onOpenChange(false);
-      setReason("");
+      if (m === "revision") await services.approvals.requestRevision(reviewId, reason);
+      else if (m === "rejectDraft") await services.approvals.rejectDraft(reviewId, reason.trim() || undefined);
+      else await services.approvals.reject(reviewId, reason);
+      close();
     } catch (err) {
       setError(errorMessage(t, err));
     } finally {
@@ -312,16 +363,16 @@ function RejectDialog({ open, onOpenChange, reviewId }: { open: boolean; onOpenC
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={mode !== null} onOpenChange={(o) => !o && close()}>
       <DialogContent>
         <form onSubmit={submit} noValidate>
           <DialogHeader>
-            <DialogTitle>{t("review.rejectTitle")}</DialogTitle>
-            <DialogDescription>{t("review.rejectDescription")}</DialogDescription>
+            <DialogTitle>{t(copy.title)}</DialogTitle>
+            <DialogDescription>{t(copy.description)}</DialogDescription>
           </DialogHeader>
           <div className="my-4">
             <Label htmlFor={id} className="mb-1.5">
-              {t("review.reason")}
+              {copy.required ? t("review.reason") : t("review.reasonOptional")}
             </Label>
             <Textarea
               id={id}
@@ -333,7 +384,7 @@ function RejectDialog({ open, onOpenChange, reviewId }: { open: boolean; onOpenC
               }}
               aria-invalid={Boolean(error) || undefined}
               aria-describedby={error ? `${id}-err` : undefined}
-              required
+              required={copy.required}
             />
             {error && (
               <p id={`${id}-err`} role="alert" className="mt-1 text-sm text-destructive">
@@ -342,12 +393,12 @@ function RejectDialog({ open, onOpenChange, reviewId }: { open: boolean; onOpenC
             )}
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" onClick={close}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" variant="destructive" disabled={busy}>
+            <Button type="submit" variant={(mode ?? shown) === "reject" ? "destructive" : "default"} disabled={busy}>
               {busy && <Loader2 className="animate-spin" aria-hidden />}
-              {t("review.confirmReject")}
+              {t(copy.confirm)}
             </Button>
           </DialogFooter>
         </form>

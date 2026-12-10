@@ -17,8 +17,13 @@ export class ServiceError extends Error {
       fieldErrors?: Record<string, string>;
       /** For conflict: id of the conflicting entity. */
       conflictId?: string;
-      /** Machine-readable refusal reason from the backend, e.g. "invitation_closed". */
+      /**
+       * Machine-readable reason from the backend, e.g. not_ready, card_closed,
+       * card_replaced, slack_account_needed, no_thread.
+       */
       reason?: string;
+      /** With card_replaced: the newest card for the same step. */
+      newestCardId?: string;
     },
   ) {
     super(message);

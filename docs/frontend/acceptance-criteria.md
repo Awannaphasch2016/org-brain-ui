@@ -27,9 +27,12 @@ Checklist of the product acceptance criteria as implemented by this frontend. "V
 - [ ] **Attachments** go to the root "Human Answer Attachments" folder and the AI waits until they are Ready. *Verify:* attach a file to *Content migration volume*; check Project Inputs; attach `corrupt.txt` and observe the AI keeps waiting.
 - [ ] **Grouped questions** render as one card. *Verify:* Stage 1 clarifying questions.
 - [ ] **Deep links** from Waiting on You scroll to, focus and flash the exact card. *Verify:* click an item; focus ring + pulse on the card.
-- [ ] **Review requires opening every deliverable**; policy all/any shown; simulated co-reviewer clearly flagged. *Verify:* Approve disabled with "x of y opened" until each document is opened.
-- [ ] **Rejection protocol**: reason → clarification (if needed) → restated correction + plan → plan approval → redo → re-review with highlighted changes. *Verify:* reject Stage 2 with "too short", follow the steps; round 2 shows *Changes since previous round* and *Changed* badges.
-- [ ] **Stage 4 Architecture / Design is a document reviewed on its card**: no preview, no composer, no component selection. *Verify:* Stage 4 shows only Deliverables; the review card lists the Software Design, which opens full-width; *Revise* requests changes and Approve moves to Stage 5.
+- [ ] **Approve is gated on checks and open items, not on opening documents** (D2); policy all/any shown; simulated co-reviewer clearly flagged. *Verify:* a new card shows "Checks running (x of y)" with Approve disabled, then Approve enables without opening any deliverable; no "Open every deliverable" text anywhere.
+- [ ] **Three decisions** (D1): Approve, Request revision, Reject; the Planning card has Reject draft in place of Reject, as in Slack. *Verify:* the Planning card shows Approve, Request revision, Reject draft; other stages show Approve, Request revision, Reject.
+- [ ] **Request revision protocol**: reason → clarification (if needed) → restated correction + plan → plan approval → redo → re-review with highlighted changes. *Verify:* Request revision on Stage 2 with "too short", follow the steps; round 2 shows *Changes since previous round* and *Changed* badges.
+- [ ] **Reject draft** (Planning): optional reason; the project continues and a new round follows with "The AI will draft the plan again."
+- [ ] **Reject ends the project**: confirmation dialog with a required reason says nothing will be merged and there is no way back. *Verify:* after Reject, the badge reads *Rejected*, the stage tracker stops, the banner and the closing line "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged." are shown, no card or question waits, Home shows *Rejected* and Waiting on You has nothing pending for it.
+- [ ] **Stage 4 Architecture / Design is a document reviewed on its card**: no preview, no composer, no component selection. *Verify:* Stage 4 shows only Deliverables; the review card lists the Software Design, which opens full-width; *Request revision* asks for changes and Approve moves to Stage 5.
 
 ## 3. Documents
 

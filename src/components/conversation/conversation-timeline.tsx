@@ -47,7 +47,13 @@ function buildRows(messages: Message[], data: ConversationData, historical: bool
   const rows: Row[] = [];
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i];
-    const neverFold = m.kind === "completion" || m.kind === "finalization" || m.streaming;
+    // Terminal outcomes stay visible: system notices (cancelled, failed, rejected) and the card that rejected the project.
+    const neverFold =
+      m.kind === "completion" ||
+      m.kind === "finalization" ||
+      m.streaming ||
+      m.author.type === "system" ||
+      (m.kind === "review" && Boolean(m.reviewId && data.reviews[m.reviewId]?.status === "rejected"));
     const folded = !neverFold && !needsAttention(m, data) && (i <= boundary || isFinishedInteraction(m, data));
     if (!folded) {
       rows.push({ kind: "live", message: m });
@@ -85,7 +91,7 @@ function summarize(row: Extract<Row, { kind: "done" }>, data: ConversationData, 
   }
   if (m.kind === "review" && m.reviewId) {
     const r = data.reviews[m.reviewId];
-    const reason = r?.decisions.find((d) => d.decision === "rejected")?.reason;
+    const reason = r?.decisions.find((d) => d.decision !== "approved" && d.reason)?.reason;
     return {
       Icon: ClipboardCheck,
       text: `${t("conversation.reviewRound", { n: r?.round ?? 1 })} · ${r ? t(`review.${r.status}`) : ""}${reason ? ` — ${reason}` : ""}`,

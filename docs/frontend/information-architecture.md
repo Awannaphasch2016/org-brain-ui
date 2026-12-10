@@ -39,7 +39,7 @@ Stage keys are fixed (`STAGE_KEYS` in `src/domain/types.ts`). Display names come
 | 1 | `intake` | Project Intake / TOR | Deliverables | Clarifying questions, stage review |
 | 2 | `planning` | Planning | Deliverables | Planning questions, stage review |
 | 3 | `requirements` | Requirements | Deliverables | Ambiguity questions, stage review |
-| 4 | `design` | Architecture / Design | Deliverables | Stage review of the Software Design document (*Revise* to request changes) |
+| 4 | `design` | Architecture / Design | Deliverables | Stage review of the Software Design document (*Request revision* to ask for changes) |
 | 5 | `implementation` | Implementation | Preview, Code, Deliverables | Stage review (preview of verified builds) |
 | 6 | `testing` | Testing / QA | Deliverables, Code | Deviation decision, stage review |
 | 7 | `uat` | UAT | Preview, Deliverables | Not-testable scenario decision, acceptance review |

@@ -62,7 +62,7 @@ If the question/review belongs to a different stage than the URL, nothing is foc
 
 ## Stage tracker and header
 
-- Tracker (`StageTracker`): nine pills; completed and active stages are links to their stage URL, locked stages are non-interactive (`aria-disabled`). Each has a tooltip "Stage N: <name> — <state>". `aria-current="step"` marks the viewed stage.
+- Tracker (`StageTracker`): nine pills; completed and active stages are links to their stage URL, locked stages are non-interactive (`aria-disabled`). Each has a tooltip "Stage N: <name> — <state>". `aria-current="step"` marks the viewed stage. In a rejected project the stage where it stopped shows as a red pill with ✕ ("Rejected — the project stopped here") and later stages stay locked.
 - Header (`ProjectHeader`): project name, current stage, status badge, member avatars (popover with names and roles), settings gear (only with capability `settings.view`).
 
 ## Back / Forward

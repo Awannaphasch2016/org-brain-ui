@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { Check, Lock } from "lucide-react";
+import { Check, Lock, X } from "lucide-react";
 import type { StageKey } from "@/domain/types";
 import { useI18n } from "@/i18n";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useProject } from "./project-context";
 
-/** Compact, persistent nine-stage tracker. Completed = read-only history, future = locked. */
+/**
+ * Compact, persistent nine-stage tracker. Completed = read-only history, future = locked.
+ * A rejected project stops: its current stage shows as rejected and nothing after it starts.
+ */
 export function StageTracker({ viewing }: { viewing?: StageKey }) {
   const { t, stageName } = useI18n();
   const { project, stages } = useProject();
@@ -18,22 +21,32 @@ export function StageTracker({ viewing }: { viewing?: StageKey }) {
       <ol className="flex items-center gap-1">
         {stages.map((s, i) => {
           const isViewing = viewing === s.key;
+          const stopped = s.status === "active" && project.status === "rejected";
           const label = `${t("common.stage", { n: s.number })}: ${stageName(s.key)} — ${
-            s.status === "completed" ? t("stages.completed") : s.status === "active" ? t("stages.current") : t("stages.locked")
+            s.status === "completed"
+              ? t("stages.completed")
+              : stopped
+                ? t("stages.rejected")
+                : s.status === "active"
+                  ? t("stages.current")
+                  : t("stages.locked")
           }`;
           const pill = (
             <span
               className={cn(
                 "flex h-7 items-center gap-1.5 rounded-full border px-2 text-xs font-medium transition-colors",
                 s.status === "completed" && "border-transparent bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-                s.status === "active" && "border-primary bg-primary text-primary-foreground",
+                s.status === "active" && !stopped && "border-primary bg-primary text-primary-foreground",
+                stopped && "border-destructive/40 bg-danger-soft text-destructive",
                 s.status === "locked" && "border-dashed text-muted-foreground/70",
                 isViewing && s.status === "completed" && "bg-accent text-accent-foreground ring-2 ring-primary/40",
-                isViewing && s.status === "active" && "ring-2 ring-primary/30 ring-offset-1",
+                isViewing && s.status === "active" && (stopped ? "ring-2 ring-destructive/30 ring-offset-1" : "ring-2 ring-primary/30 ring-offset-1"),
               )}
             >
               {s.status === "completed" ? (
                 <Check className="size-3.5" aria-hidden />
+              ) : stopped ? (
+                <X className="size-3.5" aria-hidden />
               ) : s.status === "locked" ? (
                 <Lock className="size-3" aria-hidden />
               ) : (
