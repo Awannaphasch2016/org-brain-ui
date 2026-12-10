@@ -22,7 +22,7 @@ const discrepancies = [
     slack: "Approve is disabled while the mandatory checks run (\"Checks running x of y\") and absent when one fails. A failed check sends the card back to the agent automatically, at most twice. The server refuses a forced Approve, and refuses Approve while open items are due by the gate (TR-X-19).",
     web: "Verification results are shown, but they don't gate Approve. Approve is gated on something Slack doesn't have: every required document has been opened.",
     proposal: "Gate Approve on the checks and on open items, as Slack does, through a server-computed ReviewerContext.approveBlockedBy (checks_running | checks_failed | open_items, each with details); today's Review.unresolvedIssues becomes the open-items list. Keep the document-opened rule only if the owner wants it on both channels; otherwise drop it, since parity means the same guards.",
-    action: "Ask the owner (keep or drop the document-opened rule); the contract change follows." },
+    action: "Owner decided (10 Dec): drop the document-opened rule. Gate Approve on checks and open items." },
   { id: "D3", title: "Agent runs have no stalled, failed or retry states", ids: ["AR-04", "AR-05", "AR-08", "TR-AR-05", "TR-AR-06", "TR-AR-07", "TR-AR-08", "TR-AR-12", "TR-AR-13"],
     slack: "A run with no activity for 10 minutes shows \"may have stopped\" with Check now; a failed turn shows the error with Try again; a run that can't tell its project stops before doing anything, with Try again.",
     web: "Only a project-wide status (running or failed). No per-run status, no Check now, no Try again.",
@@ -37,7 +37,7 @@ const discrepancies = [
     slack: "Five persisted, shared steps: connections check, workflow choice, brief (text or one .md/.txt file of at most 1 MB), team with per-step approvers limited by role, then name and Create. Org Brain creates one repository. Anyone with project.create can continue someone else's setup.",
     web: "A five-step wizard that only exists in one browser until Create: details, members with a role, two repositories chosen by the person (application and ISO deliverables), an input file tree, then AI organization of the files. No connections check, no workflow choice, no per-step approvers.",
     proposal: "Rebuild the web wizard on Slack's steps once the owner decides the model: Connections (read-only check), Workflow, Brief, Team and approvals, Create. Keep it client-side until Create unless the owner wants a setup that several people continue (TR-SU-27). In that case setups need the persisted project_setups row through the API.",
-    action: "Waits for the owner's decision; raised in #15." },
+    action: "Owner decided (10 Dec): follow Org Brain's setup, with one repository (ISO-3) and one TOR (ISO-4)." },
   { id: "D6", title: "Approvers are per project, not per step", ids: ["SU-07", "SU-08", "TR-SU-15", "TR-X-04", "TR-X-05", "TR-X-07", "TR-X-14"],
     slack: "Each step has named approvers. The organization limits roles per step (Closure: PM only; Requirements (SRS): not Dev). Setup refuses Done while nobody may approve the first step.",
     web: "One approval policy (all or any) per project, and a project-wide stage.review capability.",
@@ -57,7 +57,7 @@ const discrepancies = [
     slack: "Feature-issue plan (GitHub issues, then hosting and database set up), Release (release notes, then the production deployment) and Closure (PM only, closes the project) are steps with their own cards.",
     web: "The nine stages have no Feature-issue plan, Release or Closure. CI/CD and Developer Handoff do something different (credentials, publication), and the web's scope statement says it never makes a production release.",
     proposal: "Follows ISO-1. The shared card and agent-run components would render these steps once they exist.",
-    action: "Waits for the owner's decision." },
+    action: "Owner decided (10 Dec): follow Org Brain's ten steps (ISO-1)." },
   { id: "D10", title: "Help is private messages in Slack", ids: ["TR-HP-01", "TR-HP-02", "TR-HP-03", "TR-HP-04", "TR-HP-05", "TR-HP-06"],
     slack: "/help answers privately with the step, who may continue or approve, and what happens next.",
     web: "No help command. Screens show the stage and the reviewers, but not \"You cannot approve this step. Who can: …\".",
@@ -81,7 +81,7 @@ const discrepancies = [
     ["ISO-5", "Credentials", "No credentials store; hosting is connected by the organization.", "Stage 8 collects deployment credentials."],
     ["ISO-6", "Previews", "A preview deployment per Build, used by the readiness checks and UAT.", "Previews in Design and Implementation."],
   ].map(([id, title, slack, web]) => ({ id, title, ids: [], slack, web,
-    proposal: "Follow Org Brain (recommended to the owner in #15).", action: "Waits for the owner's decision." })),
+    proposal: "Follow Org Brain.", action: "Owner decided (10 Dec): follow Org Brain." })),
 ];
 
 // ---------------------------------------------------------------------------

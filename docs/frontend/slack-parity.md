@@ -30,7 +30,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 - **Slack:** Approve is disabled while the mandatory checks run ("Checks running x of y") and absent when one fails. A failed check sends the card back to the agent automatically, at most twice. The server refuses a forced Approve, and refuses Approve while open items are due by the gate (TR-X-19).
 - **Org Brain UI today:** Verification results are shown, but they don't gate Approve. Approve is gated on something Slack doesn't have: every required document has been opened.
 - **Proposal:** Gate Approve on the checks and on open items, as Slack does, through a server-computed ReviewerContext.approveBlockedBy (checks_running | checks_failed | open_items, each with details); today's Review.unresolvedIssues becomes the open-items list. Keep the document-opened rule only if the owner wants it on both channels; otherwise drop it, since parity means the same guards.
-- **Next:** Ask the owner (keep or drop the document-opened rule); the contract change follows.
+- **Next:** Owner decided (10 Dec): drop the document-opened rule. Gate Approve on checks and open items.
 - **IDs:** `GT-01`, `GT-03`, `TR-GT-01`, `TR-GT-02`, `TR-X-06`, `TR-X-19`
 
 ### D3. Agent runs have no stalled, failed or retry states
@@ -54,7 +54,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 - **Slack:** Five persisted, shared steps: connections check, workflow choice, brief (text or one .md/.txt file of at most 1 MB), team with per-step approvers limited by role, then name and Create. Org Brain creates one repository. Anyone with project.create can continue someone else's setup.
 - **Org Brain UI today:** A five-step wizard that only exists in one browser until Create: details, members with a role, two repositories chosen by the person (application and ISO deliverables), an input file tree, then AI organization of the files. No connections check, no workflow choice, no per-step approvers.
 - **Proposal:** Rebuild the web wizard on Slack's steps once the owner decides the model: Connections (read-only check), Workflow, Brief, Team and approvals, Create. Keep it client-side until Create unless the owner wants a setup that several people continue (TR-SU-27). In that case setups need the persisted project_setups row through the API.
-- **Next:** Waits for the owner's decision; raised in #15.
+- **Next:** Owner decided (10 Dec): follow Org Brain's setup, with one repository (ISO-3) and one TOR (ISO-4).
 - **IDs:** `SU-00`, `SU-01`, `SU-02`, `SU-03`, `SU-04`, `SU-05`, `SU-06`, `SU-07`, `SU-08`, `SU-09`, `SU-10`, `SU-11`, `SU-12`, `SU-13`
 
 ### D6. Approvers are per project, not per step
@@ -86,7 +86,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 - **Slack:** Feature-issue plan (GitHub issues, then hosting and database set up), Release (release notes, then the production deployment) and Closure (PM only, closes the project) are steps with their own cards.
 - **Org Brain UI today:** The nine stages have no Feature-issue plan, Release or Closure. CI/CD and Developer Handoff do something different (credentials, publication), and the web's scope statement says it never makes a production release.
 - **Proposal:** Follows ISO-1. The shared card and agent-run components would render these steps once they exist.
-- **Next:** Waits for the owner's decision.
+- **Next:** Owner decided (10 Dec): follow Org Brain's ten steps (ISO-1).
 - **IDs:** `PH-ISS`, `PH-REL`, `PH-CLS`, `ST-ISS-*`, `ST-REL-*`, `ST-CLS-*`
 
 ### D10. Help is private messages in Slack
@@ -117,48 +117,48 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 
 - **Slack:** Ten steps, each an agent run ending in an approval card: TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing, UAT, Release, Closure.
 - **Org Brain UI today:** Nine stages: Intake, Planning, Requirements, Design, Implementation, Testing, UAT, CI/CD, Handoff. Missing: Feature-issue plan, Release, Closure. Web-only: CI/CD.
-- **Proposal:** Follow Org Brain (recommended to the owner in #15).
-- **Next:** Waits for the owner's decision.
+- **Proposal:** Follow Org Brain.
+- **Next:** Owner decided (10 Dec): follow Org Brain.
 - **IDs:** the ISO workflow's own steps, mapped when its state model is shared
 
 ### ISO-2. Design step
 
 - **Slack:** Architecture is a document; a change is Request revision on its card.
 - **Org Brain UI today:** Design is a prototype with a preview; people give instructions on selected components.
-- **Proposal:** Follow Org Brain (recommended to the owner in #15).
-- **Next:** Waits for the owner's decision.
+- **Proposal:** Follow Org Brain.
+- **Next:** Owner decided (10 Dec): follow Org Brain.
 - **IDs:** the ISO workflow's own steps, mapped when its state model is shared
 
 ### ISO-3. Repositories
 
 - **Slack:** One repository per project, created by Org Brain through its GitHub App.
 - **Org Brain UI today:** Two repositories chosen by the person: the application and `<app>-iso-29110-deliverables`.
-- **Proposal:** Follow Org Brain (recommended to the owner in #15).
-- **Next:** Waits for the owner's decision.
+- **Proposal:** Follow Org Brain.
+- **Next:** Owner decided (10 Dec): follow Org Brain.
 - **IDs:** the ISO workflow's own steps, mapped when its state model is shared
 
 ### ISO-4. Input
 
 - **Slack:** The terms of reference: text or one .md/.txt file.
 - **Org Brain UI today:** A folder tree of client files, organized by the AI.
-- **Proposal:** Follow Org Brain (recommended to the owner in #15).
-- **Next:** Waits for the owner's decision.
+- **Proposal:** Follow Org Brain.
+- **Next:** Owner decided (10 Dec): follow Org Brain.
 - **IDs:** the ISO workflow's own steps, mapped when its state model is shared
 
 ### ISO-5. Credentials
 
 - **Slack:** No credentials store; hosting is connected by the organization.
 - **Org Brain UI today:** Stage 8 collects deployment credentials.
-- **Proposal:** Follow Org Brain (recommended to the owner in #15).
-- **Next:** Waits for the owner's decision.
+- **Proposal:** Follow Org Brain.
+- **Next:** Owner decided (10 Dec): follow Org Brain.
 - **IDs:** the ISO workflow's own steps, mapped when its state model is shared
 
 ### ISO-6. Previews
 
 - **Slack:** A preview deployment per Build, used by the readiness checks and UAT.
 - **Org Brain UI today:** Previews in Design and Implementation.
-- **Proposal:** Follow Org Brain (recommended to the owner in #15).
-- **Next:** Waits for the owner's decision.
+- **Proposal:** Follow Org Brain.
+- **Next:** Owner decided (10 Dec): follow Org Brain.
 - **IDs:** the ISO workflow's own steps, mapped when its state model is shared
 
 ## Lifecycle

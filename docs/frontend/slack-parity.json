@@ -59,7 +59,7 @@
       "slack": "Approve is disabled while the mandatory checks run (\"Checks running x of y\") and absent when one fails. A failed check sends the card back to the agent automatically, at most twice. The server refuses a forced Approve, and refuses Approve while open items are due by the gate (TR-X-19).",
       "web": "Verification results are shown, but they don't gate Approve. Approve is gated on something Slack doesn't have: every required document has been opened.",
       "proposal": "Gate Approve on the checks and on open items, as Slack does, through a server-computed ReviewerContext.approveBlockedBy (checks_running | checks_failed | open_items, each with details); today's Review.unresolvedIssues becomes the open-items list. Keep the document-opened rule only if the owner wants it on both channels; otherwise drop it, since parity means the same guards.",
-      "action": "Ask the owner (keep or drop the document-opened rule); the contract change follows."
+      "action": "Owner decided (10 Dec): drop the document-opened rule. Gate Approve on checks and open items."
     },
     {
       "id": "D3",
@@ -117,7 +117,7 @@
       "slack": "Five persisted, shared steps: connections check, workflow choice, brief (text or one .md/.txt file of at most 1 MB), team with per-step approvers limited by role, then name and Create. Org Brain creates one repository. Anyone with project.create can continue someone else's setup.",
       "web": "A five-step wizard that only exists in one browser until Create: details, members with a role, two repositories chosen by the person (application and ISO deliverables), an input file tree, then AI organization of the files. No connections check, no workflow choice, no per-step approvers.",
       "proposal": "Rebuild the web wizard on Slack's steps once the owner decides the model: Connections (read-only check), Workflow, Brief, Team and approvals, Create. Keep it client-side until Create unless the owner wants a setup that several people continue (TR-SU-27). In that case setups need the persisted project_setups row through the API.",
-      "action": "Waits for the owner's decision; raised in #15."
+      "action": "Owner decided (10 Dec): follow Org Brain's setup, with one repository (ISO-3) and one TOR (ISO-4)."
     },
     {
       "id": "D6",
@@ -179,7 +179,7 @@
       "slack": "Feature-issue plan (GitHub issues, then hosting and database set up), Release (release notes, then the production deployment) and Closure (PM only, closes the project) are steps with their own cards.",
       "web": "The nine stages have no Feature-issue plan, Release or Closure. CI/CD and Developer Handoff do something different (credentials, publication), and the web's scope statement says it never makes a production release.",
       "proposal": "Follows ISO-1. The shared card and agent-run components would render these steps once they exist.",
-      "action": "Waits for the owner's decision."
+      "action": "Owner decided (10 Dec): follow Org Brain's ten steps (ISO-1)."
     },
     {
       "id": "D10",
@@ -232,8 +232,8 @@
       "ids": [],
       "slack": "Ten steps, each an agent run ending in an approval card: TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing, UAT, Release, Closure.",
       "web": "Nine stages: Intake, Planning, Requirements, Design, Implementation, Testing, UAT, CI/CD, Handoff. Missing: Feature-issue plan, Release, Closure. Web-only: CI/CD.",
-      "proposal": "Follow Org Brain (recommended to the owner in #15).",
-      "action": "Waits for the owner's decision."
+      "proposal": "Follow Org Brain.",
+      "action": "Owner decided (10 Dec): follow Org Brain."
     },
     {
       "id": "ISO-2",
@@ -241,8 +241,8 @@
       "ids": [],
       "slack": "Architecture is a document; a change is Request revision on its card.",
       "web": "Design is a prototype with a preview; people give instructions on selected components.",
-      "proposal": "Follow Org Brain (recommended to the owner in #15).",
-      "action": "Waits for the owner's decision."
+      "proposal": "Follow Org Brain.",
+      "action": "Owner decided (10 Dec): follow Org Brain."
     },
     {
       "id": "ISO-3",
@@ -250,8 +250,8 @@
       "ids": [],
       "slack": "One repository per project, created by Org Brain through its GitHub App.",
       "web": "Two repositories chosen by the person: the application and `<app>-iso-29110-deliverables`.",
-      "proposal": "Follow Org Brain (recommended to the owner in #15).",
-      "action": "Waits for the owner's decision."
+      "proposal": "Follow Org Brain.",
+      "action": "Owner decided (10 Dec): follow Org Brain."
     },
     {
       "id": "ISO-4",
@@ -259,8 +259,8 @@
       "ids": [],
       "slack": "The terms of reference: text or one .md/.txt file.",
       "web": "A folder tree of client files, organized by the AI.",
-      "proposal": "Follow Org Brain (recommended to the owner in #15).",
-      "action": "Waits for the owner's decision."
+      "proposal": "Follow Org Brain.",
+      "action": "Owner decided (10 Dec): follow Org Brain."
     },
     {
       "id": "ISO-5",
@@ -268,8 +268,8 @@
       "ids": [],
       "slack": "No credentials store; hosting is connected by the organization.",
       "web": "Stage 8 collects deployment credentials.",
-      "proposal": "Follow Org Brain (recommended to the owner in #15).",
-      "action": "Waits for the owner's decision."
+      "proposal": "Follow Org Brain.",
+      "action": "Owner decided (10 Dec): follow Org Brain."
     },
     {
       "id": "ISO-6",
@@ -277,8 +277,8 @@
       "ids": [],
       "slack": "A preview deployment per Build, used by the readiness checks and UAT.",
       "web": "Previews in Design and Implementation.",
-      "proposal": "Follow Org Brain (recommended to the owner in #15).",
-      "action": "Waits for the owner's decision."
+      "proposal": "Follow Org Brain.",
+      "action": "Owner decided (10 Dec): follow Org Brain."
     }
   ],
   "states": [
