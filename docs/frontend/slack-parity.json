@@ -161,7 +161,7 @@
         "TR-X-08"
       ],
       "slack": "A press on a card whose pull request moved replaces the card. A press on a decided, replaced or unknown card is refused with \"This card is no longer open… Use the newest card\". A repeated decision is recorded once.",
-      "web": "A decision on a card that is no longer open is refused with conflict reason card_closed (decided or closed) or card_replaced (a newer card replaced it), shown as \"This card is no longer open. Use the newest card.\" with a \"Go to the newest card\" action (from newestCardId) that scrolls to the card and highlights it. A replaced card shows Superseded and \"Replaced by a newer card.\" with the same link (Review.replacedById). Every decision press sends one idempotency key (Idempotency-Key header and body); a repeated key returns the earlier result, so a double click is recorded once.",
+      "web": "A decision on a card that is no longer open is refused with conflict reason card_closed (decided or closed) or card_replaced (a newer card replaced it), shown as \"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.\" with a \"Go to the newest card\" action (from newestCardId) that scrolls to the card and highlights it. A replaced card shows Superseded and \"Replaced by a newer card.\" with the same link (Review.replacedById). Every decision press sends one idempotency key (Idempotency-Key header and body); a repeated key returns the earlier result, so a double click is recorded once.",
       "proposal": "A conflict reason code (card_closed | card_replaced) with Slack's wording, a link that scrolls to the newest card, and an idempotency key on every decision.",
       "action": "Done (#26)."
     },
@@ -784,7 +784,7 @@
         "status": "mapped",
         "element": "Toast (sonner)",
         "interaction": "Any decision on a closed card",
-        "feedback": "\"This card is no longer open. Use the newest card.\" with \"Go to the newest card\" (scrolls to it and highlights it); nothing recorded"
+        "feedback": "\"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.\" with \"Go to the newest card\" (scrolls to it and highlights it); nothing recorded"
       }
     },
     {
@@ -2830,7 +2830,7 @@
         "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Click on a card whose pull request moved",
-        "feedback": "Refused (card_replaced): \"This card is no longer open. Use the newest card.\" with \"Go to the newest card\"; the new card replaces it; nothing decided"
+        "feedback": "Refused (card_replaced): \"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.\" with \"Go to the newest card\"; the new card replaces it; nothing decided"
       }
     },
     {
@@ -3066,7 +3066,7 @@
         "status": "mapped",
         "element": "Toast (sonner)",
         "interaction": "Decision on a decided or replaced card",
-        "feedback": "Refused (card_closed / card_replaced): \"This card is no longer open. Use the newest card.\" with \"Go to the newest card\"; nothing recorded"
+        "feedback": "Refused (card_closed / card_replaced): \"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.\" with \"Go to the newest card\"; nothing recorded"
       }
     },
     {
@@ -3081,7 +3081,7 @@
         "status": "mapped",
         "element": "Toast (sonner)",
         "interaction": "Decision on a card with no Org Brain record",
-        "feedback": "Refused (card_closed): \"This card is no longer open. Use the newest card.\"; nothing recorded",
+        "feedback": "Refused (card_closed): \"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.\"; nothing recorded",
         "reason": "Cards from before 9 Dec exist only in Slack; the web shows the same refusal if one is reached"
       }
     },

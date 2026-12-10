@@ -238,6 +238,7 @@ export const en = {
     youApproved: "You approved this review.",
     canApproveStep: "You can approve this step.",
     cannotApproveStep: "You cannot approve this step. Who can: {names}.",
+    nobodyCanApprove: "You cannot approve this step. Nobody is allowed yet. A PM on the project changes that in Project approvals.",
     stillToApprove: "You approved this step. Still to approve: {names}.",
     replacedBy: "Replaced by a newer card.",
     goToNewest: "Go to the newest card",
@@ -493,7 +494,7 @@ export const en = {
     unavailable: "The server is unavailable. Try again shortly.",
     generic: "Something went wrong.",
     notReady: "Approve isn't available yet: checks are running or failed, or open items are due.",
-    cardClosed: "This card is no longer open. Use the newest card.",
+    cardClosed: "This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.",
     notOnWeb: "This action isn't available on the web yet.",
   },
 };

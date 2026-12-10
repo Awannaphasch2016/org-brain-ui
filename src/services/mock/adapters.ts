@@ -641,7 +641,8 @@ export function createMockServices(): WeWebPlusServices {
         return once(rid, options, () => {
           const r = decidable(rid);
           if (!(r.kind === "stage" && r.stage === "planning")) throw new ServiceError("validation", "Reject draft is only offered on the Project plan card");
-          return toReview(applyDecision(rid, me(getDb()), "draft_rejected", reason?.trim() || undefined));
+          if (!reason?.trim()) throw new ServiceError("validation", "Say why: a reason is needed.");
+          return toReview(applyDecision(rid, me(getDb()), "draft_rejected", reason.trim()));
         });
       },
     },

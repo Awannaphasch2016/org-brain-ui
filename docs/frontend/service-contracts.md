@@ -32,7 +32,7 @@ class ServiceError extends Error {
 
 `fieldErrors` tokens used by the UI/mock: `name: required|invalid|format|duplicate`, `members: min_one`, `repositories: required|naming`, `answer: required|min_one`, `reason: required`, `value: required`.
 
-`details.reason` carries the backend's machine-readable reason. The UI maps `not_ready` → "Approve isn't available yet: checks are running or failed, or open items are due.", `card_closed` / `card_replaced` → "This card is no longer open. Use the newest card.", `slack_account_needed` / `no_thread` → "This action isn't available on the web yet."; other errors fall back to the `code` message.
+`details.reason` carries the backend's machine-readable reason. The UI maps `not_ready` → "Approve isn't available yet: checks are running or failed, or open items are due.", `card_closed` / `card_replaced` → "This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.", `slack_account_needed` / `no_thread` → "This action isn't available on the web yet."; other errors fall back to the `code` message.
 
 ## 3. Capabilities
 

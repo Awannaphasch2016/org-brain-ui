@@ -341,7 +341,9 @@ export function ReviewCard({ review: r }: { review: Review }) {
                 ? stillToApprove.length > 0
                   ? t("review.stillToApprove", { names: nameList(stillToApprove) })
                   : t("review.youApproved")
-                : t("review.cannotApproveStep", { names: nameList(stillToApprove.length > 0 ? stillToApprove : r.eligibleReviewerIds) })}
+                : (stillToApprove.length > 0 ? stillToApprove : r.eligibleReviewerIds).length > 0
+                  ? t("review.cannotApproveStep", { names: nameList(stillToApprove.length > 0 ? stillToApprove : r.eligibleReviewerIds) })
+                  : t("review.nobodyCanApprove")}
           </p>
         )}
 
@@ -403,7 +405,7 @@ export function ReviewCard({ review: r }: { review: Review }) {
 
 const DIALOG = {
   revision: { title: "review.revisionTitle", description: "review.revisionDescription", confirm: "review.confirmRevision", required: true },
-  rejectDraft: { title: "review.rejectDraftTitle", description: "review.rejectDraftDescription", confirm: "review.confirmRejectDraft", required: false },
+  rejectDraft: { title: "review.rejectDraftTitle", description: "review.rejectDraftDescription", confirm: "review.confirmRejectDraft", required: true },
   reject: { title: "review.rejectTitle", description: "review.rejectDescription", confirm: "review.confirmReject", required: true },
 } as const;
 
