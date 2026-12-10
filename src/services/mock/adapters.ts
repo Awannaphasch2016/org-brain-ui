@@ -31,8 +31,8 @@ import {
 } from "@/domain/types";
 import type { Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError } from "../errors";
-import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode, type MockMessage, type MockQuestion } from "./db";
-import { applyDecision, haltProject } from "./engine";
+import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode, type MockMessage, type MockQuestion, type MockReview } from "./db";
+import { MAX_AUTO_FIXES, applyDecision, haltProject, rejectProject } from "./engine";
 import { L, currentLang, localizeDeep, tx } from "./l10n";
 import { instantiateProject } from "./seed";
 
@@ -69,7 +69,7 @@ function project(db: MockDb, pid: ProjectId): Project {
   return p;
 }
 
-const TERMINAL = new Set(["completed", "cancelled"]);
+const TERMINAL = new Set(["completed", "cancelled", "rejected"]);
 
 function capabilities(db: MockDb, pid: ProjectId): Capability[] {
   const p = project(db, pid);
@@ -138,6 +138,36 @@ function summary(db: MockDb, p: Project): ProjectSummary {
     updatedAt: p.updatedAt,
     lastAccessedAt: p.lastAccessedAt,
     pendingForMe: pending,
+  };
+}
+
+/**
+ * What gates Approve, computed as the server would (D2): checks still running,
+ * a failed check, or open items due by this step. Approve is never gated on
+ * opening the deliverables.
+ */
+function approveGate(r: MockReview): Pick<Review, "canApprove" | "approveBlockedBy"> {
+  if (r.status !== "pending") return { canApprove: false };
+  const total = r.verification.length;
+  const running = r.verification.filter((v) => v.outcome === "running").length;
+  if (running) {
+    const done = total - running;
+    return { canApprove: false, approveBlockedBy: { reason: "checks_running", detail: L(`${done} จาก ${total}`, `${done} of ${total}`) } };
+  }
+  const failed = r.verification.find((v) => v.outcome === "fail");
+  if (failed) return { canApprove: false, approveBlockedBy: { reason: "checks_failed", detail: failed.label } };
+  const due = r.openItems.filter((i) => STAGE_KEYS.indexOf(i.dueBy) <= STAGE_KEYS.indexOf(r.stage));
+  if (due.length) return { canApprove: false, approveBlockedBy: { reason: "open_items", detail: String(due.length) } };
+  return { canApprove: true };
+}
+
+function toReview(r: MockReview): Review {
+  const { checksStartAt: _c, finalVerification: _f, failCheck: _x, autoFixesUsed, ...rest } = r;
+  return {
+    ...rest,
+    ...approveGate(r),
+    autoFixesLeft: Math.max(0, MAX_AUTO_FIXES - (autoFixesUsed ?? 0)),
+    allowsRejectDraft: r.kind === "stage" && r.stage === "planning" ? true : undefined,
   };
 }
 
@@ -234,6 +264,21 @@ function commit(event?: ConversationEvent) {
 
 const repoNamePattern = /^[A-Za-z0-9._-]{1,100}$/;
 export const ISO_SUFFIX = "-iso-29110-deliverables";
+
+/** A pending review the signed-in user may decide on. */
+function decidable(rid: string): MockReview {
+  const db = getDb();
+  const r = db.reviews[rid];
+  if (!r) throw new ServiceError("not_found", "Review not found");
+  require(db, r.projectId, "stage.review");
+  if (!r.eligibleReviewerIds.includes(me(db))) throw new ServiceError("permission", "You cannot decide on this review");
+  if (r.status !== "pending") throw new ServiceError("conflict", "This card is no longer open", { reason: "card_closed" });
+  return r;
+}
+
+function requireReason(reason: string) {
+  if (!reason.trim()) throw new ServiceError("validation", "A reason is required", { fieldErrors: { reason: "required" } });
+}
 
 export function createMockServices(): WeWebPlusServices {
   return {
@@ -446,13 +491,16 @@ export function createMockServices(): WeWebPlusServices {
         const r = db.reviews[rid];
         if (!r) throw new ServiceError("not_found", "Review not found");
         project(db, r.projectId);
-        return latency(r, 0);
+        return latency(toReview(r), 0);
       },
       async listForStage(pid, stage) {
         const db = getDb();
         project(db, pid);
         return latency(
-          Object.values(db.reviews).filter((r) => r.projectId === pid && r.stage === stage).sort((a, b) => a.round - b.round),
+          Object.values(db.reviews)
+            .filter((r) => r.projectId === pid && r.stage === stage)
+            .sort((a, b) => a.round - b.round)
+            .map(toReview),
           0,
         );
       },
@@ -466,45 +514,33 @@ export function createMockServices(): WeWebPlusServices {
           {
             reviewId: rid,
             canDecide: caps.includes("stage.review") && r.status === "pending" && r.eligibleReviewerIds.includes(me(db)) && !mine,
-            openedDocumentIds: db.reviewOpens[rid]?.[me(db)] ?? [],
             myDecision: mine,
           },
           0,
         );
       },
-      async recordDocumentOpened(pid, documentId) {
-        const db = getDb();
-        for (const r of Object.values(db.reviews)) {
-          if (r.projectId !== pid || r.status !== "pending" || !r.requiredDocumentIds.includes(documentId)) continue;
-          const opens = (db.reviewOpens[r.id] ??= {});
-          const list = (opens[me(db)] ??= []);
-          if (!list.includes(documentId)) {
-            list.push(documentId);
-            emit({ type: "review.updated", projectId: pid, reviewId: r.id });
-          }
-        }
-        persist();
-      },
       async approve(rid) {
-        const db = getDb();
-        const r = db.reviews[rid];
-        if (!r) throw new ServiceError("not_found", "Review not found");
-        require(db, r.projectId, "stage.review");
-        if (!r.eligibleReviewerIds.includes(me(db)) || r.status !== "pending") throw new ServiceError("permission", "You cannot decide on this review");
-        const opened = db.reviewOpens[rid]?.[me(db)] ?? [];
-        if (r.requiredDocumentIds.some((d) => !opened.includes(d))) {
-          throw new ServiceError("validation", "Open every required deliverable before approving", { fieldErrors: { documents: "unopened" } });
-        }
-        return latency(applyDecision(rid, me(db), "approved") as Review);
+        const r = decidable(rid);
+        if (!approveGate(r).canApprove) throw new ServiceError("conflict", "Checks have not passed or open items are due", { reason: "not_ready" });
+        return latency(toReview(applyDecision(rid, me(getDb()), "approved")));
+      },
+      async requestRevision(rid, reason) {
+        decidable(rid);
+        requireReason(reason);
+        return latency(toReview(applyDecision(rid, me(getDb()), "revision_requested", reason.trim())));
       },
       async reject(rid, reason) {
-        const db = getDb();
-        const r = db.reviews[rid];
-        if (!r) throw new ServiceError("not_found", "Review not found");
-        require(db, r.projectId, "stage.review");
-        if (!r.eligibleReviewerIds.includes(me(db)) || r.status !== "pending") throw new ServiceError("permission", "You cannot decide on this review");
-        if (!reason.trim()) throw new ServiceError("validation", "A reason is required", { fieldErrors: { reason: "required" } });
-        return latency(applyDecision(rid, me(db), "rejected", reason.trim()) as Review);
+        const pending = decidable(rid);
+        if (pending.kind === "stage" && pending.stage === "planning") throw new ServiceError("validation", "The Project plan card has Reject draft, not Reject");
+        requireReason(reason);
+        const r = applyDecision(rid, me(getDb()), "rejected", reason.trim());
+        rejectProject(rid);
+        return latency(toReview(r));
+      },
+      async rejectDraft(rid, reason) {
+        const r = decidable(rid);
+        if (!(r.kind === "stage" && r.stage === "planning")) throw new ServiceError("validation", "Reject draft is only offered on the Project plan card");
+        return latency(toReview(applyDecision(rid, me(getDb()), "draft_rejected", reason?.trim() || undefined)));
       },
     },
 

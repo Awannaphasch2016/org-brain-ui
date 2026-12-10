@@ -43,6 +43,21 @@ export interface MockMessage extends Message {
   streamEndAt?: number;
 }
 
+/**
+ * Stored review. The gate (canApprove, approveBlockedBy, autoFixesLeft,
+ * allowsRejectDraft) is computed on read, as the server would.
+ */
+export type MockReview = Omit<Review, "canApprove" | "approveBlockedBy" | "autoFixesLeft" | "allowsRejectDraft"> & {
+  /** Epoch ms when the simulated checks started; they finish one by one after it. */
+  checksStartAt?: number;
+  /** Scripted check outcomes, applied as each running check finishes. */
+  finalVerification?: Review["verification"];
+  /** Simulated: the first check fails when it finishes. */
+  failCheck?: boolean;
+  /** Automatic send-backs already used for this step when the review was created. */
+  autoFixesUsed?: number;
+};
+
 export interface MockDocument extends DocumentContent {
   folderId: string;
 }
@@ -74,7 +89,7 @@ export interface PreviewBuild {
 }
 
 export interface MockDb {
-  version: 3;
+  version: 4;
   organization: Organization;
   currentUserId: string;
   users: User[];
@@ -85,9 +100,7 @@ export interface MockDb {
   messages: Record<string, MockMessage>;
   questions: Record<string, MockQuestion>;
   drafts: Record<string, QuestionDraft>;
-  reviews: Record<string, Review>;
-  /** reviewId -> userId -> opened document ids */
-  reviewOpens: Record<string, Record<string, string[]>>;
+  reviews: Record<string, MockReview>;
   documents: Record<string, MockDocument>;
   deliverableFolders: Record<ProjectId, MockFolder[]>;
   inputs: Record<string, MockInputNode>;
@@ -116,7 +129,7 @@ function load(): MockDb {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as MockDb;
-        if (parsed.version === 3) return parsed;
+        if (parsed.version === 4) return parsed;
       }
     } catch {
       // Corrupt or unavailable storage: fall back to a fresh seed.

@@ -15,13 +15,14 @@ import {
   type ConversationEvent,
   type Message,
   type ProjectId,
+  type OpenItem,
   type Reference,
-  type Review,
+  type ReviewDecisionKind,
   type StageKey,
   type UatScenario,
   type VerificationResult,
 } from "@/domain/types";
-import { emit, getDb, nextId, nowIso, persist, type MockDb, type MockDocument, type MockMessage } from "./db";
+import { emit, getDb, nextId, nowIso, persist, type MockDb, type MockDocument, type MockMessage, type MockReview } from "./db";
 import { createDesignModel } from "./design-model";
 import type { EngineState, HandlerName, Step } from "./engine-types";
 import { DOCUMENTS, STAGE_DOCUMENTS } from "./scenario/documents";
@@ -37,6 +38,12 @@ const STEP_GAP_MS = 380;
 const ANSWER_GRACE_MS = 3500;
 /** Simulated co-members respond 1–3 s after they become the blocker. */
 const coMemberDelay = () => 1000 + Math.floor(Math.random() * 2000);
+/** Simulated mandatory checks on a new review card finish one by one within this time. */
+const CHECKS_MS = 1800;
+/** A card with a failed check stays visible this long before it goes back to the AI. */
+const AUTO_FIX_DELAY_MS = 2500;
+/** As in Slack: a failed check sends the card back to the AI automatically at most twice per step. */
+export const MAX_AUTO_FIXES = 2;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -255,25 +262,36 @@ function createReview(db: MockDb, pid: ProjectId, st: EngineState) {
   const round = prior.length + 1;
   const docs = [...STAGE_DOCUMENTS[stage]].filter((k) => db.documents[docId(pid, k)]);
   const verification: VerificationResult[] = structuredClone(spec.verification);
-  const issues = [...(spec.issues ?? [])];
+  const items: OpenItem[] = (spec.issues ?? []).map((text, i) => ({ id: `oi${i + 1}`, text, dueBy: "handoff" }));
 
+  // The mock's open items are accepted deviations recorded for the handoff, so
+  // none is due by the step that raises it (see docs/frontend/mock-behavior.md).
   if (stage === "testing" && st.vars.perfDeviation) {
     const v = verification.find((x) => x.id === "v3");
     if (v) {
       v.outcome = "warning";
       v.detail = L("2.9 วินาทีบนหน้านิทรรศการ — ยอมรับเป็นความคลาดเคลื่อนที่ทราบแล้ว", "2.9 s on Exhibitions — accepted as a known deviation");
     }
-    issues.push(L("หน้านิทรรศการยังไม่ผ่านเป้าหมายประสิทธิภาพ NFR-02 (ยอมรับความคลาดเคลื่อน)", "NFR-02 performance target not met on the Exhibitions page (accepted deviation)."));
+    items.push({
+      id: "oi-nfr02",
+      text: L("หน้านิทรรศการยังไม่ผ่านเป้าหมายประสิทธิภาพ NFR-02 (ยอมรับความคลาดเคลื่อน)", "NFR-02 performance target not met on the Exhibitions page (accepted deviation)."),
+      dueBy: "handoff",
+    });
   }
   let uatScenarios: UatScenario[] | undefined;
   if (stage === "uat") {
     uatScenarios = uatScenarioList(pid, String(st.vars.uat07 ?? "not_tested"));
     const evidence = uatScenarios.flatMap((s) => s.evidenceDocumentIds.map(docKeyOf));
     docs.push(...evidence);
-    if (st.vars.uat07 !== "excluded") issues.push(L("UAT-07 ยังไม่ได้ทดสอบ (เว็บไซต์จำหน่ายตั๋วของบุคคลภายนอก)", "UAT-07 remains Not Tested (third-party ticketing site)."));
+    if (st.vars.uat07 !== "excluded")
+      items.push({ id: "oi-uat07", text: L("UAT-07 ยังไม่ได้ทดสอบ (เว็บไซต์จำหน่ายตั๋วของบุคคลภายนอก)", "UAT-07 remains Not Tested (third-party ticketing site)."), dueBy: "handoff" });
   }
 
-  const review: Review = {
+  // Mandatory checks start running; they finish one by one (see advanceChecks).
+  const now = Date.now();
+  const failCheck = Boolean(st.vars.failNextChecks);
+  delete st.vars.failNextChecks;
+  const review: MockReview = {
     id: nextId("rev"),
     projectId: pid,
     stage,
@@ -282,8 +300,12 @@ function createReview(db: MockDb, pid: ProjectId, st: EngineState) {
     status: "pending",
     summary: fill(db, pid, spec.summary),
     requiredDocumentIds: docs.map((k) => docId(pid, k)),
-    verification,
-    unresolvedIssues: issues,
+    verification: verification.map((v) => ({ id: v.id, label: v.label, outcome: "running" })),
+    finalVerification: verification,
+    checksStartAt: now,
+    failCheck: failCheck || undefined,
+    autoFixesUsed: Number(st.vars.autoFixes ?? 0),
+    openItems: items,
     changesSinceLastRound: (st.vars.pendingChanges as string[] | undefined) ?? [],
     changedDocumentIds: ((st.vars.changedDocs as string[] | undefined) ?? []).map((k) => docId(pid, k)),
     uatScenarios,
@@ -295,13 +317,44 @@ function createReview(db: MockDb, pid: ProjectId, st: EngineState) {
   delete st.vars.pendingChanges;
   delete st.vars.changedDocs;
   db.reviews[review.id] = review;
-  db.reviewOpens[review.id] = {};
   postMessage(db, pid, stage, { kind: "review", reviewId: review.id, content: review.summary });
   st.wait = { type: "review", reviewId: review.id };
   // Co-reviewers act only after the signed-in reviewer approves (see applyDecision).
   st.simulatedDecisions = [];
   emitP({ type: "review.updated", projectId: pid, reviewId: review.id });
   emit({ type: "projects.changed" });
+}
+
+/** A card closed while its checks still run keeps no spinner: those checks are marked as not finished. */
+function settleChecks(r: MockReview) {
+  if (!r.verification.some((v) => v.outcome === "running")) return;
+  r.verification = r.verification.map((v) => (v.outcome === "running" ? { ...v, outcome: "info", detail: L("ยังไม่เสร็จ", "not finished") } : v));
+  delete r.finalVerification;
+}
+
+/**
+ * Simulated mandatory checks: each finishes at checksStartAt + (i + 1) × CHECKS_MS / n
+ * with its scripted outcome; with failCheck the first one fails. Returns true when
+ * something changed.
+ */
+function advanceChecks(db: MockDb, pid: ProjectId, st: EngineState, r: MockReview, now: number) {
+  const final = r.finalVerification ?? [];
+  const n = r.verification.length;
+  let changed = false;
+  r.verification.forEach((v, i) => {
+    if (v.outcome !== "running" || now < (r.checksStartAt ?? 0) + ((i + 1) * CHECKS_MS) / n) return;
+    const f = final[i] ?? { ...v, outcome: "pass" as const };
+    r.verification[i] = r.failCheck && i === 0 ? { ...f, outcome: "fail", detail: L("ล้มเหลว (จำลอง)", "failed (simulated)") } : f;
+    changed = true;
+  });
+  if (!changed) return false;
+  if (!r.verification.some((v) => v.outcome === "running")) {
+    delete r.finalVerification;
+    if (r.verification.some((v) => v.outcome === "fail") && (r.autoFixesUsed ?? 0) < MAX_AUTO_FIXES) st.vars.autoFixAt = now + AUTO_FIX_DELAY_MS;
+  }
+  emitP({ type: "review.updated", projectId: pid, reviewId: r.id });
+  emit({ type: "projects.changed" });
+  return true;
 }
 
 function uatScenarioList(pid: ProjectId, uat07: string): UatScenario[] {
@@ -341,14 +394,18 @@ function uatScenarioList(pid: ProjectId, uat07: string): UatScenario[] {
   ];
 }
 
-/** Backend-side decision logic shared by the approval adapter and simulated co-reviewers. */
-export function applyDecision(reviewId: string, userId: string, decision: "approved" | "rejected", reason?: string, simulated = false) {
+/**
+ * Backend-side decision logic shared by the approval adapter and simulated co-reviewers.
+ * Approve counts towards the review policy; Request revision, Reject draft and Reject
+ * decide the card at once.
+ */
+export function applyDecision(reviewId: string, userId: string, decision: ReviewDecisionKind, reason?: string, simulated = false) {
   const db = getDb();
   const review = db.reviews[reviewId];
   if (!review || review.status !== "pending") return review;
   review.decisions = review.decisions.filter((d) => d.userId !== userId);
   review.decisions.push({ userId, decision, reason, decidedAt: nowIso(), simulated: simulated || undefined });
-  if (decision === "rejected") review.status = "rejected";
+  if (decision !== "approved") review.status = decision;
   else {
     const approvedBy = new Set(review.decisions.filter((d) => d.decision === "approved").map((d) => d.userId));
     const done =
@@ -361,10 +418,42 @@ export function applyDecision(reviewId: string, userId: string, decision: "appro
     const waiting = review.eligibleReviewerIds.filter((u) => u !== userId && !review.decisions.some((d) => d.userId === u));
     st.simulatedDecisions = waiting.map((u, i) => ({ reviewId, userId: u, at: Date.now() + coMemberDelay() + i * 800 }));
   }
+  if (review.status !== "pending") {
+    settleChecks(review);
+    if (st) delete st.vars.autoFixAt;
+  }
   emitP({ type: "review.updated", projectId: review.projectId, reviewId });
   emit({ type: "projects.changed" });
   persist();
   return review;
+}
+
+/**
+ * Terminal Reject: the pull request is closed, nothing is merged and the project
+ * stops for good, with a closing status line as in Slack.
+ */
+export function rejectProject(reviewId: string) {
+  const db = getDb();
+  const review = db.reviews[reviewId];
+  if (!review || review.status !== "rejected") return;
+  const pid = review.projectId;
+  const project = db.projects[pid];
+  const d = review.decisions.find((x) => x.decision === "rejected");
+  const who = db.users.find((u) => u.id === d?.userId)?.name ?? "";
+  const reason = d?.reason ?? "";
+  haltProject(pid);
+  project.status = "rejected";
+  postMessage(db, pid, review.stage, {
+    kind: "status",
+    author: { type: "system" },
+    content: L(
+      `${who} ปฏิเสธ: “${reason}” ปิดพูลรีเควสต์แล้ว ไม่มีการรวมโค้ดใด ๆ`,
+      `Rejected by ${who}: “${reason}”. The pull request was closed; nothing was merged.`,
+    ),
+  });
+  emitP({ type: "stage.updated", projectId: pid, stage: review.stage });
+  touchProject(db, pid);
+  persist();
 }
 
 // ---------------------------------------------------------------------------
@@ -409,6 +498,10 @@ function completeStage(db: MockDb, pid: ProjectId, st: EngineState) {
 type HandlerFn = (db: MockDb, pid: ProjectId, st: EngineState, ctx: { questionIds: string[]; now: number }) => Step[] | void;
 
 const answerOf = (db: MockDb, id: string) => db.questions[id]?.answer?.value;
+
+/** The reviewer's reason plus any clarification, in one language (the reason may be bilingual). */
+const correctionIntent = (st: EngineState, lang: Lang) =>
+  [tx(st.vars.rejectReason, lang), tx(st.vars.clarification, lang)].filter(Boolean).join(" — ");
 
 const HANDLERS: Record<HandlerName, HandlerFn> = {
   "intake.afterQuestions": (db, _pid, _st, { questionIds }) => {
@@ -483,8 +576,8 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
         {
           t: "say",
           text: L(
-            "บันทึกเป็นความคลาดเคลื่อนที่ทราบแล้วในรายงานผลการทดสอบ และจะแสดงเป็นประเด็นที่ยังไม่ได้แก้ไขในการตรวจทาน",
-            "Recorded as a known deviation in the Test Report. It will appear as an unresolved issue in the review.",
+            "บันทึกเป็นความคลาดเคลื่อนที่ทราบแล้วในรายงานผลการทดสอบ และจะแสดงเป็นรายการค้างในการตรวจทาน",
+            "Recorded as a known deviation in the Test Report. It will appear as an open item in the review.",
           ),
         },
       ];
@@ -560,14 +653,14 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
 
   "rejection.plan": (db, pid, st) => {
     const docs = STAGE_DOCUMENTS[st.stage].filter((k) => db.documents[docId(pid, k)]).map(docTitle);
-    const intent = [st.vars.rejectReason, st.vars.clarification].filter(Boolean).join(" — ");
+    const intentIn = (lang: Lang) => correctionIntent(st, lang);
     return [
       {
         t: "say",
         text: LL((lang) =>
           lang === "th"
-            ? `**การแก้ไขที่ต้องการ:** ${intent}\n\n**แผนการแก้ไข**\n1. ปรับปรุง${docs.map((d) => tx(d, "th")).join(", ") || "ผลงานที่เกี่ยวข้อง"}\n2. ตรวจสอบขั้นนี้ซ้ำ\n3. ส่งตรวจทานอีกครั้งพร้อมไฮไลต์การเปลี่ยนแปลง`
-            : `**Intended correction:** ${intent}\n\n**Correction plan**\n1. Revise ${docs.map((d) => tx(d, "en")).join(", ") || "the affected deliverables"}.\n2. Re-run this stage's verification.\n3. Resubmit for review with the changes highlighted.`,
+            ? `**การแก้ไขที่ต้องการ:** ${intentIn("th")}\n\n**แผนการแก้ไข**\n1. ปรับปรุง${docs.map((d) => tx(d, "th")).join(", ") || "ผลงานที่เกี่ยวข้อง"}\n2. ตรวจสอบขั้นนี้ซ้ำ\n3. ส่งตรวจทานอีกครั้งพร้อมไฮไลต์การเปลี่ยนแปลง`
+            : `**Intended correction:** ${intentIn("en")}\n\n**Correction plan**\n1. Revise ${docs.map((d) => tx(d, "en")).join(", ") || "the affected deliverables"}.\n2. Re-run this stage's verification.\n3. Resubmit for review with the changes highlighted.`,
         ),
       },
       { t: "ask", questions: ["rejection.plan"], then: "rejection.afterPlan" },
@@ -585,11 +678,12 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
   "rejection.redo": (db, pid, st) => {
     const keys = STAGE_DOCUMENTS[st.stage].filter((k) => db.documents[docId(pid, k)]);
     const round = Object.values(db.reviews).filter((r) => r.projectId === pid && r.stage === st.stage).length + 1;
-    const intent = [st.vars.rejectReason, st.vars.clarification].filter(Boolean).join(" — ");
+    const th = correctionIntent(st, "th");
+    const en = correctionIntent(st, "en");
     keys.forEach((k) => {
       reviseDocument(
         db, pid, k,
-        L(`## การแก้ไขสำหรับการตรวจทานรอบที่ ${round}\n- บันทึกความเห็นของผู้ตรวจทาน: ${intent}`, `## Revision for review round ${round}\n- Reviewer feedback recorded: ${intent}`),
+        L(`## การแก้ไขสำหรับการตรวจทานรอบที่ ${round}\n- บันทึกความเห็นของผู้ตรวจทาน: ${th}`, `## Revision for review round ${round}\n- Reviewer feedback recorded: ${en}`),
         round,
       );
       db.documents[docId(pid, k)].lockedByAi = true;
@@ -597,7 +691,7 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
     });
     st.vars.pendingChanges = [
       // The mock only appends a revision note; it must not claim the correction was made.
-      L(`เพิ่มบันทึกการแก้ไขแล้ว (จำลอง): ${intent}`, `Revision note added (simulated): ${intent}`),
+      L(`เพิ่มบันทึกการแก้ไขแล้ว (จำลอง): ${th}`, `Revision note added (simulated): ${en}`),
       ...keys.map((k) => {
         const v = db.documents[docId(pid, k)].version;
         return LL((lang) => (lang === "th" ? `ปรับปรุง${tx(docTitle(k), "th")}แล้ว (v${v})` : `${tx(docTitle(k), "en")} revised (v${v})`));
@@ -723,6 +817,7 @@ function closeOpenQuestions(db: MockDb, pid: ProjectId) {
     .filter((r) => r.projectId === pid && r.status === "pending")
     .forEach((r) => {
       r.status = "superseded";
+      settleChecks(r);
       emitP({ type: "review.updated", projectId: pid, reviewId: r.id });
     });
 }
@@ -805,26 +900,71 @@ function checkWait(db: MockDb, pid: ProjectId, st: EngineState, now: number): bo
   if (!w) return true;
   if (w.type === "review") {
     const r = db.reviews[w.reviewId];
-    if (!r || r.status === "pending") return false;
+    if (r?.status === "pending") {
+      if (r.verification.some((v) => v.outcome === "running")) {
+        if (advanceChecks(db, pid, st, r, now)) persist();
+        return false;
+      }
+      // A failed check sends the card back to the AI automatically (at most MAX_AUTO_FIXES times per step).
+      if (typeof st.vars.autoFixAt === "number" && now >= st.vars.autoFixAt) {
+        delete st.vars.autoFixAt;
+        r.status = "revision_requested";
+        st.vars.autoFixes = Number(st.vars.autoFixes ?? 0) + 1;
+        emitP({ type: "review.updated", projectId: pid, reviewId: r.id });
+        emit({ type: "projects.changed" });
+      } else return false;
+    }
+    if (!r) return false;
     st.wait = null;
     st.simulatedDecisions = [];
+    const decided = r.decisions.find((x) => x.decision === r.status);
+    const who = db.users.find((u) => u.id === decided?.userId)?.name;
+    const reason = decided?.reason ?? "";
     if (r.status === "approved") {
       st.queue.unshift(r.kind === "handoff" ? { t: "call", handler: "handoff.finalize" } : { t: "complete_stage" });
-    } else if (r.status === "rejected") {
-      const d = r.decisions.find((x) => x.decision === "rejected");
-      const who = db.users.find((u) => u.id === d?.userId)?.name;
-      const reason = d?.reason ?? "";
+    } else if (r.status === "revision_requested" && decided) {
       st.vars.rejectReason = reason;
       st.vars.clarification = "";
       // The reviewer's reason is used directly; the AI restates it and proposes a correction plan.
       st.queue.unshift(
         {
           t: "say",
-          text: L(`${who ?? "ผู้ตรวจทาน"} ขอให้แก้ไข: “${reason}”`, `${who ?? "A reviewer"} requested changes: “${reason}”.`),
+          text: L(`${who ?? "ผู้ตรวจทาน"} ขอให้แก้ไข: “${reason}”`, `${who ?? "A reviewer"} requested a revision: “${reason}”.`),
         },
         { t: "call", handler: "rejection.plan" },
       );
+    } else if (r.status === "revision_requested") {
+      // Sent back automatically after a failed check.
+      const failed = r.verification.find((v) => v.outcome === "fail");
+      const n = Number(st.vars.autoFixes ?? 1);
+      st.vars.rejectReason = LL((lang) => (lang === "th" ? `แก้ไขการตรวจสอบที่ล้มเหลว: ${tx(failed?.label ?? "", "th")}` : `Fix the failed check: ${tx(failed?.label ?? "", "en")}`));
+      st.vars.clarification = "";
+      st.queue.unshift(
+        {
+          t: "say",
+          kind: "status",
+          text: LL((lang) =>
+            lang === "th"
+              ? `การตรวจสอบล้มเหลว: ${tx(failed?.label ?? "", "th")} การ์ดกลับไปให้ AI แก้ไข (ครั้งที่ ${n} จาก ${MAX_AUTO_FIXES})`
+              : `A check failed: ${tx(failed?.label ?? "", "en")}. The card went back to the AI to fix it (attempt ${n} of ${MAX_AUTO_FIXES}).`,
+          ),
+        },
+        { t: "call", handler: "rejection.redo" },
+      );
+    } else if (r.status === "draft_rejected") {
+      st.vars.rejectReason = reason || L("ร่างถูกปฏิเสธ", "Draft rejected");
+      st.vars.clarification = "";
+      st.queue.unshift(
+        {
+          t: "say",
+          text: reason
+            ? L(`${who ?? "ผู้ตรวจทาน"} ปฏิเสธร่าง: “${reason}” AI จะร่างแผนใหม่อีกครั้ง`, `${who ?? "A reviewer"} rejected the draft: “${reason}”. The AI will draft the plan again.`)
+            : L(`${who ?? "ผู้ตรวจทาน"} ปฏิเสธร่าง AI จะร่างแผนใหม่อีกครั้ง`, `${who ?? "A reviewer"} rejected the draft. The AI will draft the plan again.`),
+        },
+        { t: "call", handler: "rejection.redo" },
+      );
     }
+    // rejected: the adapter already stopped the project (rejectProject).
     st.nextAt = now + 500;
     return true;
   }
@@ -871,7 +1011,7 @@ function checkWait(db: MockDb, pid: ProjectId, st: EngineState, now: number): bo
 
 function deriveStatus(db: MockDb, pid: ProjectId, st: EngineState) {
   const p = db.projects[pid];
-  if (["completed", "cancelled", "failed", "finalizing"].includes(p.status)) return;
+  if (["completed", "cancelled", "failed", "finalizing", "rejected"].includes(p.status)) return;
   const next = st.wait?.type === "review" ? "in_review" : st.wait ? "waiting_for_human" : "running";
   if (p.status !== next) {
     p.status = next;
@@ -883,7 +1023,7 @@ function runProject(db: MockDb, pid: ProjectId, now: number): boolean {
   const st = db.engine[pid];
   const project = db.projects[pid];
   if (!st || !project || st.halted) return false;
-  if (["cancelled", "completed", "failed"].includes(project.status)) {
+  if (["cancelled", "completed", "failed", "rejected"].includes(project.status)) {
     st.halted = true;
     return true;
   }
@@ -1024,6 +1164,13 @@ export function simulateFailure(pid: ProjectId) {
   const st = db.engine[pid];
   if (!st) return;
   haltWithFailure(db, pid, st);
+  persist();
+}
+
+/** Development helper: make the first check of the next review card fail (it then goes back to the AI, at most twice). */
+export function failNextChecks(pid: ProjectId) {
+  const st = getDb().engine[pid];
+  if (st) st.vars.failNextChecks = true;
   persist();
 }
 

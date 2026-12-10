@@ -103,10 +103,14 @@ export interface ApprovalService {
   get(reviewId: ReviewId): Promise<Review>;
   listForStage(projectId: ProjectId, stage: StageKey): Promise<Review[]>;
   getReviewerContext(reviewId: ReviewId): Promise<ReviewerContext>;
-  /** Called when the reviewer opens a deliverable document. */
-  recordDocumentOpened(projectId: ProjectId, documentId: DocumentId): Promise<void>;
+  /** Refused with conflict (reason `not_ready`) while checks run, a check failed or open items are due. */
   approve(reviewId: ReviewId): Promise<Review>;
+  /** Sends the step back to the AI (reason required); a new review round follows. */
+  requestRevision(reviewId: ReviewId, reason: string): Promise<Review>;
+  /** Terminal: closes the pull request and stops the project (reason required). Nothing is merged. Not on the Project plan card. */
   reject(reviewId: ReviewId, reason: string): Promise<Review>;
+  /** Project plan card only (in place of Reject): closes the draft without stopping the project; the AI drafts the plan again. */
+  rejectDraft(reviewId: ReviewId, reason?: string): Promise<Review>;
 }
 
 export interface DocumentService {

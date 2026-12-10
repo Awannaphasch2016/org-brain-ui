@@ -39,8 +39,8 @@ All feature components are client components that obtain services via `useServic
 | `MessageItem` | Renders one message by `kind` | `message`, `data: ConversationData` |
 | `QuestionGroup` | Single card or titled group of questions | `ids`, `data`, `title?` |
 | `QuestionCard` | Answer form by type, suggestion, explanation, attachments, drafts, edit-during-grace, status pill | `question`, `nested?` |
-| `ReviewCard` | Review content, opened-deliverable tracking, UAT table, verification, reviewers & decisions, approve/reject | `review` |
-| `RejectDialog` (internal) | Required reason | `reviewId` |
+| `ReviewCard` | Review content, deliverable links, UAT table, checks, open items, reviewers & decisions; Approve gated by `approveBlockedBy`; Request revision, Reject draft (Planning only), Reject | `review` |
+| `DecisionDialog` (internal) | Reason dialog for Request revision (required), Reject draft (optional) and Reject (required, terminal confirmation) | `mode`, `reviewId` |
 | `FinalizationCard` | Finalizing / Completed / Fail status with repos, commit, CI link | `message` |
 | `ReferenceChip`, `ReferenceList` | Clickable references by kind | `reference` / `references` |
 
@@ -59,7 +59,7 @@ All feature components are client components that obtain services via `useServic
 
 | Component | Responsibility | Key props |
 |---|---|---|
-| `DocumentPage` | ISO document view/edit; records "opened" for reviews; read-only reasons; version conflict; download | `documentId` |
+| `DocumentPage` | ISO document view/edit; read-only reasons; version conflict; download | `documentId` |
 | `InputFilePage` | Input view/edit (text), extracted-text view for binaries, replace, download | `nodeId` |
 | `ViewerShell` | Full-width frame with *Back to workspace* (`?from=`), title, meta, actions, notice | `title`, `meta?`, `actions?`, `notice?` |
 | `TextEditor` | Source textarea with live Markdown preview (split) or plain editor | `value`, `onChange`, `markdown`, `label` |

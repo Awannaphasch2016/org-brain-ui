@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Download, Eye, Loader2, Lock, Pencil, Save } from "lucide-react";
 import { STAGE_KEYS, type DocumentContent } from "@/domain/types";
@@ -38,11 +38,6 @@ export function DocumentPage({ documentId }: { documentId: string }) {
 
   useNavigationGuard(dirty, t("common.unsavedChanges"));
 
-  // Opening a deliverable counts toward the reviewer's "opened every deliverable" requirement.
-  useEffect(() => {
-    services.approvals.recordDocumentOpened(project.id, documentId).catch(() => undefined);
-  }, [services, project.id, documentId]);
-
   if (loading) return <LoadingState className="flex-1" />;
   if (isServiceError(error, "not_found")) return <UnavailableFile />;
   if (!doc) return <ErrorState error={error} onRetry={reload} className="flex-1" />;
@@ -50,7 +45,7 @@ export function DocumentPage({ documentId }: { documentId: string }) {
   const stageStatus = project.stages.find((s) => s.key === doc.stage)?.status;
   const readOnlyReason = doc.lockedByAi
     ? t("viewer.readOnlyLocked")
-    : stageStatus === "completed" || project.status === "completed" || project.status === "cancelled"
+    : stageStatus === "completed" || project.status === "completed" || project.status === "cancelled" || project.status === "rejected"
       ? t("viewer.readOnlyCompleted")
       : !can("document.edit")
         ? t("viewer.readOnlyPermission")

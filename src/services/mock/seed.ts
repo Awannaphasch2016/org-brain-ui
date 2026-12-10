@@ -92,7 +92,7 @@ export function createSeed(): MockDb {
   });
 
   const db: MockDb = {
-    version: 3,
+    version: 4,
     organization: { id: "org_main", name: "Siam Digital Studio" },
     currentUserId: "u_nida",
     users: [
@@ -119,7 +119,6 @@ export function createSeed(): MockDb {
     questions: {},
     drafts: {},
     reviews: {},
-    reviewOpens: {},
     documents: {},
     deliverableFolders: {},
     inputs: {},

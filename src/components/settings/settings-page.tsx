@@ -117,7 +117,7 @@ function GeneralSection() {
   const [confirmText, setConfirmText] = useState("");
   const [busy, setBusy] = useState(false);
   const id = useId();
-  const cancellable = can("project.cancel") && !["completed", "cancelled"].includes(project.status);
+  const cancellable = can("project.cancel") && !["completed", "cancelled", "rejected"].includes(project.status);
 
   return (
     <div className="space-y-6">

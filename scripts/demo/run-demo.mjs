@@ -212,25 +212,30 @@ async function answerQuestions(intro) {
 }
 
 const reviewCard = () =>
-  page.locator('section[id^="r-"]').filter({ has: page.getByRole("button", { name: D.review.reject, exact: true }) }).last();
+  page.locator('section[id^="r-"]').filter({ has: page.getByRole("button", { name: D.review.requestRevision, exact: true }) }).last();
 
-/** Opens every required deliverable in the full-width viewer, then returns. */
-async function openDeliverables(card, { quick = false } = {}) {
-  const deliverableLinks = (c) => c.locator("li > a[href*=\"/documents/\"]");
-  const links = deliverableLinks(card);
-  const count = await links.count();
-  for (let i = 0; i < count; i++) {
-    const a = deliverableLinks(reviewCard()).nth(i);
-    await click(a);
-    await page.getByRole("link", { name: D.viewer.backToWorkspace }).waitFor();
-    await page.locator("article").first().waitFor();
-    if (i === 0) {
-      await caption(T("เปิดอ่านเอกสาร ISO ฉบับเต็มก่อนอนุมัติ", "Each ISO work product opens full-width for review"), quick ? 900 : 1800);
-      await snap("document");
-    } else await sleep(quick ? 500 : 900);
-    await click(link(D.viewer.backToWorkspace));
-    await reviewCard().waitFor();
+/** Opens the first deliverable in the full-width viewer, then returns. Opening is not required to approve. */
+async function openDeliverable() {
+  const a = reviewCard().locator("li > a[href*=\"/documents/\"]").first();
+  if (!(await a.count())) return;
+  await click(a);
+  await page.getByRole("link", { name: D.viewer.backToWorkspace }).waitFor();
+  await page.locator("article").first().waitFor();
+  await caption(T("เปิดอ่านเอกสาร ISO ฉบับเต็มได้จากการ์ด", "Each ISO work product opens full-width from the card"), 1800);
+  await snap("document");
+  await click(link(D.viewer.backToWorkspace));
+  await reviewCard().waitFor();
+}
+
+/** Approve stays off while the card's checks run; waits until it turns on. */
+async function waitForChecks(approve, quick) {
+  const running = reviewCard().getByText(D.review.checksRunning.split(" (")[0], { exact: false });
+  if (!quick && (await running.count())) {
+    await pointAt(running.first());
+    await caption(T("ระบบตรวจสอบก่อน — ปุ่มอนุมัติจะเปิดเมื่อการตรวจสอบผ่าน", "Checks run first — Approve turns on when they pass"), 1200);
+    await snap("checks-running");
   }
+  for (let i = 0; i < 600 && !(await approve.isEnabled()); i++) await new Promise((r) => setTimeout(r, 100));
 }
 
 async function reviewAndApprove({ handoff = false, quick = false, intro } = {}) {
@@ -238,10 +243,12 @@ async function reviewAndApprove({ handoff = false, quick = false, intro } = {}) 
   await card.waitFor();
   await card.scrollIntoViewIfNeeded();
   await sleep(500);
-  await caption(intro ?? T("AI ส่งผลงานของขั้นนี้ให้ตรวจทาน — ต้องเปิดเอกสารทุกฉบับก่อนอนุมัติ", "The AI submits this stage for review — every deliverable must be opened first"), 2200);
+  await caption(intro ?? T("AI ส่งผลงานของขั้นนี้ให้ตรวจทาน", "The AI submits this stage for review"), 2200);
   await snap("review");
-  await openDeliverables(card, { quick });
+  if (!quick) await openDeliverable();
   const approve = reviewCard().getByRole("button", { name: handoff ? D.review.approveHandoff : D.review.approve, exact: true });
+  await approve.waitFor();
+  await waitForChecks(approve, quick);
   await click(approve);
   if (handoff) return;
   await caption(T("คุณอนุมัติแล้ว — ขั้นนี้ยังรอ Arthit (ผู้ตรวจทาน) อนุมัติ", "You approved — the stage still waits for Arthit, the other reviewer"), 1300);
@@ -317,13 +324,12 @@ try {
   await answerQuestions();
   const card3 = reviewCard();
   await card3.waitFor();
-  await caption(T("ผู้ตรวจทานไม่เห็นด้วยกับข้อกำหนดหนึ่งข้อ — กด ขอแก้ไข พร้อมเหตุผล", "The reviewer disagrees with one requirement — request changes with a reason"), 2200);
-  await openDeliverables(card3, { quick: true });
-  await click(reviewCard().getByRole("button", { name: D.review.reject, exact: true }));
+  await caption(T("ผู้ตรวจทานไม่เห็นด้วยกับข้อกำหนดหนึ่งข้อ — กด ขอแก้ไข พร้อมเหตุผล", "The reviewer disagrees with one requirement — Request revision with a reason"), 2200);
+  await click(reviewCard().getByRole("button", { name: D.review.requestRevision, exact: true }));
   const dialog = page.getByRole("dialog");
   await type(dialog.getByLabel(D.review.reason), REJECT_REASON);
-  await snap("reject-reason");
-  await click(dialog.getByRole("button", { name: D.review.confirmReject, exact: true }));
+  await snap("revision-reason");
+  await click(dialog.getByRole("button", { name: D.review.confirmRevision, exact: true }));
   await answerQuestions(T("AI สรุปการแก้ไขและเสนอแผน — อนุมัติแผนแก้ไข", "The AI restates the correction and proposes a plan — approve the plan"));
   await caption(T("AI แก้ไขเอกสารและส่งตรวจทานรอบที่ 2 พร้อมไฮไลต์สิ่งที่เปลี่ยน", "The AI revises the documents and resubmits round 2 with the changes highlighted"), 1500);
   await reviewAndApprove({ quick: true, intro: T("รอบที่ 2: เห็นการเปลี่ยนแปลงจากรอบก่อนชัดเจน", "Round 2: the changes since the last round are highlighted") });
@@ -333,7 +339,7 @@ try {
   await reviewAndApprove({
     intro: T(
       "ขั้นออกแบบเป็นเอกสารสถาปัตยกรรมและการออกแบบ ตรวจทานบนการ์ด — ต้องการเปลี่ยนอะไรให้กด ขอแก้ไข",
-      "Design is an architecture and design document reviewed on its card — use Revise to request changes",
+      "Design is an architecture and design document reviewed on its card — use Request revision to ask for changes",
     ),
   });
 

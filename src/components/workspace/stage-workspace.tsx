@@ -96,13 +96,15 @@ export function StageWorkspace({ stage }: { stage: string }) {
   const banner =
     project.status === "cancelled"
       ? { Icon: XCircle, text: t("workspace.cancelledBanner"), cls: "bg-muted text-muted-foreground" }
-      : project.status === "failed"
-        ? { Icon: AlertTriangle, text: t("workspace.failedBanner"), cls: "bg-danger-soft text-destructive" }
-        : project.status === "completed"
-          ? { Icon: CheckCircle2, text: t("workspace.completedBanner"), cls: "bg-success-soft text-success" }
-          : view.status === "completed"
-            ? { Icon: History, text: t("workspace.historyBanner"), cls: "bg-info-soft text-accent-foreground", current: true }
-            : null;
+      : project.status === "rejected"
+        ? { Icon: XCircle, text: t("workspace.rejectedBanner"), cls: "bg-danger-soft text-destructive" }
+        : project.status === "failed"
+          ? { Icon: AlertTriangle, text: t("workspace.failedBanner"), cls: "bg-danger-soft text-destructive" }
+          : project.status === "completed"
+            ? { Icon: CheckCircle2, text: t("workspace.completedBanner"), cls: "bg-success-soft text-success" }
+            : view.status === "completed"
+              ? { Icon: History, text: t("workspace.historyBanner"), cls: "bg-info-soft text-accent-foreground", current: true }
+              : null;
 
   return (
     <WorkspaceContext.Provider value={controller}>
