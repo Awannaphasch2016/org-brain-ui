@@ -114,7 +114,6 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     conversation: {
       listMessages: (id, stage) => call("GET", `/projects/${enc(id)}/stages/${stage}/messages`),
       subscribe: (id, listener) => sse<ConversationEvent>(`/projects/${enc(id)}/events`, listener),
-      sendDesignInstruction: (id, input) => call("POST", `/projects/${enc(id)}/stages/design/instructions`, input),
     },
     questions: {
       get: (qid) => call("GET", `/questions/${enc(qid)}`),

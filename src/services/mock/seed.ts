@@ -15,7 +15,6 @@ const ALL: Capability[] = [
   "stage.review",
   "document.edit",
   "inputs.manage",
-  "design.instruct",
   "settings.view",
 ];
 
@@ -93,7 +92,7 @@ export function createSeed(): MockDb {
   });
 
   const db: MockDb = {
-    version: 2,
+    version: 3,
     organization: { id: "org_main", name: "Siam Digital Studio" },
     currentUserId: "u_nida",
     users: [
@@ -111,8 +110,8 @@ export function createSeed(): MockDb {
     ],
     roleCapabilities: {
       role_lead: ALL,
-      role_reviewer: ["project.view", "question.answer", "stage.review", "design.instruct", "settings.view"],
-      role_contributor: ["project.view", "question.answer", "document.edit", "inputs.manage", "design.instruct", "settings.view"],
+      role_reviewer: ["project.view", "question.answer", "stage.review", "settings.view"],
+      role_contributor: ["project.view", "question.answer", "document.edit", "inputs.manage", "settings.view"],
       role_observer: ["project.view", "settings.view"],
     },
     projects: {},
@@ -135,7 +134,6 @@ export function createSeed(): MockDb {
         repo("riverside-museum-web-iso-29110-deliverables"),
       ],
     },
-    design: {},
     previews: {},
     code: {},
     handoff: {},

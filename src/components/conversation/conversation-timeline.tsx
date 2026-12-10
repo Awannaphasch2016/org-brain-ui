@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, ChevronDown, ChevronRight, ClipboardCheck, History, MessageCircleQuestion, SquareMousePointer } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, ClipboardCheck, History, MessageCircleQuestion } from "lucide-react";
 import type { Message } from "@/domain/types";
 import { useI18n, type TFunction } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -25,7 +25,6 @@ function isFinishedInteraction(m: Message, data: ConversationData) {
     return qs.length > 0 && qs.every((q) => q.status === "locked" || q.status === "closed");
   }
   if (m.kind === "review") return Boolean(m.reviewId && data.reviews[m.reviewId] && data.reviews[m.reviewId].status !== "pending");
-  if (m.kind === "instruction") return m.queueStatus === "done" || m.queueStatus === "not_applied";
   return false;
 }
 
@@ -33,7 +32,6 @@ function isFinishedInteraction(m: Message, data: ConversationData) {
 function needsAttention(m: Message, data: ConversationData) {
   if (m.kind === "question") return (m.questionIds ?? []).some((id) => ["open", "answered"].includes(data.questions[id]?.status ?? ""));
   if (m.kind === "review") return Boolean(m.reviewId && data.reviews[m.reviewId]?.status === "pending");
-  if (m.kind === "instruction") return m.queueStatus === "queued" || m.queueStatus === "processing";
   return false;
 }
 
@@ -55,13 +53,6 @@ function buildRows(messages: Message[], data: ConversationData, historical: bool
       rows.push({ kind: "live", message: m });
       continue;
     }
-    // A finished design instruction and the AI's reply fold into one row.
-    const next = messages[i + 1];
-    if (m.kind === "instruction" && next && next.author.type === "ai" && next.kind === "text" && !next.streaming) {
-      rows.push({ kind: "done", id: m.id, messages: [m, next] });
-      i++;
-      continue;
-    }
     rows.push({ kind: "done", id: m.id, messages: [m] });
   }
   return rows;
@@ -80,11 +71,7 @@ function plain(markdown: string, max = 110) {
 }
 
 function summarize(row: Extract<Row, { kind: "done" }>, data: ConversationData, t: TFunction) {
-  const [m, reply] = row.messages;
-  if (m.kind === "instruction") {
-    // Short fixed label; the details are one click away.
-    return { Icon: SquareMousePointer, text: reply ? t("conversation.revision") : m.content };
-  }
+  const [m] = row.messages;
   if (m.kind === "question") {
     const qs = (m.questionIds ?? []).map((id) => data.questions[id]).filter(Boolean);
     if (qs.length === 1) {

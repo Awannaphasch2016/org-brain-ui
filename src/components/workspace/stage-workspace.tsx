@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, CheckCircle2, History, Lock, XCircle } from "lucide-react";
-import { STAGE_KEYS, type ComponentRef, type StageKey, type WorkspaceTab } from "@/domain/types";
+import { STAGE_KEYS, type StageKey, type WorkspaceTab } from "@/domain/types";
 import { useI18n } from "@/i18n";
 import { useProject } from "@/components/project/project-context";
 import { ProjectHeader } from "@/components/project/project-header";
@@ -20,7 +20,6 @@ export function StageWorkspace({ stage }: { stage: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [selection, setSelection] = useState<ComponentRef[]>([]);
   const [previewFocus, setPreviewFocus] = useState<WorkspaceController["previewFocus"]>(null);
   const [codeFocus, setCodeFocus] = useState<string | null>(null);
   const [fullWidth, setFullWidth] = useState(false);
@@ -49,8 +48,6 @@ export function StageWorkspace({ stage }: { stage: string }) {
             historical: view.status === "completed" || readOnly,
             activeTab,
             setTab,
-            selection,
-            setSelection,
             previewFocus,
             focusPreview: (screenId, componentId) => {
               if (view.tabs.includes("preview")) setTab("preview");
@@ -65,7 +62,7 @@ export function StageWorkspace({ stage }: { stage: string }) {
             },
           }
         : null,
-    [stageKey, view, project.id, readOnly, activeTab, setTab, selection, previewFocus, here, codeFocus],
+    [stageKey, view, project.id, readOnly, activeTab, setTab, previewFocus, here, codeFocus],
   );
 
   if (!stageKey || !view || !controller) {

@@ -28,13 +28,13 @@ class ServiceError extends Error {
 | `conflict` | Duplicate name (`conflictId` = existing entity), stale document version, AI lock, question already locked | Duplicate dialog, conflict notice, toast |
 | `unavailable` | Backend unreachable | Toast for a single call; connection gate for a sustained outage |
 
-`fieldErrors` tokens used by the UI/mock: `name: required|invalid|format|duplicate`, `members: min_one`, `repositories: required|naming`, `answer: required|min_one`, `documents: unopened`, `reason: required`, `value: required`, `text: required`.
+`fieldErrors` tokens used by the UI/mock: `name: required|invalid|format|duplicate`, `members: min_one`, `repositories: required|naming`, `answer: required|min_one`, `documents: unopened`, `reason: required`, `value: required`.
 
 ## 3. Capabilities
 
 ```ts
 type Capability = "project.view" | "project.cancel" | "question.answer" | "stage.review"
-  | "document.edit" | "inputs.manage" | "design.instruct" | "settings.view";
+  | "document.edit" | "inputs.manage" | "settings.view";
 interface ProjectAccess { projectId; userId; roleId; capabilities: Capability[] }
 ```
 
@@ -50,7 +50,6 @@ interface ProjectAccess { projectId; userId; roleId; capabilities: Capability[] 
 | `stage.review` | Backend input to `ReviewerContext.canDecide` (UI uses `canDecide`) |
 | `document.edit` | Document *Edit* (plus: stage active, not `lockedByAi`, project not completed/cancelled) |
 | `inputs.manage` | Upload, new folder, rename, move, delete, replace; backend also reflects it in `InputNode.editable` |
-| `design.instruct` | Stage 4 composer and preview component selection |
 | `settings.view` | Settings link in the project header |
 
 Other server-computed per-viewer flags: `ReviewerContext.canDecide`, `DocumentSummary.editable`, `InputNode.editable`, `Question.assigneeIds`, `Review.eligibleReviewerIds`, `ProjectSummary.pendingForMe`.
@@ -84,7 +83,7 @@ Notation: `→` return type. HTTP column is the mapping implemented in `src/serv
 
 | Method | → | HTTP | Semantics |
 |---|---|---|---|
-| `list(projectId)` | `StageView[]` (9, in order) | `GET /projects/:id/stages` | `StageView = StageState & { tabs: WorkspaceTab[]; allowsDesignInstructions }` |
+| `list(projectId)` | `StageView[]` (9, in order) | `GET /projects/:id/stages` | `StageView = StageState & { tabs: WorkspaceTab[] }` |
 | `get(projectId, stage)` | `StageView` | `GET /projects/:id/stages/:stage` | |
 
 `WorkspaceTab = "preview" | "code" | "deliverables"`; order = display order, first = default.
@@ -95,7 +94,6 @@ Notation: `→` return type. HTTP column is the mapping implemented in `src/serv
 |---|---|---|---|
 | `listMessages(projectId, stage)` | `Message[]` | `GET /projects/:id/stages/:stage/messages` | Chronological. While streaming, return the **partial** `content` with `streaming: true` |
 | `subscribe(projectId, listener)` | `Unsubscribe` | SSE `GET /projects/:id/events` | Project-scoped `ConversationEvent` stream (see §5) |
-| `sendDesignInstruction(projectId, input: DesignInstructionInput)` | `Message` | `POST /projects/:id/stages/design/instructions` body `{ text, componentRefs: ComponentRef[] }` | Requires `design.instruct`; `validation` unless current stage is `design` or text is blank. Returns the user `instruction` message with `queueStatus: "queued"`; the backend advances it to `processing` → `done` and emits `message.updated` |
 
 ### QuestionService
 
@@ -156,7 +154,7 @@ Server-side lifecycle the UI expects: questions of one batch become `locked` tog
 
 | Method | → | HTTP |
 |---|---|---|
-| `get(projectId, target: "design" \| "application")` | `PreviewInfo` | `GET /projects/:id/previews/:target` |
+| `get(projectId, target: "application")` | `PreviewInfo` | `GET /projects/:id/previews/:target` |
 
 `PreviewInfo`: `status: "preparing" | "ready"`, `buildId`, `url` (iframe src), `origin` (required origin of frame messages), `verifiedAt`, `screens: { id, name, path }[]`, `newerBuildInProgress`. Only verified builds may be returned as `ready` for `application`. **The UI appends `&screen=<id>` (and `&standalone=1`, `&r=<ts>`) to `url`, so `url` must already contain a query string.**
 
@@ -253,7 +251,6 @@ Project list and attention streams (`/events/projects`, `/events/attention`) car
 | GET | `/projects/:id`, `/projects/:id/members`, `/projects/:id/access`, `/projects/:id/stages`, `/projects/:id/stages/:stage` |
 | POST | `/projects/:id/cancel`, `/projects/:id/access` |
 | GET | `/projects/:id/stages/:stage/messages`, `/projects/:id/stages/:stage/questions`, `/projects/:id/stages/:stage/reviews` |
-| POST | `/projects/:id/stages/design/instructions` |
 | GET | `/questions/:qid` |
 | PUT | `/questions/:qid/answer` |
 | GET / PUT / DELETE | `/questions/:qid/draft` |
@@ -277,7 +274,6 @@ Project list and attention streams (`/events/projects`, `/events/attention`) car
 - **Statuses**: derive `running` / `waiting_for_human` (open question batch) / `in_review` (pending review); `finalizing`, `completed`, `failed`, `cancelled` are explicit.
 - **Message references** (`Reference`): `document` → DocumentId, `input` → InputNodeId, `preview` → screen id, `code` → file path, `external` → absolute URL.
 - **Grouped questions** share `groupId`; the posting `question` message carries all `questionIds` and may carry the group title in `content` (also `Question.groupTitle`).
-- **Discrepancy questions** carry `comparison` with `prototype.{screenId, componentId, label, excerpt}` and `specification.{documentId, section, excerpt}`.
 - **Re-review**: new `Review` with `round + 1`, `changesSinceLastRound`, `changedDocumentIds`; documents changed carry `changedInRound`.
 - **UAT**: `Review.uatScenarios`; evidence documents should also be in `requiredDocumentIds`.
 - **Finalization**: a `finalization` message whose `finalization` field moves `finalizing → completed | failed`, emitted with `message.updated`; `HandoffRecord` and project status updated in step.
@@ -292,22 +288,19 @@ Defined in `src/components/preview/protocol.ts`; reference runtime `public/previ
 
 | `type` | Payload | Effect |
 |---|---|---|
-| `configure` | `selectable: boolean` | Enable/disable component selection mode |
-| `navigate` | `screenId` | Show that screen (clears selection) and reply `navigated` |
-| `highlight` | `componentIds: string[]` | Mark these components as selected |
+| `navigate` | `screenId` | Show that screen and reply `navigated` |
 | `flash` | `componentId` | Scroll into view and pulse-highlight |
 
 **Preview → host** (`source: "wewebplus-preview"`):
 
 | `type` | Payload | Host effect |
 |---|---|---|
-| `ready` | `screenId`, `path` | Frame ready; host sends `configure` + `highlight` |
+| `ready` | `screenId`, `path` | Frame ready; pending focus requests (`navigate`, `flash`) are sent |
 | `navigated` | `screenId`, `path` | Update screen selector and location bar |
-| `selection` | `components: ComponentRef[]` (≤ 50; each with string `componentId`, `screenId`, `label`, `componentType`) | Replace current selection |
 
-**Validation (both sides).** The host accepts a message only if `event.source === iframe.contentWindow`, `event.origin === PreviewInfo.origin`, `data.source === "wewebplus-preview"`, `type` is known, and the payload shape is valid; everything else is ignored. The runtime accepts only messages from `window.parent` at the declared host origin with `source === "wewebplus-host"`. Selection mode: click selects one; Ctrl/⌘/Shift-click toggles multi-select. Opened standalone (`&standalone=1`) the runtime posts nothing.
+**Validation (both sides).** The host accepts a message only if `event.source === iframe.contentWindow`, `event.origin === PreviewInfo.origin`, `data.source === "wewebplus-preview"`, `type` is known, and the payload shape is valid; everything else is ignored. The runtime accepts only messages from `window.parent` at the declared host origin with `source === "wewebplus-host"`. The preview is view-only: there is no component selection. Opened standalone (`&standalone=1`) the runtime posts nothing.
 
-Selectable elements in a real preview should expose stable component ids that match `ComponentRef.componentId` used in instructions and comparisons.
+Elements in a real preview should expose stable component ids so `flash` (from message references) can find them.
 
 ## 9. Replacing mocks with real adapters — checklist
 

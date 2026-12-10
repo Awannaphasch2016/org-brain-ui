@@ -75,7 +75,7 @@ The URL is the source of truth for navigation state, so browser history works na
 | `/projects/:id` → current stage | Replace |
 | Back from viewer | Link to `from` (push) |
 
-Component state that is *not* in the URL: preview screen and selection, composer text and attachments, code-explorer selection, full-width preview toggle, Deliverables ISO/Inputs view.
+Component state that is *not* in the URL: preview screen, code-explorer selection, full-width preview toggle, Deliverables ISO/Inputs view.
 
 ### Unsaved-change guard
 

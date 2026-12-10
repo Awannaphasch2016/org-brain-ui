@@ -11,7 +11,6 @@ import { useProject } from "@/components/project/project-context";
 import { useWorkspace } from "@/components/workspace/workspace-context";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/states";
 import { ConversationTimeline } from "./conversation-timeline";
-import { DesignComposer } from "./design-composer";
 
 export interface ConversationData {
   messages: Message[];
@@ -23,7 +22,7 @@ export function ConversationPanel() {
   const { t } = useI18n();
   const services = useServices();
   const ws = useWorkspace();
-  const { project, can } = useProject();
+  const { project } = useProject();
   const searchParams = useSearchParams();
   const scroller = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
@@ -52,7 +51,7 @@ export function ConversationPanel() {
 
   const messages = useMemo(() => data?.messages ?? [], [data]);
   const last = messages.at(-1);
-  const contentKey = `${messages.length}:${last?.content.length ?? 0}:${last?.queueStatus ?? ""}`;
+  const contentKey = `${messages.length}:${last?.content.length ?? 0}`;
   const focusTarget = searchParams.get("question") ? `q-${searchParams.get("question")}` : searchParams.get("review") ? `r-${searchParams.get("review")}` : null;
 
   // Auto-scroll toward new content while the reader is at the bottom.
@@ -105,7 +104,6 @@ export function ConversationPanel() {
 
   const streaming = messages.some((m) => m.streaming);
   const working = !ws.historical && (project.status === "running" || project.status === "finalizing") && project.currentStage === ws.stage;
-  const showComposer = ws.stage === "design" && !ws.historical && project.currentStage === "design" && can("design.instruct") && project.status !== "failed";
 
   return (
     <section aria-label={t("conversation.label")} className="relative flex min-w-[380px] flex-1 flex-col bg-surface">
@@ -119,7 +117,7 @@ export function ConversationPanel() {
             <EmptyState icon={MessagesSquare} title={t("conversation.empty")} />
           ) : (
             <>
-              {!showComposer && !ws.historical && (
+              {!ws.historical && (
                 <p className="rounded-lg border border-dashed bg-background px-3 py-2 text-xs text-muted-foreground">{t("conversation.readOnlyHint")}</p>
               )}
               <ConversationTimeline messages={messages} data={data!} historical={ws.historical || project.currentStage !== ws.stage} focusTarget={focusTarget} />
@@ -146,7 +144,6 @@ export function ConversationPanel() {
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
-      {showComposer && <DesignComposer reviewPending={Object.values(data?.reviews ?? {}).some((r) => r.status === "pending")} />}
     </section>
   );
 }

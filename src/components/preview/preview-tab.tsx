@@ -1,12 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ExternalLink, Loader2, Maximize2, Minimize2, MonitorPlay, RotateCw, X } from "lucide-react";
-import type { ComponentRef, PreviewInfo, PreviewTarget } from "@/domain/types";
+import { ExternalLink, Loader2, Maximize2, Minimize2, MonitorPlay, RotateCw } from "lucide-react";
+import type { PreviewInfo } from "@/domain/types";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useProjectLive } from "@/hooks/use-live";
-import { useProject } from "@/components/project/project-context";
 import { useWorkspace } from "@/components/workspace/workspace-context";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/states";
 import { Button } from "@/components/ui/button";
@@ -18,16 +17,13 @@ export function PreviewTab({ fullWidth, onFullWidthChange }: { fullWidth: boolea
   const { t } = useI18n();
   const services = useServices();
   const ws = useWorkspace();
-  const { can } = useProject();
-  const target: PreviewTarget = ws.stage === "design" ? "design" : "application";
+  // Previews start at Build: every stage with a Preview tab shows the verified application build.
   const { data: info, error, loading, reload } = useProjectLive<PreviewInfo>(
     ws.projectId,
-    () => services.previews.get(ws.projectId, target),
-    [target],
+    () => services.previews.get(ws.projectId, "application"),
+    [],
     ["preview.updated"],
   );
-  // Design editing (selection) is only offered in the active Stage 4.
-  const selectable = target === "design" && !ws.historical && can("design.instruct");
 
   useEffect(() => {
     if (!fullWidth) return;
@@ -43,22 +39,20 @@ export function PreviewTab({ fullWidth, onFullWidthChange }: { fullWidth: boolea
       <EmptyState
         icon={MonitorPlay}
         title={t("preview.preparing")}
-        hint={target === "design" ? t("preview.designPreparing") : t("preview.preparingHint")}
+        hint={t("preview.preparingHint")}
         className="h-full"
       />
     );
   }
-  return <PreviewFrame info={info} selectable={selectable} fullWidth={fullWidth} onFullWidthChange={onFullWidthChange} />;
+  return <PreviewFrame info={info} fullWidth={fullWidth} onFullWidthChange={onFullWidthChange} />;
 }
 
 function PreviewFrame({
   info,
-  selectable,
   fullWidth,
   onFullWidthChange,
 }: {
   info: PreviewInfo;
-  selectable: boolean;
   fullWidth: boolean;
   onFullWidthChange: (v: boolean) => void;
 }) {
@@ -68,10 +62,6 @@ function PreviewFrame({
   const [screenId, setScreenId] = useState(info.screens[0]?.id ?? "home");
   const [path, setPath] = useState(info.screens[0]?.path ?? "/");
   const [ready, setReady] = useState(false);
-  const screenRef = useRef(screenId);
-  useEffect(() => {
-    screenRef.current = screenId;
-  }, [screenId]);
   const expectedOrigin = info.origin ?? "";
   // Never broadcast to "*": without a declared origin, nothing is sent.
   const targetOrigin = expectedOrigin;
@@ -109,23 +99,11 @@ function PreviewFrame({
         setScreenId(msg.screenId);
         setPath(msg.path);
         if (msg.type === "ready") setReady(true);
-      } else if (msg.type === "selection") {
-        // The runtime reports the selection on its current screen only; keep what was selected on other screens.
-        const screens = new Set(msg.components.map((c) => c.screenId));
-        screens.add(screenRef.current);
-        ws.setSelection((prev) => [...prev.filter((s) => !screens.has(s.screenId)), ...msg.components]);
       }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [expectedOrigin, ws]);
-
-  // Push configuration and current highlights after (re)load.
-  useEffect(() => {
-    if (!ready) return;
-    post({ type: "configure", selectable });
-    post({ type: "highlight", componentIds: ws.selection.filter((s) => s.screenId === screenId).map((s) => s.componentId) });
-  }, [ready, selectable, ws.selection, screenId, post]);
+  }, [expectedOrigin]);
 
   // External focus requests (references, comparisons).
   const lastFocus = useRef<number | null>(null);
@@ -142,7 +120,7 @@ function PreviewFrame({
     post({ type: "navigate", screenId: id });
   };
 
-  const buildLabel = info.target === "design" ? t("preview.designBuild", { id: info.buildId ?? "" }) : t("preview.verifiedBuild", { id: info.buildId ?? "" });
+  const buildLabel = t("preview.verifiedBuild", { id: info.buildId ?? "" });
 
   return (
     <div className="flex h-full flex-col">
@@ -179,24 +157,6 @@ function PreviewFrame({
           {t("preview.newerBuilding")}
         </p>
       )}
-      {selectable && (
-        <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-xs">
-          {ws.selection.length === 0 ? (
-            <span className="text-muted-foreground">{t("preview.selectHint")}</span>
-          ) : (
-            <>
-              <span className="font-medium" aria-live="polite">
-                {t("preview.selected", { n: ws.selection.length })}
-              </span>
-              <span className="min-w-0 flex-1 truncate text-muted-foreground">{t("preview.selectedHint")}</span>
-              <Button size="xs" variant="ghost" onClick={() => ws.setSelection([])}>
-                <X aria-hidden />
-                {t("preview.clearSelection")}
-              </Button>
-            </>
-          )}
-        </div>
-      )}
       <div className="relative min-h-0 flex-1 bg-muted/50 p-3">
         <iframe
           key={src}
@@ -228,4 +188,3 @@ function ToolbarButton({ label, onClick, children, pressed }: { label: string; o
   );
 }
 
-export type { ComponentRef };

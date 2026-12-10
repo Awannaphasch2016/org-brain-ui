@@ -5,11 +5,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ChevronDown,
-  FileText,
   Loader2,
   Lock,
   MessageCircleQuestion,
-  MonitorPlay,
   Paperclip,
   Sparkles,
   X,
@@ -206,8 +204,6 @@ export function QuestionCard({ question: q, nested }: { question: Question; nest
         </div>
         <QuestionStatusPill q={q} />
       </div>
-
-      {q.comparison && <ComparisonPanel q={q} />}
 
       {(q.explanation || q.references.length > 0) && (
         <Collapsible className="mt-2">
@@ -496,40 +492,5 @@ function AttachmentList({
         );
       })}
     </ul>
-  );
-}
-
-function ComparisonPanel({ q }: { q: Question }) {
-  const { t } = useI18n();
-  const ws = useWorkspace();
-  const c = q.comparison!;
-  return (
-    <div className="mt-3" role="group" aria-label={t("question.comparison")}>
-      <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t("question.comparison")}</p>
-      <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-md border border-amber-300/60 bg-warning-soft/60 p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-warning">{t("question.prototypeArea")}</p>
-          <p className="mt-1 text-xs font-medium">{c.prototype.label}</p>
-          <p className="mt-1 text-sm">{c.prototype.excerpt}</p>
-          <button
-            type="button"
-            onClick={() => ws.focusPreview(c.prototype.screenId, c.prototype.componentId)}
-            className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-          >
-            <MonitorPlay className="size-3.5" aria-hidden />
-            {t("question.showInPreview")}
-          </button>
-        </div>
-        <div className="rounded-md border border-primary/20 bg-info-soft/60 p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-accent-foreground">{t("question.specification")}</p>
-          <p className="mt-1 text-xs font-medium">{c.specification.section}</p>
-          <p className="mt-1 text-sm">{c.specification.excerpt}</p>
-          <Link href={ws.documentHref(c.specification.documentId)} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-            <FileText className="size-3.5" aria-hidden />
-            {t("question.openSpec")}
-          </Link>
-        </div>
-      </div>
-    </div>
   );
 }

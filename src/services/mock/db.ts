@@ -74,7 +74,7 @@ export interface PreviewBuild {
 }
 
 export interface MockDb {
-  version: 2;
+  version: 3;
   organization: Organization;
   currentUserId: string;
   users: User[];
@@ -92,11 +92,7 @@ export interface MockDb {
   deliverableFolders: Record<ProjectId, MockFolder[]>;
   inputs: Record<string, MockInputNode>;
   github: { connected: boolean; login?: string; installationId?: string; repositories: GitHubRepository[] };
-  design: Record<ProjectId, DesignModel>;
-  previews: Record<
-    ProjectId,
-    { design?: PreviewBuild; application?: PreviewBuild; applicationBuilding?: boolean }
-  >;
+  previews: Record<ProjectId, { application?: PreviewBuild; applicationBuilding?: boolean }>;
   code: Record<ProjectId, Record<string, CodeFile>>;
   handoff: Record<ProjectId, HandoffRecord>;
   engine: Record<ProjectId, EngineState>;
@@ -120,7 +116,7 @@ function load(): MockDb {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as MockDb;
-        if (parsed.version === 2) return parsed;
+        if (parsed.version === 3) return parsed;
       }
     } catch {
       // Corrupt or unavailable storage: fall back to a fresh seed.

@@ -15,7 +15,6 @@ import {
   type ConversationEvent,
   type Message,
   type ProjectId,
-  type Question,
   type Reference,
   type Review,
   type StageKey,
@@ -23,7 +22,7 @@ import {
   type VerificationResult,
 } from "@/domain/types";
 import { emit, getDb, nextId, nowIso, persist, type MockDb, type MockDocument, type MockMessage } from "./db";
-import { createDesignModel, type DesignComponent, type DesignModel } from "./design-model";
+import { createDesignModel } from "./design-model";
 import type { EngineState, HandlerName, Step } from "./engine-types";
 import { DOCUMENTS, STAGE_DOCUMENTS } from "./scenario/documents";
 import { QUESTIONS, REVIEWS } from "./scenario/script";
@@ -239,9 +238,8 @@ function applySimulatedAnswer(db: MockDb, questionId: string, userId: string) {
   emit({ type: "projects.changed" });
 }
 
-function postQuestions(db: MockDb, pid: ProjectId, st: EngineState, ids: string[], then?: HandlerName, groupTitle?: string) {
-  if (groupTitle) ids.forEach((id) => (db.questions[id].groupTitle = groupTitle));
-  postMessage(db, pid, st.stage, { kind: "question", questionIds: ids, content: groupTitle ?? "" });
+function postQuestions(db: MockDb, pid: ProjectId, st: EngineState, ids: string[], then?: HandlerName) {
+  postMessage(db, pid, st.stage, { kind: "question", questionIds: ids, content: "" });
   st.wait = { type: "questions", questionIds: ids, then };
   emit({ type: "projects.changed" });
 }
@@ -380,11 +378,6 @@ function completeStage(db: MockDb, pid: ProjectId, st: EngineState) {
   stage.status = "completed";
   stage.completedAt = nowIso();
 
-  // Instructions still queued when the stage completes are not applied.
-  Object.values(db.messages)
-    .filter((m) => m.projectId === pid && m.stage === st.stage && m.queueStatus && m.queueStatus !== "done")
-    .forEach((m) => (m.queueStatus = "not_applied"));
-
   const docCount = STAGE_DOCUMENTS[st.stage].filter((k) => db.documents[docId(pid, k)]).length;
   const next = STAGE_KEYS[idx + 1];
   postMessage(db, pid, st.stage, {
@@ -407,300 +400,6 @@ function completeStage(db: MockDb, pid: ProjectId, st: EngineState) {
     emitP({ type: "stage.updated", projectId: pid, stage: next });
   }
   touchProject(db, pid);
-}
-
-// ---------------------------------------------------------------------------
-// Design (Stage 4)
-// ---------------------------------------------------------------------------
-
-function publishDesignBuild(db: MockDb, pid: ProjectId) {
-  const model = db.design[pid];
-  model.version += 1;
-  db.previews[pid].design = { buildId: `design-${model.version}`, verifiedAt: nowIso(), model: structuredClone(model) };
-  emitP({ type: "preview.updated", projectId: pid });
-}
-
-function findComponent(model: DesignModel, id: string): DesignComponent | undefined {
-  for (const s of model.screens) for (const c of s.components) if (c.id === id) return c;
-}
-
-/** Colour words (English and Thai) understood by the mock design agent. */
-const COLORS: { en: string; th: string[]; hex: string; name: string }[] = [
-  { en: "green", th: ["เขียว"], hex: "#15803d", name: L("สีเขียว", "green") },
-  { en: "blue", th: ["น้ำเงิน"], hex: "#1d4ed8", name: L("สีน้ำเงิน", "blue") },
-  { en: "navy", th: ["กรมท่า"], hex: "#1e3a8a", name: L("สีกรมท่า", "navy") },
-  { en: "teal", th: ["เขียวหัวเป็ด", "ฟ้าอมเขียว"], hex: "#0f766e", name: L("สีเขียวหัวเป็ด", "teal") },
-  { en: "red", th: ["แดง"], hex: "#b91c1c", name: L("สีแดง", "red") },
-  { en: "orange", th: ["ส้ม"], hex: "#c2410c", name: L("สีส้ม", "orange") },
-  { en: "purple", th: ["ม่วง"], hex: "#6d28d9", name: L("สีม่วง", "purple") },
-  { en: "black", th: ["ดำ"], hex: "#111827", name: L("สีดำ", "black") },
-  { en: "gold", th: ["ทอง"], hex: "#a16207", name: L("สีทอง", "gold") },
-  { en: "pink", th: ["ชมพู"], hex: "#be185d", name: L("สีชมพู", "pink") },
-  { en: "gray", th: ["เทา"], hex: "#4b5563", name: L("สีเทา", "gray") },
-];
-
-const has = (text: string, en: string[], th: string[]) =>
-  en.some((w) => new RegExp(`\\b${w}\\b`).test(text)) || th.some((w) => text.includes(w));
-
-/** Mock design agent: naive keyword interpretation (Thai or English) of a plain-language instruction. */
-function applyInstruction(db: MockDb, pid: ProjectId, msg: Message): { text: string; summary: string } {
-  const model = db.design[pid];
-  const text = msg.content.toLowerCase();
-  const targets = (msg.componentRefs ?? []).map((r) => findComponent(model, r.componentId)).filter(Boolean) as DesignComponent[];
-  const quoted = msg.content.match(/["“”'‘’]([^"“”'‘’]{1,80})["“”'‘’]/)?.[1];
-  const color = COLORS.find((c) => has(text, [c.en, ...(c.en === "gray" ? ["grey"] : [])], c.th));
-  const changes: string[] = [];
-  const pairs: { label: string; note: string }[] = [];
-
-  const mark = (c: DesignComponent, note: string) => {
-    c.revisedByHuman = true;
-    c.revisedNote = note;
-    pairs.push({ label: c.label, note });
-    changes.push(LL((lang) => `${tx(c.label, lang)}: ${tx(note, lang)}`));
-  };
-
-  if (has(text, ["date"], ["วันที่"]) && (targets.some((t) => t.type === "filters") || targets.length === 0)) {
-    const f = findComponent(model, "exhibitions-filters");
-    if (f) {
-      f.props.date = true;
-      mark(f, L("เพิ่มตัวกรองช่วงวันที่", "added a date-range filter"));
-    }
-  } else if (targets.length && has(text, ["hide", "remove", "delete"], ["ซ่อน", "ลบ", "เอาออก"])) {
-    targets.forEach((c) => {
-      c.hidden = true;
-      mark(c, L("ซ่อนแล้ว", "hidden"));
-    });
-  } else if (targets.length && quoted) {
-    const c = targets[0];
-    const wantsButton = has(text, ["button", "cta", "label", "call"], ["ปุ่ม"]) || c.type === "cta";
-    const textual = (k: string) => typeof c.props[k] === "string" || isL(c.props[k]);
-    const key = (wantsButton && textual("cta") ? "cta" : undefined) ??
-      ["title", "text", "primary", "cta"].find(textual);
-    if (key) {
-      c.props[key] = quoted;
-      mark(
-        c,
-        key === "cta"
-          ? L(`เปลี่ยนข้อความปุ่มเป็น "${quoted}"`, `call-to-action label set to "${quoted}"`)
-          : L(`เปลี่ยนข้อความเป็น "${quoted}"`, `${key} set to "${quoted}"`),
-      );
-    }
-  } else if (color) {
-    if (targets.length) {
-      targets.forEach((c) => {
-        c.props.accent = color.hex;
-        mark(c, LL((lang) => (lang === "th" ? `เปลี่ยนสีหลักเป็น${tx(color.name, "th")}` : `accent colour changed to ${tx(color.name, "en")}`)));
-      });
-    } else {
-      model.accent = color.hex;
-      pairs.push({ label: L("ทั้งเว็บไซต์", "Whole site"), note: LL((lang) => (lang === "th" ? `เปลี่ยนสีหลักเป็น${tx(color.name, "th")}` : `accent colour changed to ${tx(color.name, "en")}`)) });
-      changes.push(LL((lang) => (lang === "th" ? `เปลี่ยนสีหลักของเว็บไซต์เป็น${tx(color.name, "th")}` : `Site accent colour changed to ${tx(color.name, "en")}`)));
-    }
-  } else if (targets.length && has(text, ["bigger", "larger", "increase", "prominent"], ["ใหญ่", "ขยาย", "เด่น"])) {
-    targets.forEach((c) => {
-      c.props.size = "lg";
-      mark(c, L("ทำให้เด่นขึ้น", "made more prominent"));
-    });
-  } else if (targets.length && has(text, ["smaller", "reduce", "compact", "decrease"], ["เล็ก", "ลดขนาด", "กระชับ"])) {
-    targets.forEach((c) => {
-      c.props.size = "sm";
-      mark(c, L("ทำให้กระชับขึ้น", "made more compact"));
-    });
-  } else if (targets.length) {
-    targets.forEach((c) => {
-      c.props.emphasis = !c.props.emphasis;
-      mark(c, L("ปรับการเน้นภาพ", "visual emphasis adjusted"));
-    });
-  } else if (quoted) {
-    // Nothing attached: the home hero. Wording about a button/label changes its call to action, never the headline.
-    const hero = findComponent(model, "home-hero");
-    if (hero && has(text, ["button", "cta", "label", "call"], ["ปุ่ม"])) {
-      hero.props.cta = quoted;
-      mark(hero, L(`เปลี่ยนข้อความปุ่มเป็น "${quoted}"`, `call-to-action label set to "${quoted}"`));
-    } else if (hero) {
-      hero.props.title = quoted;
-      mark(hero, L(`เปลี่ยนหัวข้อเป็น "${quoted}"`, `title set to "${quoted}"`));
-    }
-  }
-
-  if (!changes.length) {
-    return {
-      summary: L("ยังไม่ได้เปลี่ยนแปลง — คำสั่งยังไม่ชัดเจน", "No change — the instruction was unclear"),
-      text: L(
-      'ยังไม่สามารถแปลงคำสั่งนี้เป็นการเปลี่ยนแปลงที่ชัดเจนได้ กรุณาเลือกคอมโพเนนต์ที่ต้องการ หรือใช้ถ้อยคำ เช่น เปลี่ยนเป็นสีเขียว ทำให้ใหญ่ขึ้น ซ่อน หรือเปลี่ยนข้อความปุ่มเป็น "จองตั๋ว"',
-      'I could not map this instruction to a concrete change. Select the component you mean, or use wording such as: make it blue, make it larger, hide it, or set the label to "Book tickets".',
-      ),
-    };
-  }
-  // One-line summary for the collapsed conversation, e.g. "Prototype updated: accent colour changed to green (Hero banner, Featured exhibitions)".
-  const summary = LL((lang) => {
-    const byNote = new Map<string, string[]>();
-    pairs.forEach((p) => byNote.set(tx(p.note, lang), [...(byNote.get(tx(p.note, lang)) ?? []), tx(p.label, lang)]));
-    const parts = [...byNote].map(([note, labels]) => `${note} (${labels.join(", ")})`);
-    return `${lang === "th" ? "ปรับต้นแบบแล้ว" : "Prototype updated"}: ${parts.join("; ")}`;
-  });
-  publishDesignBuild(db, pid);
-  const reply = LL((lang) =>
-    lang === "th"
-      ? `ปรับต้นแบบแล้ว:\n${changes.map((c) => `- ${tx(c, "th")}`).join("\n")}\n\nตัวอย่างแสดงบิลด์การออกแบบ ${model.version} แล้ว`
-      : `Updated the prototype:\n${changes.map((c) => `- ${tx(c, "en")}`).join("\n")}\n\nThe preview now shows design build ${model.version}.`,
-  );
-  return { text: reply, summary };
-}
-
-/** Processes queued Stage 4 instructions one at a time. Returns true when state changed. */
-function processInstructions(db: MockDb, pid: ProjectId, st: EngineState, now: number) {
-  if (st.processingInstructionId) {
-    if (now < (st.instructionDoneAt ?? 0)) return false;
-    const msg = db.messages[st.processingInstructionId];
-    st.processingInstructionId = undefined;
-    if (msg) {
-      msg.queueStatus = "done";
-      emitP({ type: "message.updated", projectId: pid, messageId: msg.id });
-      const result = applyInstruction(db, pid, msg);
-      say(db, pid, st, result.text, [{ kind: "preview", targetId: "home", label: L("ตัวอย่างการออกแบบ", "Design preview") }], result.summary);
-    }
-    return true;
-  }
-  const queued = Object.values(db.messages)
-    .filter((m) => m.projectId === pid && m.stage === "design" && m.queueStatus === "queued")
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
-  if (!queued) return false;
-  queued.queueStatus = "processing";
-  st.processingInstructionId = queued.id;
-  st.instructionDoneAt = now + 1600;
-  emitP({ type: "message.updated", projectId: pid, messageId: queued.id });
-  touchProject(db, pid);
-  return true;
-}
-
-function hasPendingInstructions(db: MockDb, pid: ProjectId) {
-  return Object.values(db.messages).some((m) => m.projectId === pid && m.stage === "design" && (m.queueStatus === "queued" || m.queueStatus === "processing"));
-}
-
-type Discrepancy = { kind: "filters" | "cta" | "footer" | "human"; componentId: string; screenId: string };
-
-/** FR-05 call-to-action label in both languages. */
-const BOOK_TICKETS = L("จองตั๋ว", "Book tickets");
-
-function computeDiscrepancies(db: MockDb, pid: ProjectId): (Discrepancy & { question: Partial<Question> })[] {
-  const model = db.design[pid];
-  const out: (Discrepancy & { question: Partial<Question> })[] = [];
-  const reqDoc = docId(pid, "requirements-spec");
-  const designDoc = docId(pid, "software-design");
-  const OPTION_PROTO = { id: "prototype", label: L("ปรับต้นแบบให้ตรงกับข้อกำหนด", "Update the prototype to match the specification") };
-  const OPTION_SPEC = { id: "spec", label: L("ปรับข้อกำหนดให้ตรงกับต้นแบบ", "Update the specification to match the prototype") };
-  const OPTION_EDIT = { id: "edit", label: L("กลับไปแก้ไขการออกแบบ", "Return to design editing") };
-
-  const filters = findComponent(model, "exhibitions-filters");
-  if (filters && !filters.props.date) {
-    out.push({
-      kind: "filters", componentId: filters.id, screenId: "exhibitions",
-      question: {
-        title: L("ตัวกรองนิทรรศการ", "Exhibition filters"),
-        prompt: L(
-          "ต้นแบบกรองนิทรรศการได้ตามสถานะเท่านั้น แต่ FR-02 กำหนดให้กรองได้ทั้งตามสถานะและช่วงวันที่",
-          "The prototype filters exhibitions by status only. FR-02 requires filtering by status and date range.",
-        ),
-        options: [OPTION_PROTO, OPTION_SPEC, OPTION_EDIT],
-        recommended: { type: "single_choice", optionId: filters.revisedByHuman ? "spec" : "prototype" },
-        comparison: {
-          prototype: {
-            screenId: "exhibitions", componentId: filters.id, label: filters.label,
-            excerpt: LL((lang) => `${lang === "th" ? "ตัวกรอง" : "Filters"}: ${(filters.props.options as unknown as string[]).map((o) => tx(o, lang)).join(", ")}`),
-          },
-          specification: {
-            documentId: reqDoc,
-            section: L("FR-02 รายการนิทรรศการ", "FR-02 Exhibition listing"),
-            excerpt: L(
-              "ผู้เยี่ยมชมสามารถเรียกดูนิทรรศการและกรองตามสถานะ (กำลังจัดแสดง กำลังจะมาถึง ที่ผ่านมา) และตามช่วงวันที่",
-              "Visitors can browse exhibitions and filter them by status (current, upcoming, past) and by date range.",
-            ),
-          },
-        },
-      },
-    });
-  }
-  const hero = findComponent(model, "home-hero");
-  if (hero && !sameText(hero.props.cta, BOOK_TICKETS) && !hero.hidden) {
-    const cta = hero.props.cta as unknown as string;
-    out.push({
-      kind: hero.revisedByHuman ? "human" : "cta", componentId: hero.id, screenId: "home",
-      question: {
-        title: L("ข้อความปุ่มบนแบนเนอร์หลัก", "Hero call-to-action label"),
-        prompt: LL((lang) =>
-          lang === "th"
-            ? `ปุ่มบนแบนเนอร์หลักแสดงข้อความ "${tx(cta, "th")}" แต่ FR-05 กำหนดให้ใช้ข้อความ "จองตั๋ว" ที่ลิงก์ไปยังผู้ให้บริการเดิม${hero.revisedByHuman ? " ข้อความนี้มาจากคำสั่งออกแบบของคุณ" : ""}`
-            : `The hero button reads "${tx(cta, "en")}". FR-05 specifies the label "Book tickets" linking to the existing provider.${hero.revisedByHuman ? " This label came from your design instruction." : ""}`,
-        ),
-        options: [OPTION_PROTO, OPTION_SPEC, OPTION_EDIT],
-        recommended: { type: "single_choice", optionId: hero.revisedByHuman ? "spec" : "prototype" },
-        comparison: {
-          prototype: { screenId: "home", componentId: hero.id, label: hero.label, excerpt: LL((lang) => `${lang === "th" ? "ปุ่ม" : "Button"}: "${tx(cta, lang)}"`) },
-          specification: {
-            documentId: reqDoc,
-            section: L("FR-05 ลิงก์จองตั๋ว", "FR-05 Ticket booking link"),
-            excerpt: L('ปุ่มเรียกให้ดำเนินการใช้ข้อความ "จองตั๋ว" และเปิดเว็บไซต์ของผู้ให้บริการ', 'Calls to action use the label "Book tickets" and open the provider\'s site.'),
-          },
-        },
-      },
-    });
-  }
-  const footer = findComponent(model, "home-footer");
-  if (footer && !footer.props.accessibilityLink) {
-    out.push({
-      kind: "footer", componentId: footer.id, screenId: "home",
-      question: {
-        title: L("ลิงก์คำแถลงการเข้าถึง", "Accessibility statement link"),
-        prompt: L(
-          "ส่วนท้ายของหน้าไม่มีลิงก์ไปยังคำแถลงการเข้าถึง NFR-01 กำหนดให้มีในทุกหน้า",
-          "The footer has no link to an accessibility statement. NFR-01 requires one on every page.",
-        ),
-        options: [OPTION_PROTO, OPTION_SPEC, OPTION_EDIT],
-        recommended: { type: "single_choice", optionId: "prototype" },
-        comparison: {
-          prototype: { screenId: "home", componentId: footer.id, label: footer.label, excerpt: footer.props.text as unknown as string },
-          specification: {
-            documentId: reqDoc,
-            section: L("NFR-01 การเข้าถึง", "NFR-01 Accessibility"),
-            excerpt: L("ทุกหน้ามีลิงก์ไปยังคำแถลงการเข้าถึงที่ส่วนท้าย", "Every page links to an accessibility statement from the footer."),
-          },
-        },
-      },
-    });
-  }
-  for (const screen of model.screens) {
-    for (const c of screen.components) {
-      if (!c.revisedByHuman || out.some((d) => d.componentId === c.id) || c.id.endsWith("-nav")) continue;
-      if (out.filter((d) => d.kind === "human").length >= 2) break;
-      out.push({
-        kind: "human", componentId: c.id, screenId: screen.id,
-        question: {
-          title: LL((lang) => `${tx(c.label, lang)} (${tx(screen.name, lang)})`),
-          prompt: LL((lang) =>
-            lang === "th"
-              ? `คำสั่งของคุณเปลี่ยนคอมโพเนนต์นี้ (${tx(c.revisedNote, "th")}) แต่เอกสารการออกแบบซอฟต์แวร์ยังอธิบาย${tx(c.label, "th")}แบบเดิม`
-              : `Your instruction changed this component (${tx(c.revisedNote, "en")}). The Software Design still describes the original ${tx(c.label, "en").toLowerCase()}.`,
-          ),
-          options: [
-            OPTION_SPEC,
-            { id: "prototype", label: L("ย้อนต้นแบบกลับตามข้อกำหนด", "Revert the prototype to the specification") },
-            OPTION_EDIT,
-          ],
-          recommended: { type: "single_choice", optionId: "spec" },
-          comparison: {
-            prototype: { screenId: screen.id, componentId: c.id, label: c.label, excerpt: c.revisedNote ?? L("มีการเปลี่ยนแปลง", "Changed") },
-            specification: {
-              documentId: designDoc,
-              section: L("2. หน้าจอ", "2. Screens"),
-              excerpt: LL((lang) => (lang === "th" ? `${tx(screen.name, "th")}: ${tx(c.label, "th")}ตามที่สร้างไว้เดิม` : `${tx(screen.name, "en")}: ${tx(c.label, "en")} as originally generated.`)),
-            },
-          },
-        },
-      });
-    }
-  }
-  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -727,147 +426,6 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
     }
   },
 
-  "design.generate": (db, pid) => {
-    db.design[pid] = createDesignModel();
-    db.design[pid].version = 0;
-    publishDesignBuild(db, pid);
-    return [{ t: "say", kind: "status", text: L("สร้างต้นแบบการออกแบบแล้ว — 4 หน้าจอ", "Design prototype generated — 4 screens") }];
-  },
-
-  "design.enterEditing": (db, pid, st) => {
-    const [qid] = createQuestions(db, pid, st, ["design.editingComplete"]);
-    postMessage(db, pid, st.stage, { kind: "question", questionIds: [qid] });
-    st.wait = { type: "design_editing", questionId: qid };
-    emit({ type: "projects.changed" });
-  },
-
-  "design.afterEditingAnswer": (db, _pid, _st, { questionIds }) => {
-    const a = answerOf(db, questionIds[0]);
-    if (a?.type === "yes_no" && a.value) {
-      return [
-        { t: "say", text: L("กำลังตรวจสอบต้นแบบเทียบกับข้อกำหนดความต้องการและการออกแบบซอฟต์แวร์…", "Checking the prototype against the Requirements Specification and the Software Design…") },
-        { t: "pause", ms: 1400 },
-        { t: "call", handler: "design.consistencyCheck" },
-      ];
-    }
-    return [
-      { t: "say", text: L("รับทราบ แก้ไขการออกแบบต่อได้เลย ผมจะถามอีกครั้ง", "Understood. Continue editing; I will ask again.") },
-      { t: "call", handler: "design.enterEditing" },
-    ];
-  },
-
-  "design.consistencyCheck": (db, pid, st) => {
-    const found = computeDiscrepancies(db, pid);
-    if (!found.length) {
-      return [
-        { t: "say", text: L("ไม่พบความไม่สอดคล้องระหว่างต้นแบบกับข้อกำหนด", "No discrepancies found between the prototype and the specifications.") },
-        { t: "review", key: "design" },
-      ];
-    }
-    st.vars.discrepancies = JSON.stringify(found.map(({ question: _q, ...d }) => d));
-    const ids = found.map((f) => {
-      const id = nextId("q");
-      const specDoc = f.question.comparison!.specification.documentId;
-      db.questions[id] = {
-        id,
-        projectId: pid,
-        stage: st.stage,
-        groupId: "",
-        type: "single_choice",
-        title: "",
-        prompt: "",
-        references: [{ kind: "document", targetId: specDoc, label: docTitle(docKeyOf(specDoc)) }],
-        allowAttachments: false,
-        assigneeIds: answerers(db, pid),
-        status: "open",
-        createdAt: nowIso(),
-        updatedAt: nowIso(),
-        ...f.question,
-      } as Question;
-      return id;
-    });
-    const groupId = nextId("grp");
-    ids.forEach((id) => (db.questions[id].groupId = groupId));
-    const n = ids.length;
-    return [
-      {
-        t: "say",
-        text: L(
-          `พบความไม่สอดคล้อง ${n} รายการระหว่างต้นแบบกับข้อกำหนด แต่ละรายการแสดงส่วนของต้นแบบเทียบกับข้อกำหนดที่เกี่ยวข้อง ผมจะไม่เปลี่ยนการตัดสินใจด้านการออกแบบของคุณโดยไม่ถามก่อน`,
-          `I found ${n} discrepanc${n === 1 ? "y" : "ies"} between the prototype and the specifications. Each comparison shows the affected prototype area next to the relevant specification. I will not override your design decisions without asking.`,
-        ),
-      },
-      { t: "call", handler: "design.applyResolutions", arg: JSON.stringify(ids) },
-    ];
-  },
-
-  "design.applyResolutions": (db, pid, st, { questionIds }) => {
-    // First invocation (arg carries ids): post the grouped questions and wait.
-    if (!questionIds.length) {
-      const ids = JSON.parse(String(st.vars.currentArg ?? "[]")) as string[];
-      const n = ids.length;
-      postQuestions(db, pid, st, ids, "design.applyResolutions", L(`ตรวจสอบความสอดคล้องของการออกแบบ — ${n} รายการ`, `Design consistency check — ${n} item${n === 1 ? "" : "s"}`));
-      return;
-    }
-    const list = JSON.parse(String(st.vars.discrepancies ?? "[]")) as Discrepancy[];
-    const model = db.design[pid];
-    const original = createDesignModel();
-    let returnToEditing = false;
-    let prototypeChanged = false;
-    const applied: string[] = [];
-    const specNotes: string[] = [];
-    questionIds.forEach((qid, i) => {
-      const a = answerOf(db, qid);
-      const d = list[i];
-      if (!d || a?.type !== "single_choice") return;
-      const c = findComponent(model, d.componentId);
-      if (!c) return;
-      if (a.optionId === "edit") returnToEditing = true;
-      else if (a.optionId === "prototype") {
-        if (d.kind === "filters") c.props.date = true;
-        else if (d.kind === "cta") c.props.cta = BOOK_TICKETS;
-        else if (d.kind === "footer") {
-          for (const s of model.screens) s.components.filter((x) => x.type === "footer").forEach((x) => (x.props.accessibilityLink = true));
-        } else {
-          const o = findComponent(original, c.id);
-          if (o) {
-            c.props = o.props;
-            c.hidden = false;
-          }
-          c.revisedByHuman = false;
-        }
-        prototypeChanged = true;
-        applied.push(LL((lang) => `${lang === "th" ? "ปรับต้นแบบแล้ว" : "Prototype updated"}: ${tx(c.label, lang)}`));
-      } else if (a.optionId === "spec") {
-        const title = db.questions[qid].title;
-        specNotes.push(
-          LL((lang) =>
-            `- ${tx(c.label, lang)}: ${c.revisedNote ? tx(c.revisedNote, lang) : lang === "th" ? `คงพฤติกรรมของต้นแบบไว้ (${tx(title, "th")})` : `prototype behaviour retained (${tx(title, "en")})`}`,
-          ),
-        );
-        applied.push(LL((lang) => `${lang === "th" ? "ปรับข้อกำหนดแล้ว" : "Specification updated"}: ${tx(c.label, lang)}`));
-      }
-    });
-    if (prototypeChanged) publishDesignBuild(db, pid);
-    if (specNotes.length) {
-      reviseDocument(
-        db, pid, "software-design",
-        LL((lang) => `## ${lang === "th" ? "การตัดสินใจด้านการออกแบบที่ผู้มีส่วนได้ส่วนเสียยืนยันแล้ว" : "Design decisions confirmed by stakeholders"}\n${specNotes.map((n) => tx(n, lang)).join("\n")}`),
-      );
-    }
-    const steps: Step[] = [];
-    if (applied.length) steps.push({ t: "say", text: LL((lang) => applied.map((x) => `- ${tx(x, lang)}`).join("\n")) });
-    if (returnToEditing) {
-      steps.push(
-        { t: "say", text: L("กลับไปแก้ไขการออกแบบตามที่ขอ แจ้งผมเมื่อต้องการตรวจสอบความสอดคล้องอีกครั้ง", "Returning to design editing as requested. Tell me when you want another consistency check.") },
-        { t: "call", handler: "design.enterEditing" },
-      );
-    } else {
-      steps.push({ t: "say", kind: "status", text: L("ผ่านการตรวจสอบความสอดคล้องของการออกแบบ", "Design consistency check passed") }, { t: "review", key: "design" });
-    }
-    return steps;
-  },
-
   "code.application": (db, pid) => {
     const files = applicationFiles(db.projects[pid].repositories.application.name);
     files.forEach((f) => (db.code[pid][f.path] = f));
@@ -883,7 +441,7 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
   },
 
   "impl.firstBuild": (db, pid) => {
-    db.previews[pid].application = { buildId: "build-1", verifiedAt: nowIso(), model: structuredClone(db.design[pid] ?? createDesignModel()) };
+    db.previews[pid].application = { buildId: "build-1", verifiedAt: nowIso(), model: createDesignModel() };
     db.previews[pid].applicationBuilding = true;
     emitP({ type: "preview.updated", projectId: pid });
     return [
@@ -897,7 +455,7 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
   },
 
   "impl.secondBuild": (db, pid) => {
-    db.previews[pid].application = { buildId: "build-2", verifiedAt: nowIso(), model: structuredClone(db.design[pid] ?? createDesignModel()) };
+    db.previews[pid].application = { buildId: "build-2", verifiedAt: nowIso(), model: createDesignModel() };
     db.previews[pid].applicationBuilding = false;
     emitP({ type: "preview.updated", projectId: pid });
     return [{ t: "say", kind: "status", text: L("บิลด์ 2 ผ่านการตรวจสอบ — อัปเดตตัวอย่างแล้ว", "Build 2 verified — preview updated") }];
@@ -1003,14 +561,13 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
   "rejection.plan": (db, pid, st) => {
     const docs = STAGE_DOCUMENTS[st.stage].filter((k) => db.documents[docId(pid, k)]).map(docTitle);
     const intent = [st.vars.rejectReason, st.vars.clarification].filter(Boolean).join(" — ");
-    const design = st.stage === "design";
     return [
       {
         t: "say",
         text: LL((lang) =>
           lang === "th"
-            ? `**การแก้ไขที่ต้องการ:** ${intent}\n\n**แผนการแก้ไข**\n1. ปรับปรุง${docs.map((d) => tx(d, "th")).join(", ") || "ผลงานที่เกี่ยวข้อง"}${design ? " และต้นแบบ" : ""}\n2. ตรวจสอบขั้นนี้ซ้ำ\n3. ส่งตรวจทานอีกครั้งพร้อมไฮไลต์การเปลี่ยนแปลง`
-            : `**Intended correction:** ${intent}\n\n**Correction plan**\n1. Revise ${docs.map((d) => tx(d, "en")).join(", ") || "the affected deliverables"}${design ? " and the prototype" : ""}.\n2. Re-run this stage's verification.\n3. Resubmit for review with the changes highlighted.`,
+            ? `**การแก้ไขที่ต้องการ:** ${intent}\n\n**แผนการแก้ไข**\n1. ปรับปรุง${docs.map((d) => tx(d, "th")).join(", ") || "ผลงานที่เกี่ยวข้อง"}\n2. ตรวจสอบขั้นนี้ซ้ำ\n3. ส่งตรวจทานอีกครั้งพร้อมไฮไลต์การเปลี่ยนแปลง`
+            : `**Intended correction:** ${intent}\n\n**Correction plan**\n1. Revise ${docs.map((d) => tx(d, "en")).join(", ") || "the affected deliverables"}.\n2. Re-run this stage's verification.\n3. Resubmit for review with the changes highlighted.`,
         ),
       },
       { t: "ask", questions: ["rejection.plan"], then: "rejection.afterPlan" },
@@ -1038,7 +595,6 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
       db.documents[docId(pid, k)].lockedByAi = true;
       db.documents[docId(pid, k)].processing = "not_ready";
     });
-    if (st.stage === "design" && db.design[pid]) publishDesignBuild(db, pid);
     st.vars.pendingChanges = [
       // The mock only appends a revision note; it must not claim the correction was made.
       L(`เพิ่มบันทึกการแก้ไขแล้ว (จำลอง): ${intent}`, `Revision note added (simulated): ${intent}`),
@@ -1236,7 +792,6 @@ function execute(db: MockDb, pid: ProjectId, st: EngineState, step: Step, now: n
       completeStage(db, pid, st);
       break;
     case "call": {
-      st.vars.currentArg = step.arg ?? "";
       const more = HANDLERS[step.handler](db, pid, st, { questionIds: [], now });
       if (more?.length) st.queue.unshift(...more);
       break;
@@ -1273,7 +828,7 @@ function checkWait(db: MockDb, pid: ProjectId, st: EngineState, now: number): bo
     st.nextAt = now + 500;
     return true;
   }
-  const ids = w.type === "questions" ? w.questionIds : [w.questionId];
+  const ids = w.questionIds;
   const qs = ids.map((id) => db.questions[id]).filter(Boolean);
   const attachmentsReady = qs.every((q) =>
     (q.answer?.attachmentIds ?? []).every((a) => !db.inputs[a] || db.inputs[a].deleted || db.inputs[a].processing === "ready"),
@@ -1289,8 +844,7 @@ function checkWait(db: MockDb, pid: ProjectId, st: EngineState, now: number): bo
         st.simulatedAnswers = [...(st.simulatedAnswers ?? []), { questionId: q.id, userId: q.assigneeIds[0], at: now + coMemberDelay() }];
       });
   }
-  const instructionsBusy = w.type === "design_editing" && hasPendingInstructions(db, pid);
-  if (!allAnswered || !attachmentsReady || instructionsBusy) {
+  if (!allAnswered || !attachmentsReady) {
     w.graceUntil = undefined;
     return false;
   }
@@ -1306,9 +860,8 @@ function checkWait(db: MockDb, pid: ProjectId, st: EngineState, now: number): bo
     emitP({ type: "question.updated", projectId: pid, questionId: q.id });
   });
   st.wait = null;
-  const then = w.type === "design_editing" ? "design.afterEditingAnswer" : w.then;
-  if (then) {
-    const more = HANDLERS[then](db, pid, st, { questionIds: ids, now });
+  if (w.then) {
+    const more = HANDLERS[w.then](db, pid, st, { questionIds: ids, now });
     if (more?.length) st.queue.unshift(...more);
   }
   st.nextAt = now + 300;
@@ -1368,8 +921,6 @@ function runProject(db: MockDb, pid: ProjectId, now: number): boolean {
     } else emitP({ type: "message.delta", projectId: pid, messageId: m.id, delta: "" });
     return true;
   }
-
-  if (st.wait?.type === "design_editing" && processInstructions(db, pid, st, now)) return true;
 
   if (st.wait && !checkWait(db, pid, st, now)) {
     deriveStatus(db, pid, st);

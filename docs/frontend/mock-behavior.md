@@ -14,7 +14,7 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 | `scenario/script.ts` | Per-stage scripts, question specs, review specs |
 | `scenario/documents.ts` | Representative folder structure and work-product contents |
 | `scenario/code.ts` | Generated application and CI/CD/Terraform files |
-| `design-model.ts` | Simulated website model rendered by `public/preview/runtime.html` |
+| `design-model.ts` | Simulated website model (follows the Software Design) that the Implementation builds publish and `public/preview/runtime.html` renders |
 
 ## Seed
 
@@ -23,9 +23,9 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 
 | Role | Capabilities |
 |---|---|
-| Project Lead (`role_lead`) | all nine |
-| Reviewer (`role_reviewer`) | view, question.answer, stage.review, design.instruct, settings.view |
-| Contributor (`role_contributor`) | view, question.answer, document.edit, inputs.manage, design.instruct, settings.view |
+| Project Lead (`role_lead`) | all seven |
+| Reviewer (`role_reviewer`) | view, question.answer, stage.review, settings.view |
+| Contributor (`role_contributor`) | view, question.answer, document.edit, inputs.manage, settings.view |
 | Observer (`role_observer`) | view, settings.view |
 
 - One project, **Riverside Museum Website & CMS** (`prj_riverside`), members Nida (Lead), Arthit (Reviewer), Ploy (Contributor); approval policy `all`; repositories `riverside-museum/riverside-museum-web` and `…-iso-29110-deliverables`; inputs: *Terms of Reference* (TOR PDF, Annex B DOCX — extracted text only), *Brand & Design* (`brand-notes.md`), *Current Site* (`sitemap-current.csv`). It starts at Stage 1 with status `running`.
@@ -33,19 +33,18 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 
 ## Simulation engine
 
-- One `setInterval` (60 ms) per browser tab; only the **leader tab** runs it (see multi-tab caveat). Each tick: advance input ingestion, then for each project: apply due simulated co-member decisions and answers → stream the current message → process Stage 4 instructions → check the current wait → execute the next step when `nextAt` has passed → derive project status.
+- One `setInterval` (60 ms) per browser tab; only the **leader tab** runs it (see multi-tab caveat). Each tick: advance input ingestion, then for each project: apply due simulated co-member decisions and answers → stream the current message → check the current wait → execute the next step when `nextAt` has passed → derive project status.
 - **Persisted, resumable queue.** Per project `EngineState { stage, queue: Step[], wait, nextAt, stream, halted, vars, … }` is JSON and saved with the DB. A refresh resumes exactly where it stopped. Nothing runs while all tabs are closed; on reopen, past-due timers fire immediately.
 - **Steps**: `say` (streamed text or instant status), `pause`, `docs` (create/lock documents, "Drafting …", then 1.4 s later `docs.finish` → unlocked, Ready, "Work products ready" with references), `ask` (create a question batch and wait), `review` (create a review and wait), `complete_stage`, `call` (named handler that may enqueue more steps).
 - **Streaming**: at least 16 characters per tick (extended to the next space), time-based so a throttled background tab catches up (target ≈ 16 chars per 60 ms since the stream started); `message.delta` per chunk, `message.updated` when complete; steps are spaced by 380 ms.
 - **Waits**:
   - `questions`: resumes when all questions are `answered`/`locked`, all their attachments are Ready, and a **3.5 s grace period** has elapsed; then all are set `locked` and the `then` handler runs.
-  - `design_editing`: same, plus no instruction queued/processing.
   - `review`: resumes when the review is no longer pending → approved (`complete_stage`, or `handoff.finalize` for the handoff review) or rejected (rejection protocol).
 - **Status derivation**: `in_review` while waiting on a review, `waiting_for_human` while waiting on questions, otherwise `running` (`finalizing`/terminal statuses are set explicitly).
 - **Simulated co-members.** Other members act only once they are the blocker, after a random **1–3 s**:
   - *Reviews*: after the signed-in user approves, every remaining eligible reviewer (e.g. Arthit) approves. Decisions carry `simulated: true` and the review card labels them "simulated reviewer".
   - *Questions*: a question with `assignRole` goes only to members with that role (Stage 1 "Content sign-off owner" → the contributor, Ploy; falls back to everyone if no member has the role). The card shows "Waiting for … to answer"; once the signed-in user's own questions in the batch are answered, the member answers (`answer.simulated: true`, tagged "Simulated").
-- **Other timings**: input ingestion 1.6 s; document save re-processing 0.9 s; design instruction processing 1.6 s; handoff publish and verify 2.5 s each.
+- **Other timings**: input ingestion 1.6 s; document save re-processing 0.9 s; handoff publish and verify 2.5 s each.
 
 ## Simulated integrations
 
@@ -103,18 +102,8 @@ Answers marked ✓ are the AI's recommended answers (*Use suggested answer* fill
 - *Scheduled publishing* (yes/no): ✓ Yes.
 - Documents: Requirements Specification (FR-01…FR-08, NFR-01…), Traceability Record → review.
 
-### Stage 4 — Design / Prototype
-1. Prototype generated (4 screens: Home, Exhibitions, Visit & Tickets, CMS · Exhibition editor) → design build `design-1`; Software Design document.
-2. Open question *Design editing* — "Is design editing complete?". Meanwhile send instructions (see keyword rules below). Each applied instruction publishes a new design build.
-3. Answer **Yes** → consistency check. With the untouched prototype it finds three discrepancies (grouped, with side-by-side comparisons):
-   - *Exhibition filters* — status only vs FR-02 (status **and date range**).
-   - *Hero call-to-action label* — "Buy tickets now" vs FR-05 "Book tickets".
-   - *Accessibility statement link* — missing footer link vs NFR-01.
-   - Plus up to two items for components a human instruction changed.
-   ✓ "Update the prototype to match the specification" for each (for human-changed components the AI recommends updating the specification instead). Choosing *Return to design editing* on any item re-opens editing.
-4. "Design consistency check passed" → review.
-
-Tip: before answering Yes, select *Exhibition filters* and send "add a date range filter", and select the *Hero banner* and send `set the button to "Book tickets"`. Those two specification violations disappear, but because both components were changed by a human instruction they are reported instead as "human-changed" items whose recommended resolution is to update the specification. The footer item always appears (the accessibility link cannot be added by instruction), so the check never comes back empty in the sample.
+### Stage 4 — Architecture / Design
+- No questions. The AI writes the Software Design (architecture; screens Home, Exhibitions, Visit & Tickets, CMS · Exhibition editor; interaction notes), posts its verification (every screen maps to a requirement; consistent with the Requirements Specification) and the stage review. Changes go through *Revise* on the card (see "Rejecting a review"). No preview: the Preview tab starts at Implementation.
 
 ### Stage 5 — Implementation
 - Application source generated (Code tab, 12 files). Build 1 verified → Preview shows "Verified build build-1" with "A newer build is being verified"; build 2 replaces it. Documents: Software Component Record, Implementation Verification Results → review. No questions.
@@ -136,25 +125,7 @@ Tip: before answering Yes, select *Exhibition filters* and send "add a date rang
 - Developer Handoff Record. "Nothing has been published yet." → *Final handoff approval* → *Approve handoff & publish* → Finalizing Handoff → Completed (or Fail, see helpers).
 
 ### Rejecting a review (any stage)
-Reject with a reason. The AI restates it directly (no clarifying question) and posts **Intended correction** + **Correction plan** and asks *Approve correction plan* (yes/no; *No* → *Adjust correction plan* free text → new plan). On approval the stage documents get a new version (*Changed* badges). The mock cannot rewrite content: it only appends a "Revision for review round N" section recording the reviewer's feedback. Stage 4 also publishes a new design build, verification is re-run, and round N+1 is posted with *Changes since previous round*, which says "Revision note added (simulated): …", never that the correction was made.
-
-## Design-instruction interpretation (mock design agent)
-
-Plain-language instructions are matched by keywords against the components selected in the preview (`targets`). Selecting is attaching: the selection (kept across screens) shows as chips in the composer and is sent with the next instruction. The first matching rule wins:
-
-| # | Condition | Change |
-|---|---|---|
-| 1 | Word "date", and the targets include the filters component or nothing is attached | Add a date-range filter to *Exhibition filters* |
-| 2 | Targets + hide / remove / delete | Hide the targets |
-| 3 | Targets + quoted text (`"…"`, `'…'`, curly quotes; ≤ 80 chars) | Set the first target's text: the CTA label if the instruction mentions button/cta/label/call or the target is a CTA, else title/text/cta/primary |
-| 4 | A colour word: blue, navy, green, teal, red, orange, purple, black, gold, pink, gray/grey | Accent colour of the targets, or the site accent if nothing is attached |
-| 5 | Targets + bigger / larger / increase / prominent | Larger size |
-| 6 | Targets + smaller / reduce / compact / decrease | Compact size |
-| 7 | Targets, nothing else matched | Toggle visual emphasis |
-| 8 | No targets + quoted text | Home hero: the CTA label if the instruction mentions button/cta/label/call, else the title |
-| — | Nothing matched | AI replies that it could not map the instruction and suggests wording; no new build |
-
-Changed components are marked as revised by a human, which feeds the consistency check.
+Reject with a reason. The AI restates it directly (no clarifying question) and posts **Intended correction** + **Correction plan** and asks *Approve correction plan* (yes/no; *No* → *Adjust correction plan* free text → new plan). On approval the stage documents get a new version (*Changed* badges). The mock cannot rewrite content: it only appends a "Revision for review round N" section recording the reviewer's feedback. Verification is re-run, and round N+1 is posted with *Changes since previous round*, which says "Revision note added (simulated): …", never that the correction was made.
 
 ## Dev-only console helpers
 

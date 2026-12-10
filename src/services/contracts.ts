@@ -19,7 +19,6 @@ import type {
   CreateProjectInput,
   CurrentSession,
   DeliverableStructure,
-  DesignInstructionInput,
   DocumentContent,
   DocumentId,
   DocumentSummary,
@@ -88,11 +87,6 @@ export interface ConversationService {
   listMessages(projectId: ProjectId, stage: StageKey): Promise<Message[]>;
   /** Project-scoped live event stream (messages, questions, stage, files…). */
   subscribe(projectId: ProjectId, listener: (event: ConversationEvent) => void): Unsubscribe;
-  /**
-   * Stage 4 only: human-initiated design instruction. Returned message starts
-   * with queueStatus "queued"; the backend decides when it is processed.
-   */
-  sendDesignInstruction(projectId: ProjectId, input: DesignInstructionInput): Promise<Message>;
 }
 
 export interface QuestionService {
