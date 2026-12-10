@@ -42,7 +42,8 @@ Browser ──► Org Brain UI (Next.js) ──► Org Brain API ──► Postg
 3. **Reads and events.** The web reads through REST and receives changes over server-sent events. Org Brain writes an outbox row in the same transaction as each state change, and the event stream is fed from it.
 4. **ISO runs started from the web live on the web.** Their users are Org Brain UI users, so such a run is acted on in Org Brain UI only. Slack keeps the workflows it already runs, and any Slack notice about a web run only links to it. Every command still carries `expectedVersion`, so a stale action is refused with `conflict`.
 5. **Identity: Org Brain UI users, not Slack users (owner, 10 Dec).** People using Org Brain UI are Org Brain UI users. They may have no Slack account, and the web must not depend on Slack for sign-in, mentions or notifications.
-   - Org Brain keeps one `users` table and one permission check (`mayAct`). An Org Brain UI account is a user in that table, with an `external_identities` row of provider `org-brain-ui` (or the identity provider chosen for the web). A person who also uses Slack can link both, but nothing requires it.
+   - Org Brain keeps one `users` table and one permission check (`mayAct`). An Org Brain UI account is a user in that table, with an `external_identities` row of provider `clerk`.
+   - **Sign-in is Clerk (owner, 10 Dec).** Clerk only proves who someone is. The org-brain-ui server passes the user's Clerk session token to Org Brain, which checks it against Clerk's public keys and maps it to its own user. Membership, job roles and invitations stay in Org Brain; Clerk's organizations feature isn't used. A person who also uses Slack can link both, but nothing requires it.
    - Org Brain UI needs what the Slack workspace gave for free: sign-in, inviting a person to the organization, and assigning a job role (PM, SA, AE, Dev). Those screens were out of scope in [`overview.md`](overview.md) and now come into scope.
    - Notifications that were Slack mentions ("Waiting for @X") become the web's "Waiting on You", plus email for people who aren't signed in.
    - Approval comments on pull requests can't be written as the person's GitHub account, since a web user may have none. The GitHub App writes them and names the Org Brain UI user in the text.
@@ -83,11 +84,17 @@ This is a first cut. It reuses the existing contract in [`service-contracts.md`]
 | Waiting on You | `AttentionService` | Built from open cards for which the user is an approver, plus open questions assigned to them |
 | Setup | `ProjectService.create` | Rebuilt on Slack's steps (D5); per-step approvers (D6) |
 
-The nine-stage mock has features that may have no equivalent in Org Brain's ISO workflow: drafts, "document opened" tracking, the inputs file tree, the design-instruction queue, preview builds and the credentials store. Each is checked against the ISO workflow's state model once Org Brain shares it (#15). Features the ISO workflow doesn't have are either proposed to Org Brain or dropped from the web, case by case.
+### Owner decisions on the ISO alignment (10 Dec)
+
+The web follows Org Brain's ISO workflow. Approved:
+
+- **Steps:** Org Brain's 10 steps replace the nine stages. CI/CD becomes Release, which deploys to production; Handoff becomes Closure, approved by the PM only; Feature-issue plan is added.
+- **Removed from the web:** prototype design instructions; the preview in the Design (Architecture) stage, since previews start at Build; the two-repository step, since Org Brain creates one repository; folder upload and AI organizing, since the input is one TOR; the inputs file manager, which becomes a TOR view; the credentials store and the stage that asks for credentials; the "open every document before Approve" rule.
+- **Kept, and needed from Org Brain:** attaching files when answering the agent. The owner requires that every reply can carry files, on every channel.
 
 ## 6. Order of work
 
-1. **Inputs and owner decisions:** the ISO workflow's state model from Org Brain; the owner's decisions on the command API and the web sign-in method.
+1. **Inputs and owner decisions:** the ISO workflow's state model (shared in #17); the owner's decisions on the ISO alignment and sign-in (done, 10 Dec); the command API.
 2. **Org Brain:** the run record (`workflow_runs`, `agent_sessions`, `run_messages`, `run_questions`, `outbox_events`), moving the Slack handlers onto `applyTransition`, and a Neon branch for integration.
 3. **Org Brain:** the web API, web sign-in for Org Brain UI users, invitations and job-role assignment.
 4. **Org Brain UI:** the contract changes (D1–D8) in the mock first, with Figma updated to match. Then the HTTP adapter against the Neon branch.
