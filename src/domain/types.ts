@@ -629,3 +629,92 @@ export interface AttentionItem {
 // ---------------------------------------------------------------------------
 
 export type ConnectionState = "online" | "unavailable";
+
+// ---------------------------------------------------------------------------
+// Costs (admin-only ISO workflow cost dashboard; org-brain GET /web/orgs/:orgId/costs)
+// ---------------------------------------------------------------------------
+
+/** "v1-claude-routine" or "v2-eve"; a run that used both reads "v1-claude-routine,v2-eve". */
+export type CostArchitecture = string;
+/** measured: every cost is the provider's own; estimated: some cost was worked out, or a call had no cost. */
+export type CostBasis = "measured" | "estimated";
+export type CostRunStatus = "complete" | "in-progress" | "abandoned";
+
+export interface CostSums {
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  cachedTokens: number;
+  durationMs: number;
+  costUsd: number;
+  callsWithoutCost: number;
+  failedCalls: number;
+  basis: CostBasis;
+}
+
+/** One workflow run: one project, from its first model call to its last. */
+export interface CostRun extends CostSums {
+  projectKey: string;
+  architecture: CostArchitecture;
+  status: CostRunStatus;
+  startedAt: ISODateString;
+  endedAt: ISODateString;
+  userId: string | null;
+  userName: string | null;
+}
+
+/** One step of a run: one agent's calls, or one step-runner run. `stage` is Org Brain's stage id. */
+export interface CostStep extends CostSums {
+  projectKey: string;
+  architecture: CostArchitecture;
+  stage: string;
+  agent: string;
+  revisions: number;
+  startedAt: ISODateString;
+  endedAt: ISODateString;
+}
+
+export interface CostPerson {
+  userId: string | null;
+  userName: string;
+  runs: number;
+  calls: number;
+  costUsd: number;
+  callsWithoutCost: number;
+  basis: CostBasis;
+}
+
+/** Cost per complete run, per architecture. */
+export interface CostArchitectureStats {
+  architecture: CostArchitecture;
+  n: number;
+  mean: number;
+  median: number;
+  sd: number;
+  p75: number;
+  p90: number;
+  p95: number;
+  min: number;
+  max: number;
+  basis: CostBasis;
+}
+
+export interface CostReport {
+  organization: { id: OrganizationId; name: string };
+  since: ISODateString;
+  until: ISODateString;
+  /** The organization's first recorded model call, or null when none is recorded. */
+  dataSince: ISODateString | null;
+  runs: CostRun[];
+  steps: CostStep[];
+  users: CostPerson[];
+  architectures: CostArchitectureStats[];
+  runsNotComplete: number;
+  /** Calls that belong to no project. */
+  unattributed: CostStep[];
+}
+
+export interface CostRange {
+  since?: ISODateString;
+  until?: ISODateString;
+}

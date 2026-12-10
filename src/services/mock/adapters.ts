@@ -995,6 +995,18 @@ export function createMockServices(): WeWebPlusServices {
       },
     },
 
+    costs: {
+      async get(orgId) {
+        const db = getDb();
+        requireOrgAdmin(db, orgId);
+        // MOCK: no made-up costs. The dashboard shows its empty states until it reads Org Brain.
+        const now = nowIso();
+        return latency(
+          { organization: { id: db.organization.id, name: db.organization.name }, since: "1970-01-01T00:00:00.000Z", until: now, dataSince: null, runs: [], steps: [], users: [], architectures: [], runsNotComplete: 0, unattributed: [] },
+          200,
+        );
+      },
+    },
     system: {
       getConnectionState: () => connectionState,
       subscribeConnection(listener) {
