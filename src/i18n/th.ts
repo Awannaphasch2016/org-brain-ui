@@ -536,7 +536,7 @@ export const th: Dictionary = {
       runs: "การรันเวิร์กโฟลว์",
       runsHint: "จบแล้ว {n}",
       meanPerRun: "ค่าเฉลี่ยต่อการรันที่จบ · {arch}",
-      completeRuns: "n = {n} การรันที่จบ",
+      completeRuns: "การรันที่จบ: {n}",
       noCompleteRuns: "ยังไม่มีการรันที่จบ",
     },
     verdict: {

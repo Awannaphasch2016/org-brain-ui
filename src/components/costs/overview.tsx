@@ -22,7 +22,7 @@ export function CostOverview() {
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label={t("costs.kpi.totalCost")} value={dollars(total)} />
+        <Kpi label={t("costs.kpi.totalCost")} value={report.runs.length || report.unattributed.length ? dollars(total) : "—"} />
         <Kpi label={t("costs.kpi.runs")} value={number(report.runs.length)} hint={t("costs.kpi.runsHint", { n: complete })} />
         {ARCHITECTURES.map((arch) => {
           const row = stats.get(arch);

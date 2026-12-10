@@ -509,7 +509,7 @@ export const en = {
       recordingSince: "Model costs recorded since {date}.",
       nothingRecorded: "No model call has been recorded for this organization yet. Figures appear as workflow runs record their usage.",
       modelOnly: "Model cost only: sandbox and platform costs are not recorded per run yet.",
-      completeOnly: "Statistics count complete runs only (a run is complete once Closure is approved); {n} runs in this range are not complete.",
+      completeOnly: "Statistics count complete runs only (a run is complete once Closure is approved). Runs in this range that are not complete: {n}.",
     },
     arch: {
       v1: "V1 · Claude Routine",
@@ -534,7 +534,7 @@ export const en = {
       runs: "Workflow runs",
       runsHint: "{n} complete",
       meanPerRun: "Mean per complete run · {arch}",
-      completeRuns: "n = {n} complete runs",
+      completeRuns: "Complete runs: {n}",
       noCompleteRuns: "No complete run yet",
     },
     verdict: {
@@ -542,7 +542,7 @@ export const en = {
       notEnough: "Not enough data to say yet: each architecture needs at least one complete run.",
       cheaper: "{cheaper} costs {pct}% less than {other} per complete run (mean ${a} vs ${b}).",
       same: "Both cost the same per complete run (mean ${a}).",
-      fewRuns: "Based on {n} complete runs in total: treat this as an early signal, not a result.",
+      fewRuns: "Complete runs so far: {n}. Treat this as an early signal, not a result.",
     },
     stats: {
       title: "Cost per complete run",
@@ -628,7 +628,7 @@ export const en = {
       },
       runsPerMonth: "Runs per month",
       perRun: "{baseline} cost per run: ${cost}",
-      basedOn: "From {n} complete runs",
+      basedOn: "Complete runs used: {n}",
       noStats: "Needs at least one complete run",
       noStatsHint: "The simulator uses recorded costs only. It fills in once a run on this architecture reaches Closure.",
       invalid: "Enter a budget greater than 0.",
