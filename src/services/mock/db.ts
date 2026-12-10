@@ -9,7 +9,6 @@ import type {
   Capability,
   CodeFile,
   ConversationEvent,
-  CredentialEntry,
   DocumentContent,
   GitHubRepository,
   HandoffRecord,
@@ -75,7 +74,7 @@ export interface PreviewBuild {
 }
 
 export interface MockDb {
-  version: 1;
+  version: 2;
   organization: Organization;
   currentUserId: string;
   users: User[];
@@ -92,8 +91,6 @@ export interface MockDb {
   documents: Record<string, MockDocument>;
   deliverableFolders: Record<ProjectId, MockFolder[]>;
   inputs: Record<string, MockInputNode>;
-  credentials: Record<string, CredentialEntry & { projectId: ProjectId; configureAt?: number }>;
-  credentialRequirements: Record<ProjectId, { name: string; purpose: string }[]>;
   github: { connected: boolean; login?: string; installationId?: string; repositories: GitHubRepository[] };
   design: Record<ProjectId, DesignModel>;
   previews: Record<
@@ -123,7 +120,7 @@ function load(): MockDb {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as MockDb;
-        if (parsed.version === 1) return parsed;
+        if (parsed.version === 2) return parsed;
       }
     } catch {
       // Corrupt or unavailable storage: fall back to a fresh seed.

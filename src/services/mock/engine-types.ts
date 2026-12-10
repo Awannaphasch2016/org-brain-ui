@@ -19,12 +19,11 @@ export type HandlerName =
   | "testing.afterPerformance"
   | "uat.run"
   | "uat.afterExclusion"
-  | "cicd.afterCredentials"
+  | "cicd.finish"
   | "rejection.afterClarification"
   | "rejection.plan"
   | "rejection.afterPlan"
   | "rejection.redo"
-  | "handoff.prerequisites"
   | "handoff.finalize"
   | "handoff.publish"
   | "handoff.verify";
