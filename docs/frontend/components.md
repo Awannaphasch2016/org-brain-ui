@@ -83,7 +83,7 @@ All feature components are client components that obtain services via `useServic
 | `HomePage` | `home/home-page.tsx` | Project cards |
 | `WaitingPage`, `attentionHref(item)` | `waiting/waiting-page.tsx` | Attention inbox; deep-link builder |
 | `CreateProjectWizard` | `create/create-project-wizard.tsx` | Details, Members, Repos (`ReposStep`, `RepoPicker`), Inputs (`InputsStep`), Review folders (`OrganizeStep`) |
-| `SettingsPage` | `settings/settings-page.tsx` | General (+ cancel), Members, Repositories, Credentials (`CredentialsSection`, `CredentialDialog`/`CredentialForm`) |
+| `SettingsPage` | `settings/settings-page.tsx` | General (+ cancel), Members, Repositories |
 
 ## Common — `src/components/common`
 

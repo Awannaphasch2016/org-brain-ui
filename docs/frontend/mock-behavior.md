@@ -45,7 +45,7 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 - **Simulated co-members.** Other members act only once they are the blocker, after a random **1–3 s**:
   - *Reviews*: after the signed-in user approves, every remaining eligible reviewer (e.g. Arthit) approves. Decisions carry `simulated: true` and the review card labels them "simulated reviewer".
   - *Questions*: a question with `assignRole` goes only to members with that role (Stage 1 "Content sign-off owner" → the contributor, Ploy; falls back to everyone if no member has the role). The card shows "Waiting for … to answer"; once the signed-in user's own questions in the batch are answered, the member answers (`answer.simulated: true`, tagged "Simulated").
-- **Other timings**: input ingestion 1.6 s; document save re-processing 0.9 s; credential target configuration 1.5 s; design instruction processing 1.6 s; handoff publish and verify 2.5 s each.
+- **Other timings**: input ingestion 1.6 s; document save re-processing 0.9 s; design instruction processing 1.6 s; handoff publish and verify 2.5 s each.
 
 ## Simulated integrations
 
@@ -64,11 +64,6 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 | `riverside-museum-web-iso-29110-deliverables` | yes | yes | Passes with application `riverside-museum-web` |
 
   Any ISO repo whose name is not exactly `<application>-iso-29110-deliverables` fails *Naming*. The application picker lists repos not ending in that suffix; the ISO picker lists only those that do. Created repositories (`createRepository`) are private and empty; names must match `^[A-Za-z0-9._-]{1,100}$` and be unique.
-
-### Credentials
-
-- The secret **value is discarded** in `CredentialService.create` / `replaceValue` — never stored, never persisted to `localStorage`. Only name, description, `hasValue: true` and target statuses are kept.
-- Targets (GitHub Actions, AWS Secrets Manager) show *Configuring…* then *Configured* after 1.5 s, always labelled "(simulated)".
 
 ### Publication and CI
 
@@ -134,13 +129,11 @@ Tip: before answering Yes, select *Exhibition filters* and send "add a date rang
 - Document: Product Acceptance Record; the review's required deliverables include the seven evidence documents → acceptance review with the scenario table.
 
 ### Stage 8 — CI/CD Setup & Verification
-- CI/CD and Terraform files generated; requirements `AWS_DEPLOY_ROLE_ARN`, `CMS_DATABASE_URL`, `CMS_SESSION_SECRET` appear in Settings → Credentials.
-- *Deployment credentials*: add the three entries (any values), then choose "Credentials have been added". The AI makes no suggestion here: whether the entries exist is checked when the answer is submitted, and while any are missing the answer is refused with an inline error naming them (no new question round). "Proceed without them…" defers them (warning in the review).
-- Documents drafted after the answer reflect the actual credential state (names only, never values): *Software Configuration → Credentials (names only)* lists every required entry as added or not yet added, and *Release Preparation* has a *Deployment credentials* row (Ready / Not ready).
+- CI/CD and Terraform files generated. The AI says the Release workflow deploys through the organization's hosting connection, so no project secrets are needed.
 - Documents: Software Configuration, Infrastructure Provisioning Guide, Developer Setup Guide, Release Preparation & Deployment Readiness → review. Verification marks terraform plan/apply and rolling deployment as *not run* (no client infrastructure yet).
 
 ### Stage 9 — Developer Handoff
-- Developer Handoff Record; any credentials still missing (deferred at Stage 8) are listed in it under *Prerequisite before deployment*, and the AI names them in the conversation. "Nothing has been published yet." → *Final handoff approval* → *Approve handoff & publish* → Finalizing Handoff → Completed (or Fail, see helpers).
+- Developer Handoff Record. "Nothing has been published yet." → *Final handoff approval* → *Approve handoff & publish* → Finalizing Handoff → Completed (or Fail, see helpers).
 
 ### Rejecting a review (any stage)
 Reject with a reason. The AI restates it directly (no clarifying question) and posts **Intended correction** + **Correction plan** and asks *Approve correction plan* (yes/no; *No* → *Adjust correction plan* free text → new plan). On approval the stage documents get a new version (*Changed* badges). The mock cannot rewrite content: it only appends a "Revision for review round N" section recording the reviewer's feedback. Stage 4 also publishes a new design build, verification is re-run, and round N+1 is posted with *Changes since previous round*, which says "Revision note added (simulated): …", never that the correction was made.

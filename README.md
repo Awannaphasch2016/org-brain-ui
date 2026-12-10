@@ -1,6 +1,6 @@
 # WeWebPlus — AI Software Factory frontend
 
-Reference frontend for WeWebPlus: a nine-stage Software Factory (Intake → Developer Handoff) with an AI-initiated question/approval protocol, isolated design/application previews, ISO/IEC 29110 work products, project inputs, write-only credentials and two-repository handoff.
+Reference frontend for WeWebPlus: a nine-stage Software Factory (Intake → Developer Handoff) with an AI-initiated question/approval protocol, isolated design/application previews, ISO/IEC 29110 work products, project inputs and two-repository handoff.
 
 All backend behaviour sits behind typed service contracts (`src/services/contracts.ts`). Development runs on stateful **mock adapters** that simulate the factory in the browser; a real backend plugs in through `src/services/http/adapters.ts` without UI changes.
 

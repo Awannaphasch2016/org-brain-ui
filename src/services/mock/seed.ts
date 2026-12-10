@@ -16,7 +16,6 @@ const ALL: Capability[] = [
   "document.edit",
   "inputs.manage",
   "design.instruct",
-  "credentials.manage",
   "settings.view",
 ];
 
@@ -67,7 +66,6 @@ export function instantiateProject(
   db.deliverableFolders[id] = DELIVERABLE_FOLDERS.map((f, order) => ({ ...f, order }));
   db.previews[id] = {};
   db.code[id] = {};
-  db.credentialRequirements[id] = [];
   db.handoff[id] = {
     projectId: id,
     state: "not_started",
@@ -95,7 +93,7 @@ export function createSeed(): MockDb {
   });
 
   const db: MockDb = {
-    version: 1,
+    version: 2,
     organization: { id: "org_main", name: "Siam Digital Studio" },
     currentUserId: "u_nida",
     users: [
@@ -106,7 +104,7 @@ export function createSeed(): MockDb {
       { id: "u_mali", name: "Mali Suwan", email: "mali@siamdigital.example", initials: "MS" },
     ],
     roles: [
-      { id: "role_lead", name: "Project Lead", description: "Answers questions, reviews stages, manages settings and credentials." },
+      { id: "role_lead", name: "Project Lead", description: "Answers questions, reviews stages and manages settings." },
       { id: "role_reviewer", name: "Reviewer", description: "Answers questions and reviews stage deliverables." },
       { id: "role_contributor", name: "Contributor", description: "Answers questions, manages inputs and edits documents." },
       { id: "role_observer", name: "Observer", description: "Read-only access." },
@@ -126,8 +124,6 @@ export function createSeed(): MockDb {
     documents: {},
     deliverableFolders: {},
     inputs: {},
-    credentials: {},
-    credentialRequirements: {},
     github: {
       connected: false,
       repositories: [

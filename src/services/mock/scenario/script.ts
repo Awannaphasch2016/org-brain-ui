@@ -191,19 +191,7 @@ export const QUESTIONS: Record<string, QuestionSpec> = {
     ],
     recommended: { type: "single_choice", optionId: "exclude" },
   },
-  "cicd.credentials": {
-    type: "single_choice",
-    title: L("ข้อมูลรับรองสำหรับการนำขึ้นใช้งาน", "Deployment credentials"),
-    prompt: L(
-      "กรุณาเพิ่มข้อมูลรับรองที่จำเป็นในตั้งค่าโครงการ → ข้อมูลรับรอง แล้วยืนยันที่นี่ ผมไม่อ่านค่าข้อมูลลับ เพียงตรวจสอบว่ามีรายการตามชื่อครบ",
-      "Add the required credentials in Project Settings → Credentials, then confirm here. I never read secret values; I only check that each named entry exists.",
-    ),
-    options: [
-      opt("added", "เพิ่มข้อมูลรับรองแล้ว", "Credentials have been added"),
-      opt("later", "ดำเนินการต่อโดยยังไม่มี และระบุเป็นเงื่อนไขก่อนส่งมอบ", "Proceed without them and list them as handoff prerequisites"),
-    ],
-    // No suggestion: whether the entries exist is a fact the backend checks when the answer is submitted.
-  },
+
 };
 
 export interface ReviewSpec {
@@ -431,12 +419,11 @@ export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
       "I am preparing the GitHub Actions workflows, Terraform definitions for ECS on Fargate, ECR configuration and the ECS rolling deployment setup.",
     ),
     { t: "call", handler: "code.cicd" },
-    say(
-      "เวิร์กโฟลว์ Release ต้องใช้ข้อมูลรับรองสามรายการ: **AWS_DEPLOY_ROLE_ARN**, **CMS_DATABASE_URL** และ **CMS_SESSION_SECRET** สมาชิกที่มีสิทธิ์เพิ่มได้ในตั้งค่าโครงการ → ข้อมูลรับรอง ผมไม่สามารถสร้างหรืออ่านค่าของข้อมูลเหล่านี้ได้",
-      "The release workflow needs three credentials: **AWS_DEPLOY_ROLE_ARN**, **CMS_DATABASE_URL** and **CMS_SESSION_SECRET**. Authorized members can add them in Project Settings → Credentials. I cannot create them or read their values.",
-      [{ kind: "external", targetId: "settings:credentials", label: L("ตั้งค่าโครงการ → ข้อมูลรับรอง", "Project Settings → Credentials") }],
+say(
+      "เวิร์กโฟลว์ Release นำขึ้นใช้งานผ่านการเชื่อมต่อผู้ให้บริการโฮสต์ขององค์กร ไม่ต้องเพิ่มข้อมูลลับรายโครงการ",
+      "The Release workflow deploys through the organization's hosting connection. No project secrets are needed.",
     ),
-    { t: "ask", questions: ["cicd.credentials"], then: "cicd.afterCredentials" },
+    { t: "call", handler: "cicd.finish" },
   ],
   handoff: [
     status("เริ่มขั้นที่ 9 — กำลังเตรียมการส่งมอบให้นักพัฒนา", "Stage 9 started — preparing developer handoff"),
@@ -445,7 +432,6 @@ export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
       "I am compiling the final handoff record and rendering every approved work product as PDF and editable DOCX.",
     ),
     { t: "docs", keys: ["handoff-record"] },
-    { t: "call", handler: "handoff.prerequisites" },
     say(
       "ยังไม่มีการเผยแพร่ใด ๆ ทั้งสองรีโพสิทอรีจะว่างอยู่จนกว่าคุณจะอนุมัติการส่งมอบ",
       "Nothing has been published yet. Both repositories remain unpopulated until you approve the handoff.",
