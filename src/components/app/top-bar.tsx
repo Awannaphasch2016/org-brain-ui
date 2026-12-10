@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SignOutButton, useUser } from "@clerk/nextjs";
+import { SignOutButton } from "@clerk/nextjs";
 import { Check, FlaskConical, Globe, Home, Inbox, LogOut } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
 import { useSession } from "./session";
+import { useAppSession } from "./app-session";
 import { UserAvatar } from "@/components/common/user-avatar";
 import { Logo } from "./logo";
 import {
@@ -26,7 +27,7 @@ export function TopBar() {
   const { t, locale, setLocale } = useI18n();
   const services = useServices();
   const { session } = useSession();
-  const { user: signedInUser } = useUser();
+  const account = useAppSession();
   const pathname = usePathname();
   const { data: items } = useLive(() => services.attention.list(), [], (cb) => services.attention.subscribe(cb));
   const pending = items?.filter((i) => i.state === "unanswered").length ?? 0;
@@ -115,17 +116,24 @@ export function TopBar() {
               <div className="text-sm">{session.organization.name}</div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {signedInUser && (
+            {account.signedIn && (
               <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">
-                {t("nav.signedInAs", { name: signedInUser.primaryEmailAddress?.emailAddress ?? signedInUser.id })}
+                {t("nav.signedInAs", { name: account.name ?? account.email ?? "" })}
               </DropdownMenuLabel>
             )}
-            <SignOutButton>
-              <DropdownMenuItem>
+            {account.mode === "clerk" ? (
+              <SignOutButton>
+                <DropdownMenuItem>
+                  <LogOut aria-hidden />
+                  {t("nav.signOut")}
+                </DropdownMenuItem>
+              </SignOutButton>
+            ) : (
+              <DropdownMenuItem onSelect={() => void account.signOut()}>
                 <LogOut aria-hidden />
                 {t("nav.signOut")}
               </DropdownMenuItem>
-            </SignOutButton>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

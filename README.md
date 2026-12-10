@@ -21,6 +21,8 @@ npm run lint
 |---|---|---|
 | `NEXT_PUBLIC_WEWEBPLUS_ADAPTER` | `mock` \| `http` | `mock` |
 | `NEXT_PUBLIC_WEWEBPLUS_API_URL` | Base URL for the `http` adapter | `/api` |
+| `AUTH_MODE` | `clerk` \| `test` — `test` swaps Clerk for test-account sign-in; ignored on production ([test sign-in](docs/frontend/test-auth.md)) | `clerk` |
+| `ORG_BRAIN_API_URL` | Org Brain API base URL (server-only) | none in production; `http://localhost:4010` in development |
 
 ## Trying the mock lifecycle
 
@@ -37,7 +39,7 @@ __wewebplus.simulateOutage(8000)             // blocking connection screen
 
 ## Documentation
 
-Frontend specification: [`docs/frontend/`](docs/frontend/overview.md) — overview, information architecture, screens and navigation, interactions and states, components, service contracts (for backend implementers), mock behaviour and acceptance criteria.
+Frontend specification: [`docs/frontend/`](docs/frontend/overview.md) — overview, information architecture, screens and navigation, interactions and states, components, service contracts (for backend implementers), mock behaviour and acceptance criteria. Test sign-in for automated testing: [`docs/frontend/test-auth.md`](docs/frontend/test-auth.md).
 
 ## Demo
 
