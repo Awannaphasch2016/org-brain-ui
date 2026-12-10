@@ -13,7 +13,7 @@ Generated, with `slack-parity.json` beside it, by `node scripts/parity/build-sla
 | missing | Nothing on the web yet; the reason says why. | 61 | 115 |
 | server-only | Enforced inside Org Brain; nothing for the web to show. | 0 | 2 |
 
-Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the web has no stage for are marked missing with ISO-1 until the owner decides how the web aligns to the ten ISO steps. Web stages are matched to ISO steps as TOR → Intake, Project plan → Planning, Requirements (SRS) → Requirements, Architecture → Design, Build → Implementation, Testing → Testing, UAT → UAT. Feature-issue plan, Release and Closure have no web stage; CI/CD and Developer Handoff have no ISO step. The reference uses `ST-ISS-07` for two different states; see that row.
+Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the web has no stage for are marked missing with ISO-1 until the owner decides how the web aligns to the ten ISO steps. Web stages are matched to ISO steps as TOR → Intake, Project plan → Planning, Requirements (SRS) → Requirements, Architecture → Design, Build → Implementation, Testing → Testing, UAT → UAT. Feature-issue plan, Release and Closure have no web stage; CI/CD and Developer Handoff have no ISO step.
 
 ## Discrepancies
 
@@ -374,8 +374,8 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 | `ST-ISS-04` | Feature-issue plan revision requested | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
 | `ST-ISS-05` | Feature-issue plan approved, recording | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
 | `ST-ISS-06` | Feature-issue plan recording blocked | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-ISS-07` | Feature-issue plan rejected | — | — | — | missing (D9): Duplicate ID in the reference: used both for "Feature-issue plan rejected" and "Build set-up after approval"; no web stage either way |
-| `ST-ISS-07` | Build set-up after approval | — | — | — | missing (D9): Duplicate ID in the reference: used both for "Feature-issue plan rejected" and "Build set-up after approval"; no web stage either way |
+| `ST-ISS-07` | Feature-issue plan rejected | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-ISS-08` | Build set-up after approval | — | — | — | missing (D9): No web stage: GitHub issues, hosting and database set up after the Feature-issue plan is approved |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
@@ -388,7 +388,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 | `TR-ISS-07` | ST-ISS-03 → ST-ISS-05 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
 | `TR-ISS-08` | ST-ISS-05 → ST-ISS-06 | failure | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
 | `TR-ISS-09` | ST-ISS-03 → ST-ISS-07 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-ISS-10` | ST-ISS-05 → ST-ISS-07 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-ISS-10` | ST-ISS-05 → ST-ISS-08 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
 
 ## Step: Build
 
@@ -406,7 +406,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-BLD-01` | ST-ISS-07 → ST-BLD-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
+| `TR-BLD-01` | ST-ISS-08 → ST-BLD-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
 | `TR-BLD-02` | ST-BLD-01 → ST-BLD-02 | failure | message.created event | The agent's reply | partial (D4) |
 | `TR-BLD-03` | ST-BLD-02 → ST-BLD-01 | valid | Reply to the agent | The run continues | missing (D4) |
 | `TR-BLD-04` | ST-BLD-01 → ST-BLD-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
@@ -616,4 +616,4 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 | `TR-X-17` | GT-02 → GT-10 | prohibited | — | — | server-only: Cards from before 9 Dec exist only in Slack |
 | `TR-X-18` | GT-02 → GT-02 | prohibited | — | Composer disabled while a card waits, with the reason | missing (D4) |
 | `TR-X-19` | ST-TOR-03 → ST-TOR-03 | prohibited | Approve | Approve not offered while open items are due, with the items listed | missing (D2) |
-| `TR-X-20` | ST-PLN-07 → ST-PLN-07 | prohibited | — | Only the assigned person can answer (Question.assigneeIds); others can't submit | partial: Slack takes another person's answer as input instead of refusing it |
+| `TR-X-20` | ST-PLN-07 → ST-PLN-07 | prohibited | — | Only the assigned person can answer (Question.assigneeIds); others can't submit | partial: Slack takes another person's answer as input instead of refusing it. The assignee is the project's Project plan approver (agreed in #15) |

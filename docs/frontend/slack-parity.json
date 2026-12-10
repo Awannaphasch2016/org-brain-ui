@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Org Brain UI and the Slack app: the ISO workflow",
-    "source": "docs/reference/iso-slack-state-transitions.json (org-brain a73e46e, via #17)",
+    "source": "docs/reference/iso-slack-state-transitions.json (org-brain 6c31db7, via #17)",
     "issue": "#15",
     "statuses": {
       "mapped": "Org Brain UI has an element with the same logic today (mock).",
@@ -1187,7 +1187,7 @@
         "interaction": "—",
         "feedback": "—",
         "discrepancy": "D9",
-        "reason": "Duplicate ID in the reference: used both for \"Feature-issue plan rejected\" and \"Build set-up after approval\"; no web stage either way"
+        "reason": "No web stage for this step (ISO-1, D9)"
       }
     },
     {
@@ -1635,7 +1635,7 @@
       }
     },
     {
-      "id": "ST-ISS-07",
+      "id": "ST-ISS-08",
       "name": "Build set-up after approval",
       "web": {
         "status": "missing",
@@ -1643,7 +1643,7 @@
         "interaction": "—",
         "feedback": "—",
         "discrepancy": "D9",
-        "reason": "Duplicate ID in the reference: used both for \"Feature-issue plan rejected\" and \"Build set-up after approval\"; no web stage either way"
+        "reason": "No web stage: GitHub issues, hosting and database set up after the Feature-issue plan is approved"
       }
     },
     {
@@ -3861,7 +3861,7 @@
     },
     {
       "id": "TR-BLD-01",
-      "from": "ST-ISS-07",
+      "from": "ST-ISS-08",
       "to": "ST-BLD-01",
       "kind": "valid",
       "trigger": "Gate chain after the Feature-issue plan baseline is recorded",
@@ -4704,7 +4704,7 @@
     {
       "id": "TR-ISS-10",
       "from": "ST-ISS-05",
-      "to": "ST-ISS-07",
+      "to": "ST-ISS-08",
       "kind": "valid",
       "trigger": "Gate chain after the plan is recorded",
       "actor": "System",
@@ -5013,7 +5013,7 @@
         "element": "Conversation timeline → question card (question-card.tsx)",
         "interaction": "—",
         "feedback": "Only the assigned person can answer (Question.assigneeIds); others can't submit",
-        "reason": "Slack takes another person's answer as input instead of refusing it"
+        "reason": "Slack takes another person's answer as input instead of refusing it. The assignee is the project's Project plan approver (agreed in #15)"
       }
     }
   ]

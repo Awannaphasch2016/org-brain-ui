@@ -182,7 +182,7 @@ set("TR-X-14", "mapped", C.review, "—", "Decision buttons not shown for non-PM
 set("TR-X-16", "partial", C.toast, "Decision on a closed card", "Generic conflict toast", "D8");
 set("TR-X-17", "server-only", "—", "—", "—", undefined, "Cards from before 9 Dec exist only in Slack");
 set("TR-X-19", "missing", C.review, "Approve", "Approve not offered while open items are due, with the items listed", "D2");
-set("TR-X-20", "partial", C.question, "—", "Only the assigned person can answer (Question.assigneeIds); others can't submit", undefined, "Slack takes another person's answer as input instead of refusing it");
+set("TR-X-20", "partial", C.question, "—", "Only the assigned person can answer (Question.assigneeIds); others can't submit", undefined, "Slack takes another person's answer as input instead of refusing it. The assignee is the project's Project plan approver (agreed in #15)");
 set("TR-X-18", "missing", "Conversation composer (new)", "—", "Composer disabled while a card waits, with the reason", "D4");
 
 // ISO steps
@@ -229,7 +229,7 @@ set("ST-TST-09", "missing", `${where("TST")} → ${C.review}`, "—", "\"Approve
 set("ST-UAT-08", "mapped", `${where("UAT")} → ${C.question}`, "Type the walkthrough link and sign-in details", "Question card (free text)", undefined, "Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field");
 set("ST-REL-08", "missing", "—", "—", "—", "D9", "No Release stage; the web's scope statement also says it never deploys to production");
 set("ST-CLS-08", "missing", "—", "—", "—", "D9", noStage());
-set("ST-ISS-07", "missing", "—", "—", "—", "D9", "Duplicate ID in the reference: used both for \"Feature-issue plan rejected\" and \"Build set-up after approval\"; no web stage either way");
+set("ST-ISS-08", "missing", "—", "—", "—", "D9", "No web stage: GitHub issues, hosting and database set up after the Feature-issue plan is approved");
 
 for (const t of slack.transitions) {
   if (m[t.id]) continue;
@@ -250,7 +250,7 @@ for (const t of slack.transitions) {
     "03>07": ["missing", "Reject dialog (new)", "Reject with a reason, after confirming", "Project stops; nothing merged", "D1"],
   }[k];
   if (map) set(t.id, map[0], `${W} → ${map[1]}`, map[2], map[3], map[4], STEPS[code].note);
-  else if ((a && a[2] === "05") || /^(SU-13|ST-ISS-07)$/.test(t.from))
+  else if ((a && a[2] === "05") || /^(SU-13|ST-ISS-08)$/.test(t.from))
     set(t.id, "partial", `${W} → stage tracker`, "stage.updated event", "The stage becomes active and its run starts", "D11");
 }
 set("TR-TOR-10", "missing", C.run, "—", "\"The first step did not start\" with Try again", "D3");
@@ -304,7 +304,7 @@ const count = (list) => list.reduce((a, x) => ((a[x.web.status] = (a[x.web.statu
 const out = {
   meta: {
     title: "Org Brain UI and the Slack app: the ISO workflow",
-    source: "docs/reference/iso-slack-state-transitions.json (org-brain a73e46e, via #17)",
+    source: "docs/reference/iso-slack-state-transitions.json (org-brain 6c31db7, via #17)",
     issue: "#15",
     statuses: {
       mapped: "Org Brain UI has an element with the same logic today (mock).",
@@ -339,7 +339,7 @@ for (const [k, v] of Object.entries(out.meta.statuses))
   lines.push(`| ${k} | ${v} | ${out.meta.counts.states[k] || 0} | ${out.meta.counts.transitions[k] || 0} |`);
 lines.push(
   "",
-  `${DECISION}. Web stages are matched to ISO steps as TOR → Intake, Project plan → Planning, Requirements (SRS) → Requirements, Architecture → Design, Build → Implementation, Testing → Testing, UAT → UAT. Feature-issue plan, Release and Closure have no web stage; CI/CD and Developer Handoff have no ISO step. The reference uses \`ST-ISS-07\` for two different states; see that row.`,
+  `${DECISION}. Web stages are matched to ISO steps as TOR → Intake, Project plan → Planning, Requirements (SRS) → Requirements, Architecture → Design, Build → Implementation, Testing → Testing, UAT → UAT. Feature-issue plan, Release and Closure have no web stage; CI/CD and Developer Handoff have no ISO step.`,
   "",
   "## Discrepancies",
   "",
