@@ -1,29 +1,27 @@
-// Builds docs/frontend/slack-parity.{json,md} from the Slack reference
-// model and the hand-written web mapping below.
-// Usage: node scripts/uiux/build-state-mapping.mjs [slack.json] [outDir]
+// Builds docs/frontend/slack-parity.{json,md}: the Slack app's ISO workflow
+// (docs/reference/iso-slack-state-transitions.json) mapped to Org Brain UI.
+// Usage: node scripts/parity/build-slack-parity.mjs [iso.json] [outDir]
 import fs from "node:fs";
 import path from "node:path";
 
-const [, , slackPath = "docs/reference/uiux-slack-state-transitions.json", outDir = "docs/frontend"] = process.argv;
+const [, , slackPath = "docs/reference/iso-slack-state-transitions.json", outDir = "docs/frontend"] = process.argv;
 const slack = JSON.parse(fs.readFileSync(slackPath, "utf8"));
 
-const PENDING = "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow";
-const ISO_PENDING = "Mapped once Org Brain shares the ISO workflow's state model";
-const DECISION = "Org Brain UI implements the ISO workflow, not UI/UX v1 or v2 (owner, 10 Dec; #15). The UI/UX-specific groups are listed so every ID appears, but are not implemented. The ISO workflow's own steps are mapped when Org Brain shares the ISO state model";
+const DECISION = "Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the web has no stage for are marked missing with ISO-1 until the owner decides how the web aligns to the ten ISO steps";
 
 // ---------------------------------------------------------------------------
 // Discrepancies between Org Brain UI today and the Slack logic.
 // ---------------------------------------------------------------------------
 const discrepancies = [
-  { id: "D1", title: "Three decisions, not two", ids: ["GT-04", "GT-07", "GT-08", "TR-GT-03", "TR-GT-07", "TR-GT-08", "PH-R"],
-    slack: "Approve; Request revision (reason; the agent revises the same pull request and a new card follows); Reject (reason; the pull request is closed and the project stops at PH-R, with no way back).",
+  { id: "D1", title: "Three decisions, not two", ids: ["GT-04", "GT-07", "GT-08", "TR-GT-03", "TR-GT-07", "TR-GT-08", "PH-R", "ST-*-07", "TR-*-09", "ST-PLN-08", "TR-L0-R01…R09"],
+    slack: "Approve; Request revision (reason; the agent revises the same pull request and a new card follows); Reject (reason; the pull request is closed and the project stops at PH-R, with no way back). On the Project plan, Reject draft closes the pull request without stopping the project (ST-PLN-08).",
     web: "Approve and Reject only. The web's Reject (reason required) means \"send back\": the AI revises and a new review round starts. There is no terminal reject and no PH-R state.",
     proposal: "Rename the web's Reject to Request revision, keeping its behaviour. Add a separate Reject that ends the project, behind a confirmation dialog that says nothing will be merged and there is no way back. Contract: ApprovalService.requestRevision(reviewId, reason) and reject(reviewId, reason); ReviewStatus gains revision_requested; ProjectStatus gains rejected.",
     action: "Raise as its own UI/UX issue (UI, contract and Figma change)." },
-  { id: "D2", title: "What gates Approve", ids: ["GT-01", "GT-03", "TR-GT-01", "TR-GT-02", "TR-X-06"],
-    slack: "Approve is disabled while the mandatory checks run (\"Checks running x of y\") and absent when one fails. A failed check sends the card back to the agent automatically, at most twice. The server refuses a forced Approve.",
+  { id: "D2", title: "What gates Approve", ids: ["GT-01", "GT-03", "TR-GT-01", "TR-GT-02", "TR-X-06", "TR-X-19"],
+    slack: "Approve is disabled while the mandatory checks run (\"Checks running x of y\") and absent when one fails. A failed check sends the card back to the agent automatically, at most twice. The server refuses a forced Approve, and refuses Approve while open items are due by the gate (TR-X-19).",
     web: "Verification results are shown, but they don't gate Approve. Approve is gated on something Slack doesn't have: every required document has been opened.",
-    proposal: "Gate Approve on the checks, as Slack does, through a server-computed ReviewerContext.approveBlockedBy (checks_running | checks_failed | documents_unopened). Keep the document-opened rule only if the owner wants it on both channels; otherwise drop it, since parity means the same guards.",
+    proposal: "Gate Approve on the checks and on open items, as Slack does, through a server-computed ReviewerContext.approveBlockedBy (checks_running | checks_failed | open_items, each with details); today's Review.unresolvedIssues becomes the open-items list. Keep the document-opened rule only if the owner wants it on both channels; otherwise drop it, since parity means the same guards.",
     action: "Ask the owner (keep or drop the document-opened rule); the contract change follows." },
   { id: "D3", title: "Agent runs have no stalled, failed or retry states", ids: ["AR-04", "AR-05", "AR-08", "TR-AR-05", "TR-AR-06", "TR-AR-07", "TR-AR-08", "TR-AR-12", "TR-AR-13"],
     slack: "A run with no activity for 10 minutes shows \"may have stopped\" with Check now; a failed turn shows the error with Try again; a run that can't tell its project stops before doing anything, with Try again.",
@@ -55,16 +53,26 @@ const discrepancies = [
     web: "A superseded review shows as superseded. A decision on a closed review fails with the generic conflict toast \"This conflicts with the current state\". Repeats aren't de-duplicated by key.",
     proposal: "A conflict reason code (card_closed | card_replaced) with Slack's wording, a link that scrolls to the newest card, and an idempotency key on every decision.",
     action: "Fix in the UI with the contract work." },
-  { id: "D9", title: "Release and Closure have no web stage (see ISO-1)", ids: ["RL-01", "RL-02", "RL-03", "RL-04", "RL-05", "RL-06", "CL-01", "CL-02", "CL-03", "CL-04", "CL-05", "CL-06"],
-    slack: "Release is a design hand-over record (nothing is built or deployed). Closure verifies every earlier baseline, and only a PM approves it.",
-    web: "The nine stages end with CI/CD and Developer Handoff, which do something different (credentials, publication). The shared card and agent-run components would render both steps, but no stage exists to hold them.",
-    proposal: "Follows the owner's model decision.",
+  { id: "D9", title: "Steps the web has no stage for (see ISO-1)", ids: ["PH-ISS", "PH-REL", "PH-CLS", "ST-ISS-*", "ST-REL-*", "ST-CLS-*"],
+    slack: "Feature-issue plan (GitHub issues, then hosting and database set up), Release (release notes, then the production deployment) and Closure (PM only, closes the project) are steps with their own cards.",
+    web: "The nine stages have no Feature-issue plan, Release or Closure. CI/CD and Developer Handoff do something different (credentials, publication), and the web's scope statement says it never makes a production release.",
+    proposal: "Follows ISO-1. The shared card and agent-run components would render these steps once they exist.",
     action: "Waits for the owner's decision." },
   { id: "D10", title: "Help is private messages in Slack", ids: ["TR-HP-01", "TR-HP-02", "TR-HP-03", "TR-HP-04", "TR-HP-05", "TR-HP-06"],
     slack: "/help answers privately with the step, who may continue or approve, and what happens next.",
     web: "No help command. Screens show the stage and the reviewers, but not \"You cannot approve this step. Who can: …\".",
     proposal: "No help command on the web. Put the same facts where they apply: a line on every card saying whether you can act and who can; and a \"nothing waits for anyone\" line on a completed project.",
     action: "Fix in the UI (copy and one line per card)." },
+  { id: "D11", title: "No recording step after Approve", ids: ["ST-*-05", "ST-*-06", "TR-*-08"],
+    slack: "After Approve, Org Brain merges the step's pull request, then a recording pull request marks the step approved in project.yaml. The next step starts only when that merges. If its check fails within 5 minutes, the step shows \"recording blocked\" and nothing starts.",
+    web: "Approve moves straight to the next stage. There is no \"approved, recording\" or \"recording blocked\" state.",
+    proposal: "A stage substate recording | recording_blocked on StageView, shown on the approved card (\"Recording the baseline…\" / \"Recording blocked: CI <state>\"), with the stage tracker advancing only when recording completes.",
+    action: "Contract and UI change once the API is agreed in #16." },
+  { id: "D12", title: "No defect-fix loop from Testing back to Build", ids: ["TR-L0-13", "ST-TST-09", "TR-TST-12", "TR-TST-13", "ST-BLD-09", "TR-BLD-11"],
+    slack: "Approving Testing while the report has open major or critical code defects records Build and Testing as needs-review and starts a defect-fix build; Testing runs again after it.",
+    web: "Stages only move forward. A completed stage never becomes active again.",
+    proposal: "Allow a completed stage to re-open as a new round (StageView.round, with the earlier rounds kept read-only), and show the loop on the stage tracker (Implementation → Testing again).",
+    action: "Contract and UI change; needs a Figma update for the stage tracker." },
   ...[
     ["ISO-1", "Steps", "Ten steps, each an agent run ending in an approval card: TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing, UAT, Release, Closure.", "Nine stages: Intake, Planning, Requirements, Design, Implementation, Testing, UAT, CI/CD, Handoff. Missing: Feature-issue plan, Release, Closure. Web-only: CI/CD."],
     ["ISO-2", "Design step", "Architecture is a document; a change is Request revision on its card.", "Design is a prototype with a preview; people give instructions on selected components."],
@@ -152,17 +160,6 @@ set("TR-SU-26", "partial", C.wizard, "Create with a taken name", "Inline \"dupli
 set("TR-SU-28", "mapped", C.wizard, "Cancel / leave the wizard", "Nothing is created (the wizard stores nothing before Create)");
 set("TR-SU-25", "mapped", C.wizard, "Cancel / leave the wizard", "Nothing is created");
 
-// Release, Closure
-for (const id of ["RL-01", "CL-01"]) set(id, "partial", C.run, "Check now when stalled", "Agent-run status line", "D9", "No Release or Closure stage in the nine-stage model");
-for (const id of ["RL-03", "CL-03"]) set(id, "partial", C.review, "Approve, Request revision, Reject", "Review card for the step", "D9", "No Release or Closure stage in the nine-stage model");
-for (const id of ["RL-02", "CL-02"]) set(id, "partial", C.status, "Reply in the composer (CL-02)", "The agent's reply naming the reason", "D9");
-for (const id of ["RL-04", "CL-04"]) set(id, "partial", C.review, "—", "Card closed with the revision reason", "D1");
-for (const id of ["RL-05", "CL-05"]) set(id, "partial", C.review, "—", "Card Approved; next step starts", "D9");
-for (const id of ["RL-06", "CL-06"]) set(id, "missing", C.review, "—", "Rejected, nothing merged", "D1");
-for (const t of slack.transitions.filter((t) => /^TR-(RL|CL)-/.test(t.id)))
-  if (!m[t.id]) set(t.id, "partial", t.to.startsWith("CL-01") || t.to === "PH-5" ? C.status : C.review, "As the shared card and run transitions", "As the shared card and run transitions", "D9");
-for (const id of ["TR-RL-11", "TR-CL-11"]) set(id, "missing", "Reject dialog (new)", "Reject with a reason", "Rejected, nothing merged", "D1");
-
 // Help and typed messages
 set("TR-HP-01", "partial", "Home page and Waiting on You", "Open the app", "Projects and what waits for you", "D10");
 set("TR-HP-02", "missing", C.wizard, "—", "\"Who may continue\" line on the setup step", "D10");
@@ -181,20 +178,120 @@ set("TR-X-05", "missing", C.wizard + " (Team step)", "—", "Locked tick with \"
 set("TR-X-06", "missing", C.review, "—", "Approve not offered until checks pass; the server refuses", "D2");
 set("TR-X-07", "mapped", C.review, "—", "Decision buttons not shown (canDecide false); the server refuses", "D6");
 set("TR-X-08", "partial", C.review, "Double-click a decision", "Buttons disabled while sending; no idempotency key", "D8");
-set("TR-X-09", "server-only", "—", "—", "—", undefined, "Designer endpoint check, server to server");
-set("TR-X-10", "server-only", "—", "—", "—", undefined, "Designer endpoint check, server to server");
-set("TR-X-11", "missing", C.run, "Start the design again", "Button disabled while a run starts; the server refuses a second run", undefined, PENDING);
-set("TR-X-12", "missing", C.review, "Request revision", "Refused with a reason while a design run is drawing", undefined, PENDING);
-set("TR-X-13", "server-only", "—", "—", "—", undefined, "Gate chain rule inside Org Brain");
 set("TR-X-14", "mapped", C.review, "—", "Decision buttons not shown for non-PMs (canDecide false)", "D6");
-set("TR-X-15", "server-only", "—", "—", "—", undefined, "Agent behaviour; nothing for the web to show");
 set("TR-X-16", "partial", C.toast, "Decision on a closed card", "Generic conflict toast", "D8");
 set("TR-X-17", "server-only", "—", "—", "—", undefined, "Cards from before 9 Dec exist only in Slack");
+set("TR-X-19", "missing", C.review, "Approve", "Approve not offered while open items are due, with the items listed", "D2");
+set("TR-X-20", "partial", C.question, "—", "Only the assigned person can answer (Question.assigneeIds); others can't submit", undefined, "Slack takes another person's answer as input instead of refusing it");
 set("TR-X-18", "missing", "Conversation composer (new)", "—", "Composer disabled while a card waits, with the reason", "D4");
 
-// Everything workflow-specific waits for the owner's decision.
+// ISO steps
+const STEPS = {
+  TOR: { stage: "intake", label: "Intake" },
+  PLN: { stage: "planning", label: "Planning" },
+  SRS: { stage: "requirements", label: "Requirements" },
+  ARC: { stage: "design", label: "Design", note: "the web's Design is a prototype, not an Architecture document (ISO-2)" },
+  ISS: null,
+  BLD: { stage: "implementation", label: "Implementation" },
+  TST: { stage: "testing", label: "Testing" },
+  UAT: { stage: "uat", label: "UAT" },
+  REL: null,
+  CLS: null,
+};
+const noStage = () => "No web stage for this step (ISO-1, D9)";
+const where = (code) => (STEPS[code] ? `Stage ${STEPS[code].label} (/projects/:id/stages/${STEPS[code].stage})` : "—");
+const stepRe = /^ST-([A-Z]+)-(\d\d)$/;
+const core = {
+  "01": ["partial", C.status, "—", "Stage active; status message and streaming reply", "D3"],
+  "02": ["partial", C.status, "—", "The agent's reply explaining why no card was opened", "D4"],
+  "03": ["partial", C.review, "Approve, Request revision, Reject", "Review card with the deliverable and verification", "D2"],
+  "04": ["partial", C.review, "—", "Card shows the reason; a new round follows", "D1"],
+  "05": ["partial", C.review, "—", "Card Approved; the stage tracker moves on at once", "D11"],
+  "06": ["missing", C.review, "—", "\"Recording blocked\" on the approved card", "D11"],
+  "07": ["missing", C.review, "—", "Rejected, nothing merged; the project stops", "D1"],
+};
+for (const s of slack.states) {
+  const mm = s.id.match(stepRe);
+  if (!mm) continue;
+  const [, code, n] = mm;
+  if (!STEPS[code]) { set(s.id, "missing", "—", "—", "—", "D9", noStage()); continue; }
+  const c = core[n];
+  if (c && !(code === "PLN" && n === "07")) set(s.id, c[0], `${where(code)} → ${c[1]}`, c[2], c[3], c[4], STEPS[code].note);
+}
+set("ST-TOR-08", "missing", C.run, "Try again", "\"The first step did not start\" with Try again", "D3", "Slack recovers by a mention in the thread");
+set("ST-TOR-09", "mapped", `${where("TOR")} → ${C.question}`, "Choose an option or type the answer; Submit", "Question cards, grouped; Waiting on You lists them");
+set("ST-PLN-07", "mapped", `${where("PLN")} → ${C.question}`, "The assigned approver answers", "Question card assigned to one person", undefined, "See TR-X-20 for answers from someone else");
+set("ST-PLN-08", "missing", `${where("PLN")} → ${C.review}`, "Reject draft with a reason", "Card closed; the planner makes a fresh draft", "D1", "Slack posts nothing here (suspected gap on the Slack side)");
+set("ST-BLD-08", "partial", `${where("BLD")} → ${C.review}`, "Wait, or decide on the card", "Verification list on the card; no \"reviewing build #N\" line", "D3");
+set("ST-BLD-09", "missing", `${where("BLD")} → ${C.run}`, "—", "\"Defect-fix build\" round of Implementation", "D12");
+set("ST-TST-08", "missing", `${where("TST")} → ${C.run}`, "—", "\"Waiting for browser verification, minute N of up to 30\"", "D3");
+set("ST-TST-09", "missing", `${where("TST")} → ${C.review}`, "—", "\"Approved with open defects; a fix build runs next\"", "D12");
+set("ST-UAT-08", "mapped", `${where("UAT")} → ${C.question}`, "Type the walkthrough link and sign-in details", "Question card (free text)", undefined, "Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field");
+set("ST-REL-08", "missing", "—", "—", "—", "D9", "No Release stage; the web's scope statement also says it never deploys to production");
+set("ST-CLS-08", "missing", "—", "—", "—", "D9", noStage());
+set("ST-ISS-07", "missing", "—", "—", "—", "D9", "Duplicate ID in the reference: used both for \"Feature-issue plan rejected\" and \"Build set-up after approval\"; no web stage either way");
+
+for (const t of slack.transitions) {
+  if (m[t.id]) continue;
+  const a = t.from.match(stepRe), b = t.to.match(stepRe);
+  const code = a && b && a[1] !== b[1] ? b[1] : (a || b || [])[1];
+  if (!code) continue;
+  if (!STEPS[code]) { set(t.id, "missing", "—", "—", "—", "D9", noStage()); continue; }
+  const k = a && b && a[1] === b[1] ? `${a[2]}>${b[2]}` : null;
+  const W = where(code);
+  const map = {
+    "01>02": ["partial", C.status, "message.created event", "The agent's reply", "D4"],
+    "02>01": ["missing", "Conversation composer (new)", "Reply to the agent", "The run continues", "D4"],
+    "01>03": ["mapped", C.review, "review.updated event", "Review card appears; Waiting on You lists it for reviewers"],
+    "03>04": ["partial", C.review, "Request revision (today: Reject) with a reason", "Card closed with the reason", "D1"],
+    "04>03": ["mapped", C.review, "review.updated event", "A new round card, with changes since the last round highlighted"],
+    "03>05": ["mapped", C.review, "Approve", "Card Approved"],
+    "05>06": ["missing", C.review, "stage.updated event", "\"Recording blocked\" on the card", "D11"],
+    "03>07": ["missing", "Reject dialog (new)", "Reject with a reason, after confirming", "Project stops; nothing merged", "D1"],
+  }[k];
+  if (map) set(t.id, map[0], `${W} → ${map[1]}`, map[2], map[3], map[4], STEPS[code].note);
+  else if ((a && a[2] === "05") || /^(SU-13|ST-ISS-07)$/.test(t.from))
+    set(t.id, "partial", `${W} → stage tracker`, "stage.updated event", "The stage becomes active and its run starts", "D11");
+}
+set("TR-TOR-10", "missing", C.run, "—", "\"The first step did not start\" with Try again", "D3");
+set("TR-TOR-11", "missing", C.run, "Try again", "The run starts", "D3");
+set("TR-TOR-12", "mapped", C.question, "question.updated event", "Question card appears");
+set("TR-TOR-13", "mapped", C.question, "Choose an option or type the answer; Submit", "Card shows the answer; the run continues");
+set("TR-PLN-09", "missing", "Reject draft dialog (new)", "Reject draft with a reason", "Card closed; a new draft follows", "D1");
+set("TR-PLN-10", "mapped", C.question, "question.updated event", "Question card assigned to the pinned approver");
+set("TR-PLN-11", "mapped", C.question, "The assigned approver submits", "Card shows the answer; the run continues");
+set("TR-BLD-10", "partial", C.review, "review.updated event", "Card without a review line; no follow-up review message", "D3");
+set("TR-BLD-11", "missing", C.review, "review.updated event", "Card for the defect-fix round", "D12");
+set("TR-TST-10", "missing", C.run, "run.updated event", "\"Waiting for browser verification\"", "D3");
+set("TR-TST-11", "missing", C.review, "review.updated event", "Card shows the verification result, or that it was still running", "D3");
+set("TR-TST-12", "missing", C.review, "Approve with open defects", "\"Approved with open defects; a fix build runs next\"", "D12");
+set("TR-TST-13", "missing", "Stage tracker", "stage.updated event", "Implementation active again for a fix round", "D12");
+set("TR-UAT-10", "mapped", C.question, "question.updated event", "Question card asking for the walkthrough link and sign-in");
+set("TR-UAT-11", "mapped", C.question, "Submit the answer", "Card shows the answer; the run continues");
+
+// Lifecycle
+set("PH-0", "mapped", "Home page", "—", "No projects yet; New project");
+set("PH-1", "partial", C.wizard, "—", "The wizard's steps", "D5");
+for (const [code, ph] of Object.entries({ TOR: "PH-TOR", PLN: "PH-PLN", SRS: "PH-SRS", ARC: "PH-ARC", ISS: "PH-ISS", BLD: "PH-BLD", TST: "PH-TST", UAT: "PH-UAT", REL: "PH-REL", CLS: "PH-CLS" }))
+  if (STEPS[code]) set(ph, STEPS[code].note ? "partial" : "mapped", `Stage tracker → ${STEPS[code].label}`, "—", "Active stage highlighted", STEPS[code].note ? "ISO-2" : undefined, STEPS[code].note);
+  else set(ph, "missing", "Stage tracker", "—", "—", "D9", noStage());
+set("PH-X", "mapped", C.wizard, "Cancel / leave", "Nothing is created");
+set("PH-R", "missing", "Project page", "—", "\"Rejected at <stage>. Nothing was merged.\" Project read-only", "D1");
+set("PH-5", "partial", "Project page (completed)", "—", "Project Completed after Developer Handoff; Org Brain completes after Closure", "D9");
+for (const t of slack.transitions.filter((t) => t.id.startsWith("TR-L0-"))) {
+  if (m[t.id]) continue;
+  const to = m[t.to], from = m[t.from];
+  if (/^TR-L0-R/.test(t.id)) set(t.id, "missing", "Reject dialog (new)", "Reject on the card", "Project stops", from && from.status === "missing" ? "D9" : "D1");
+  else if (t.to === "PH-1") set(t.id, "partial", C.wizard, "New project", "Wizard opens", "D5");
+  else if (t.to === "PH-X") set(t.id, "mapped", C.wizard, "Cancel / leave", "Nothing is created");
+  else if (t.id === "TR-L0-13") set(t.id, "missing", "Stage tracker", "—", "Implementation active again for a fix round", "D12");
+  else if (to && from && to.status !== "missing" && from.status !== "missing") set(t.id, "mapped", "Stage tracker", "Approve on the card", "The next stage becomes active");
+  else set(t.id, "missing", "Stage tracker", "—", "—", "D9", "One end of this transition has no web stage (ISO-1)");
+}
+
+// Everything else is missing.
 for (const x of [...slack.states, ...slack.transitions])
-  if (!m[x.id]) set(x.id, "missing", "—", "—", "—", undefined, /^(TR-)?(PH|L0)-/.test(x.id) || x.id === "PH-R" ? ISO_PENDING : PENDING);
+  if (!m[x.id]) set(x.id, "missing", "—", "—", "—", undefined, "Not mapped yet");
 
 // ---------------------------------------------------------------------------
 const states = slack.states.map((s) => ({ id: s.id, name: s.name, workflows: s.workflows, web: m[s.id] }));
@@ -206,8 +303,8 @@ const transitions = slack.transitions.map((t) => ({
 const count = (list) => list.reduce((a, x) => ((a[x.web.status] = (a[x.web.status] || 0) + 1), a), {});
 const out = {
   meta: {
-    title: "Org Brain UI and the Slack app: shared workflow logic",
-    source: "docs/reference/uiux-slack-state-transitions.json (org-brain 261c2b5, via #17)",
+    title: "Org Brain UI and the Slack app: the ISO workflow",
+    source: "docs/reference/iso-slack-state-transitions.json (org-brain a73e46e, via #17)",
     issue: "#15",
     statuses: {
       mapped: "Org Brain UI has an element with the same logic today (mock).",
@@ -229,9 +326,9 @@ const esc = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
 const lines = [];
 lines.push(`# ${out.meta.title}`, "");
 lines.push(
-  "This maps every state and transition in the Slack app's UI/UX state-transition file to Org Brain UI, for issue #15. The IDs, triggers, actors, guards, effects and failure targets come unchanged from the Slack reference copy in [`docs/reference/uiux-slack-state-transitions.md`](../reference/uiux-slack-state-transitions.md). This file only adds the web side: which screen or control shows the state, the web interaction that triggers the transition, and how the person learns the outcome.",
+  "This maps every state and transition of the Slack app's ISO workflow to Org Brain UI, for issue #15. The IDs, triggers, actors, guards, effects and failure targets come unchanged from the Slack reference copy in [`docs/reference/iso-slack-state-transitions.md`](../reference/iso-slack-state-transitions.md). This file only adds the web side: which screen or control shows the state, the web interaction that triggers the transition, and how the person learns the outcome.",
   "",
-  "Generated, with `slack-parity.json` beside it, by `node scripts/uiux/build-state-mapping.mjs`. Edit the mapping in that script, not these files.",
+  "Generated, with `slack-parity.json` beside it, by `node scripts/parity/build-slack-parity.mjs`. Edit the mapping in that script, not these files.",
   "",
   "## Status",
   "",
@@ -242,7 +339,7 @@ for (const [k, v] of Object.entries(out.meta.statuses))
   lines.push(`| ${k} | ${v} | ${out.meta.counts.states[k] || 0} | ${out.meta.counts.transitions[k] || 0} |`);
 lines.push(
   "",
-  `${DECISION}. The shared groups (setup, approval cards, agent runs, Release, Closure, help, typed messages and refused actions) are used by the ISO workflow too, and are mapped in full.`,
+  `${DECISION}. Web stages are matched to ISO steps as TOR → Intake, Project plan → Planning, Requirements (SRS) → Requirements, Architecture → Design, Build → Implementation, Testing → Testing, UAT → UAT. Feature-issue plan, Release and Closure have no web stage; CI/CD and Developer Handoff have no ISO step. The reference uses \`ST-ISS-07\` for two different states; see that row.`,
   "",
   "## Discrepancies",
   "",
@@ -255,8 +352,10 @@ for (const g of slack.groups) {
   lines.push(`## ${g.title}`, "");
   if (g.states.length) {
     lines.push("| State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |", "|---|---|---|---|---|---|");
+    const seen = {};
     for (const id of g.states) {
-      const s = states.find((x) => x.id === id);
+      seen[id] = (seen[id] || 0) + 1;
+      const s = states.filter((x) => x.id === id)[seen[id] - 1] || states.find((x) => x.id === id);
       const w = s.web;
       lines.push(`| \`${id}\` | ${esc(s.name)} | ${esc(w.element)} | ${esc(w.interaction)} | ${esc(w.feedback)} | ${w.status}${w.discrepancy ? ` (${w.discrepancy})` : ""}${w.reason ? `: ${esc(w.reason)}` : ""} |`);
     }

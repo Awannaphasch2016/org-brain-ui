@@ -1,37 +1,37 @@
-# Org Brain UI and the Slack app: shared workflow logic
+# Org Brain UI and the Slack app: the ISO workflow
 
-This maps every state and transition in the Slack app's UI/UX state-transition file to Org Brain UI, for issue #15. The IDs, triggers, actors, guards, effects and failure targets come unchanged from the Slack reference copy in [`docs/reference/uiux-slack-state-transitions.md`](../reference/uiux-slack-state-transitions.md). This file only adds the web side: which screen or control shows the state, the web interaction that triggers the transition, and how the person learns the outcome.
+This maps every state and transition of the Slack app's ISO workflow to Org Brain UI, for issue #15. The IDs, triggers, actors, guards, effects and failure targets come unchanged from the Slack reference copy in [`docs/reference/iso-slack-state-transitions.md`](../reference/iso-slack-state-transitions.md). This file only adds the web side: which screen or control shows the state, the web interaction that triggers the transition, and how the person learns the outcome.
 
-Generated, with `slack-parity.json` beside it, by `node scripts/uiux/build-state-mapping.mjs`. Edit the mapping in that script, not these files.
+Generated, with `slack-parity.json` beside it, by `node scripts/parity/build-slack-parity.mjs`. Edit the mapping in that script, not these files.
 
 ## Status
 
 | Status | Meaning | States | Transitions |
 |---|---|---|---|
-| mapped | Org Brain UI has an element with the same logic today (mock). | 4 | 14 |
-| partial | An element exists but the logic or feedback differs; see its discrepancy. | 24 | 28 |
-| missing | Nothing on the web yet; the reason says why. | 73 | 124 |
-| server-only | Enforced inside Org Brain; nothing for the web to show. | 0 | 6 |
+| mapped | Org Brain UI has an element with the same logic today (mock). | 15 | 48 |
+| partial | An element exists but the logic or feedback differs; see its discrepancy. | 53 | 38 |
+| missing | Nothing on the web yet; the reason says why. | 61 | 115 |
+| server-only | Enforced inside Org Brain; nothing for the web to show. | 0 | 2 |
 
-Org Brain UI implements the ISO workflow, not UI/UX v1 or v2 (owner, 10 Dec; #15). The UI/UX-specific groups are listed so every ID appears, but are not implemented. The ISO workflow's own steps are mapped when Org Brain shares the ISO state model. The shared groups (setup, approval cards, agent runs, Release, Closure, help, typed messages and refused actions) are used by the ISO workflow too, and are mapped in full.
+Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the web has no stage for are marked missing with ISO-1 until the owner decides how the web aligns to the ten ISO steps. Web stages are matched to ISO steps as TOR → Intake, Project plan → Planning, Requirements (SRS) → Requirements, Architecture → Design, Build → Implementation, Testing → Testing, UAT → UAT. Feature-issue plan, Release and Closure have no web stage; CI/CD and Developer Handoff have no ISO step. The reference uses `ST-ISS-07` for two different states; see that row.
 
 ## Discrepancies
 
 ### D1. Three decisions, not two
 
-- **Slack:** Approve; Request revision (reason; the agent revises the same pull request and a new card follows); Reject (reason; the pull request is closed and the project stops at PH-R, with no way back).
+- **Slack:** Approve; Request revision (reason; the agent revises the same pull request and a new card follows); Reject (reason; the pull request is closed and the project stops at PH-R, with no way back). On the Project plan, Reject draft closes the pull request without stopping the project (ST-PLN-08).
 - **Org Brain UI today:** Approve and Reject only. The web's Reject (reason required) means "send back": the AI revises and a new review round starts. There is no terminal reject and no PH-R state.
 - **Proposal:** Rename the web's Reject to Request revision, keeping its behaviour. Add a separate Reject that ends the project, behind a confirmation dialog that says nothing will be merged and there is no way back. Contract: ApprovalService.requestRevision(reviewId, reason) and reject(reviewId, reason); ReviewStatus gains revision_requested; ProjectStatus gains rejected.
 - **Next:** Raise as its own UI/UX issue (UI, contract and Figma change).
-- **IDs:** `GT-04`, `GT-07`, `GT-08`, `TR-GT-03`, `TR-GT-07`, `TR-GT-08`, `PH-R`
+- **IDs:** `GT-04`, `GT-07`, `GT-08`, `TR-GT-03`, `TR-GT-07`, `TR-GT-08`, `PH-R`, `ST-*-07`, `TR-*-09`, `ST-PLN-08`, `TR-L0-R01…R09`
 
 ### D2. What gates Approve
 
-- **Slack:** Approve is disabled while the mandatory checks run ("Checks running x of y") and absent when one fails. A failed check sends the card back to the agent automatically, at most twice. The server refuses a forced Approve.
+- **Slack:** Approve is disabled while the mandatory checks run ("Checks running x of y") and absent when one fails. A failed check sends the card back to the agent automatically, at most twice. The server refuses a forced Approve, and refuses Approve while open items are due by the gate (TR-X-19).
 - **Org Brain UI today:** Verification results are shown, but they don't gate Approve. Approve is gated on something Slack doesn't have: every required document has been opened.
-- **Proposal:** Gate Approve on the checks, as Slack does, through a server-computed ReviewerContext.approveBlockedBy (checks_running | checks_failed | documents_unopened). Keep the document-opened rule only if the owner wants it on both channels; otherwise drop it, since parity means the same guards.
+- **Proposal:** Gate Approve on the checks and on open items, as Slack does, through a server-computed ReviewerContext.approveBlockedBy (checks_running | checks_failed | open_items, each with details); today's Review.unresolvedIssues becomes the open-items list. Keep the document-opened rule only if the owner wants it on both channels; otherwise drop it, since parity means the same guards.
 - **Next:** Ask the owner (keep or drop the document-opened rule); the contract change follows.
-- **IDs:** `GT-01`, `GT-03`, `TR-GT-01`, `TR-GT-02`, `TR-X-06`
+- **IDs:** `GT-01`, `GT-03`, `TR-GT-01`, `TR-GT-02`, `TR-X-06`, `TR-X-19`
 
 ### D3. Agent runs have no stalled, failed or retry states
 
@@ -81,13 +81,13 @@ Org Brain UI implements the ISO workflow, not UI/UX v1 or v2 (owner, 10 Dec; #15
 - **Next:** Fix in the UI with the contract work.
 - **IDs:** `GT-09`, `GT-10`, `TR-GT-09`, `TR-X-16`, `TR-X-17`, `TR-X-08`
 
-### D9. Release and Closure have no web stage (see ISO-1)
+### D9. Steps the web has no stage for (see ISO-1)
 
-- **Slack:** Release is a design hand-over record (nothing is built or deployed). Closure verifies every earlier baseline, and only a PM approves it.
-- **Org Brain UI today:** The nine stages end with CI/CD and Developer Handoff, which do something different (credentials, publication). The shared card and agent-run components would render both steps, but no stage exists to hold them.
-- **Proposal:** Follows the owner's model decision.
+- **Slack:** Feature-issue plan (GitHub issues, then hosting and database set up), Release (release notes, then the production deployment) and Closure (PM only, closes the project) are steps with their own cards.
+- **Org Brain UI today:** The nine stages have no Feature-issue plan, Release or Closure. CI/CD and Developer Handoff do something different (credentials, publication), and the web's scope statement says it never makes a production release.
+- **Proposal:** Follows ISO-1. The shared card and agent-run components would render these steps once they exist.
 - **Next:** Waits for the owner's decision.
-- **IDs:** `RL-01`, `RL-02`, `RL-03`, `RL-04`, `RL-05`, `RL-06`, `CL-01`, `CL-02`, `CL-03`, `CL-04`, `CL-05`, `CL-06`
+- **IDs:** `PH-ISS`, `PH-REL`, `PH-CLS`, `ST-ISS-*`, `ST-REL-*`, `ST-CLS-*`
 
 ### D10. Help is private messages in Slack
 
@@ -96,6 +96,22 @@ Org Brain UI implements the ISO workflow, not UI/UX v1 or v2 (owner, 10 Dec; #15
 - **Proposal:** No help command on the web. Put the same facts where they apply: a line on every card saying whether you can act and who can; and a "nothing waits for anyone" line on a completed project.
 - **Next:** Fix in the UI (copy and one line per card).
 - **IDs:** `TR-HP-01`, `TR-HP-02`, `TR-HP-03`, `TR-HP-04`, `TR-HP-05`, `TR-HP-06`
+
+### D11. No recording step after Approve
+
+- **Slack:** After Approve, Org Brain merges the step's pull request, then a recording pull request marks the step approved in project.yaml. The next step starts only when that merges. If its check fails within 5 minutes, the step shows "recording blocked" and nothing starts.
+- **Org Brain UI today:** Approve moves straight to the next stage. There is no "approved, recording" or "recording blocked" state.
+- **Proposal:** A stage substate recording | recording_blocked on StageView, shown on the approved card ("Recording the baseline…" / "Recording blocked: CI <state>"), with the stage tracker advancing only when recording completes.
+- **Next:** Contract and UI change once the API is agreed in #16.
+- **IDs:** `ST-*-05`, `ST-*-06`, `TR-*-08`
+
+### D12. No defect-fix loop from Testing back to Build
+
+- **Slack:** Approving Testing while the report has open major or critical code defects records Build and Testing as needs-review and starts a defect-fix build; Testing runs again after it.
+- **Org Brain UI today:** Stages only move forward. A completed stage never becomes active again.
+- **Proposal:** Allow a completed stage to re-open as a new round (StageView.round, with the earlier rounds kept read-only), and show the loop on the stage tracker (Implementation → Testing again).
+- **Next:** Contract and UI change; needs a Figma update for the stage tracker.
+- **IDs:** `TR-L0-13`, `ST-TST-09`, `TR-TST-12`, `TR-TST-13`, `ST-BLD-09`, `TR-BLD-11`
 
 ### ISO-1. Steps
 
@@ -149,32 +165,49 @@ Org Brain UI implements the ISO workflow, not UI/UX v1 or v2 (owner, 10 Dec; #15
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `PH-0` | No project | — | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `PH-1` | Setup | — | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `PH-S` | Requirements (SRS) | — | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `PH-2` | UI/UX design | — | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `PH-3` | Release | — | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `PH-4` | Closure | — | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `PH-5` | Complete | — | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `PH-X` | Setup cancelled | — | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `PH-R` | Rejected at a gate | — | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
+| `PH-0` | No project | Home page | — | No projects yet; New project | mapped |
+| `PH-1` | Setup | New project wizard (create-project-wizard.tsx) | — | The wizard's steps | partial (D5) |
+| `PH-TOR` | TOR | Stage tracker → Intake | — | Active stage highlighted | mapped |
+| `PH-PLN` | Project plan | Stage tracker → Planning | — | Active stage highlighted | mapped |
+| `PH-SRS` | Requirements (SRS) | Stage tracker → Requirements | — | Active stage highlighted | mapped |
+| `PH-ARC` | Architecture | Stage tracker → Design | — | Active stage highlighted | partial (ISO-2): the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `PH-ISS` | Feature-issue plan | Stage tracker | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `PH-BLD` | Build | Stage tracker → Implementation | — | Active stage highlighted | mapped |
+| `PH-TST` | Testing | Stage tracker → Testing | — | Active stage highlighted | mapped |
+| `PH-UAT` | User acceptance (UAT) | Stage tracker → UAT | — | Active stage highlighted | mapped |
+| `PH-REL` | Release | Stage tracker | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `PH-CLS` | Closure | Stage tracker | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `PH-X` | Setup cancelled | New project wizard (create-project-wizard.tsx) | Cancel / leave | Nothing is created | mapped |
+| `PH-R` | Rejected at a gate | Project page | — | "Rejected at <stage>. Nothing was merged." Project read-only | missing (D1) |
+| `PH-5` | Complete | Project page (completed) | — | Project Completed after Developer Handoff; Org Brain completes after Closure | partial (D9) |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-L0-01` | PH-0 → PH-1 | valid | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `TR-L0-02` | PH-1 → PH-2 | valid | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `TR-L0-03` | PH-2 → PH-3 | valid | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `TR-L0-04` | PH-3 → PH-4 | valid | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `TR-L0-05` | PH-4 → PH-5 | valid | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `TR-L0-06` | PH-1 → PH-X | valid | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `TR-L0-07` | PH-2 → PH-R | valid | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `TR-L0-08` | PH-3 → PH-R | valid | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `TR-L0-09` | PH-4 → PH-R | valid | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `TR-L0-10` | PH-1 → PH-S | valid | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `TR-L0-11` | PH-S → PH-2 | valid | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `TR-L0-12` | PH-S → PH-R | valid | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
+| `TR-L0-01` | PH-0 → PH-1 | valid | New project | Wizard opens | partial (D5) |
+| `TR-L0-02` | PH-1 → PH-TOR | valid | Approve on the card | The next stage becomes active | mapped |
+| `TR-L0-03` | PH-TOR → PH-PLN | valid | Approve on the card | The next stage becomes active | mapped |
+| `TR-L0-04` | PH-PLN → PH-SRS | valid | Approve on the card | The next stage becomes active | mapped |
+| `TR-L0-05` | PH-SRS → PH-ARC | valid | Approve on the card | The next stage becomes active | mapped |
+| `TR-L0-06` | PH-ARC → PH-ISS | valid | — | — | missing (D9): One end of this transition has no web stage (ISO-1) |
+| `TR-L0-07` | PH-ISS → PH-BLD | valid | — | — | missing (D9): One end of this transition has no web stage (ISO-1) |
+| `TR-L0-08` | PH-BLD → PH-TST | valid | Approve on the card | The next stage becomes active | mapped |
+| `TR-L0-09` | PH-TST → PH-UAT | valid | Approve on the card | The next stage becomes active | mapped |
+| `TR-L0-10` | PH-UAT → PH-REL | valid | — | — | missing (D9): One end of this transition has no web stage (ISO-1) |
+| `TR-L0-11` | PH-REL → PH-CLS | valid | — | — | missing (D9): One end of this transition has no web stage (ISO-1) |
+| `TR-L0-12` | PH-CLS → PH-5 | valid | — | — | missing (D9): One end of this transition has no web stage (ISO-1) |
+| `TR-L0-13` | PH-TST → PH-BLD | valid | — | Implementation active again for a fix round | missing (D12) |
+| `TR-L0-14` | PH-1 → PH-X | valid | Cancel / leave | Nothing is created | mapped |
+| `TR-L0-R01` | PH-TOR → PH-R | valid | Reject on the card | Project stops | missing (D1) |
+| `TR-L0-R02` | PH-SRS → PH-R | valid | Reject on the card | Project stops | missing (D1) |
+| `TR-L0-R03` | PH-ARC → PH-R | valid | Reject on the card | Project stops | missing (D1) |
+| `TR-L0-R04` | PH-ISS → PH-R | valid | Reject on the card | Project stops | missing (D9) |
+| `TR-L0-R05` | PH-BLD → PH-R | valid | Reject on the card | Project stops | missing (D1) |
+| `TR-L0-R06` | PH-TST → PH-R | valid | Reject on the card | Project stops | missing (D1) |
+| `TR-L0-R07` | PH-UAT → PH-R | valid | Reject on the card | Project stops | missing (D1) |
+| `TR-L0-R08` | PH-REL → PH-R | valid | Reject on the card | Project stops | missing (D9) |
+| `TR-L0-R09` | PH-CLS → PH-R | valid | Reject on the card | Project stops | missing (D9) |
 
-## Setup (both workflows)
+## Setup
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
@@ -182,9 +215,9 @@ Org Brain UI implements the ISO workflow, not UI/UX v1 or v2 (owner, 10 Dec; #15
 | `SU-01` | Checking connections | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
 | `SU-02` | Connections blocked | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
 | `SU-03` | Choosing the workflow | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
-| `SU-04` | Waiting for the brief | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
-| `SU-05` | Brief received | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
-| `SU-06` | Brief refused | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
+| `SU-04` | Waiting for the terms of reference | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
+| `SU-05` | Terms of reference received | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
+| `SU-06` | Terms of reference refused | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
 | `SU-07` | Team and approvals | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
 | `SU-08` | One member's approvals | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
 | `SU-09` | Ready to create | New project wizard (create-project-wizard.tsx) → Details step | Name field | Inline name errors (required, format, duplicate) | partial (D5) |
@@ -192,8 +225,8 @@ Org Brain UI implements the ISO workflow, not UI/UX v1 or v2 (owner, 10 Dec; #15
 | `SU-11` | Creating the project | New project wizard (create-project-wizard.tsx) | Create (button disabled while creating) | Spinner on Create | partial (D5) |
 | `SU-12` | Creation failed | New project wizard (create-project-wizard.tsx) | Create again | Error toast; the wizard keeps its data | partial (D5) |
 | `SU-13` | Project created | Project page | — | Redirect to the new project; stage 1 starts | partial (D5) |
-| `PH-0` | No project | — | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
-| `PH-X` | Setup cancelled | — | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
+| `PH-0` | No project | Home page | — | No projects yet; New project | mapped |
+| `PH-X` | Setup cancelled | New project wizard (create-project-wizard.tsx) | Cancel / leave | Nothing is created | mapped |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
@@ -226,191 +259,276 @@ Org Brain UI implements the ISO workflow, not UI/UX v1 or v2 (owner, 10 Dec; #15
 | `TR-SU-27` | SU-11 → SU-13 | valid | — | — | missing (D5): Follows the rebuilt setup |
 | `TR-SU-28` | SU-03 → PH-X | valid | Cancel / leave the wizard | Nothing is created (the wizard stores nothing before Create) | mapped |
 
-## UI/UX v2: Requirements (SRS)
+## Step: TOR
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `SR-01` | SRS start requested | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `SR-02` | SRS did not start | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `SR-03` | SRS agent running | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `SR-04` | SRS stopped without a card | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `SR-05` | SRS card | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `SR-06` | SRS revision requested | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `SR-07` | SRS revision not delivered | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `SR-08` | SRS approved, recording | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `SR-09` | SRS recording blocked | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `SR-10` | SRS rejected | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
+| `ST-TOR-01` | TOR running | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3) |
+| `ST-TOR-02` | TOR refused (no card) | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4) |
+| `ST-TOR-03` | TOR card | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-TOR-04` | TOR revision requested | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-TOR-05` | TOR approved, recording | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-TOR-06` | TOR recording blocked | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-TOR-07` | TOR rejected | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Rejected, nothing merged; the project stops | missing (D1) |
+| `ST-TOR-08` | TOR did not start | Conversation timeline → agent-run status line (new) | Try again | "The first step did not start" with Try again | missing (D3): Slack recovers by a mention in the thread |
+| `ST-TOR-09` | TOR interview | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → question card (question-card.tsx) | Choose an option or type the answer; Submit | Question cards, grouped; Waiting on You lists them | mapped |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-SR-01` | SU-13 → SR-01 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-SR-02` | SU-13 → SR-02 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-SR-03` | SR-01 → SR-03 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-SR-04` | SR-03 → SR-04 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-SR-05` | SR-03 → SR-05 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-SR-06` | SR-04 → SR-03 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-SR-07` | SR-05 → SR-06 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-SR-08` | SR-06 → SR-05 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-SR-09` | SR-05 → SR-08 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-SR-10` | SR-08 → SR-09 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-SR-11` | SR-05 → SR-10 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
+| `TR-TOR-01` | SU-13 → ST-TOR-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
+| `TR-TOR-02` | ST-TOR-01 → ST-TOR-02 | failure | message.created event | The agent's reply | partial (D4) |
+| `TR-TOR-03` | ST-TOR-02 → ST-TOR-01 | valid | Reply to the agent | The run continues | missing (D4) |
+| `TR-TOR-04` | ST-TOR-01 → ST-TOR-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
+| `TR-TOR-05` | ST-TOR-03 → ST-TOR-04 | valid | Request revision (today: Reject) with a reason | Card closed with the reason | partial (D1) |
+| `TR-TOR-06` | ST-TOR-04 → ST-TOR-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
+| `TR-TOR-07` | ST-TOR-03 → ST-TOR-05 | valid | Approve | Card Approved | mapped |
+| `TR-TOR-08` | ST-TOR-05 → ST-TOR-06 | failure | stage.updated event | "Recording blocked" on the card | missing (D11) |
+| `TR-TOR-09` | ST-TOR-03 → ST-TOR-07 | valid | Reject with a reason, after confirming | Project stops; nothing merged | missing (D1) |
+| `TR-TOR-10` | SU-13 → ST-TOR-08 | failure | — | "The first step did not start" with Try again | missing (D3) |
+| `TR-TOR-11` | ST-TOR-08 → ST-TOR-01 | valid | Try again | The run starts | missing (D3) |
+| `TR-TOR-12` | ST-TOR-01 → ST-TOR-09 | valid | question.updated event | Question card appears | mapped |
+| `TR-TOR-13` | ST-TOR-09 → ST-TOR-01 | valid | Choose an option or type the answer; Submit | Card shows the answer; the run continues | mapped |
 
-## UI/UX v2: UI/UX design
+## Step: Project plan
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `D2-01` | UI/UX agent started | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-02` | UI/UX agent running | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-03` | Build stopped without a card | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-04` | Graded; import into Figma started | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-05` | Import waiting for the designer | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-06` | Import retried automatically | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-07` | Import working | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-08` | Import quiet | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-09` | Import stopped | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-10` | Import started again | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-11` | Import reported | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-12` | Import recording failed | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-13` | Design card with Figma | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-14` | Design card without Figma | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-15` | Design revision requested | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-16` | Design approved, recording | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `D2-17` | Design rejected | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
+| `ST-PLN-01` | Project plan running | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3) |
+| `ST-PLN-02` | Project plan refused (no card) | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4) |
+| `ST-PLN-03` | Project plan card | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-PLN-04` | Project plan revision requested | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-PLN-05` | Project plan approved, recording | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-PLN-06` | Project plan recording blocked | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-PLN-07` | Asking for final figures | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → question card (question-card.tsx) | The assigned approver answers | Question card assigned to one person | mapped: See TR-X-20 for answers from someone else |
+| `ST-PLN-08` | Plan draft rejected | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Reject draft with a reason | Card closed; the planner makes a fresh draft | missing (D1): Slack posts nothing here (suspected gap on the Slack side) |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-D2-01` | SR-08 → D2-01 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-02` | D2-01 → D2-02 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-03` | D2-02 → D2-03 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-04` | D2-03 → D2-02 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-05` | D2-02 → D2-04 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-06` | D2-02 → D2-14 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-07` | D2-04 → D2-05 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-08` | D2-05 → D2-07 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-09` | D2-05 → D2-06 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-10` | D2-06 → D2-09 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-11` | D2-07 → D2-08 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-12` | D2-08 → D2-07 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-13` | D2-08 → D2-09 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-14` | D2-09 → D2-10 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-15` | D2-10 → D2-05 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-16` | D2-07 → D2-11 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-17` | D2-11 → D2-13 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-18` | D2-11 → D2-12 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-19` | D2-13 → D2-15 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-20` | D2-15 → D2-02 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-21` | D2-13 → D2-16 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-22` | D2-14 → D2-16 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-23` | D2-16 → RL-01 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-D2-24` | D2-13 → D2-17 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
+| `TR-PLN-01` | ST-TOR-05 → ST-PLN-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
+| `TR-PLN-02` | ST-PLN-01 → ST-PLN-02 | failure | message.created event | The agent's reply | partial (D4) |
+| `TR-PLN-03` | ST-PLN-02 → ST-PLN-01 | valid | Reply to the agent | The run continues | missing (D4) |
+| `TR-PLN-04` | ST-PLN-01 → ST-PLN-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
+| `TR-PLN-05` | ST-PLN-03 → ST-PLN-04 | valid | Request revision (today: Reject) with a reason | Card closed with the reason | partial (D1) |
+| `TR-PLN-06` | ST-PLN-04 → ST-PLN-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
+| `TR-PLN-07` | ST-PLN-03 → ST-PLN-05 | valid | Approve | Card Approved | mapped |
+| `TR-PLN-08` | ST-PLN-05 → ST-PLN-06 | failure | stage.updated event | "Recording blocked" on the card | missing (D11) |
+| `TR-PLN-10` | ST-PLN-01 → ST-PLN-07 | valid | question.updated event | Question card assigned to the pinned approver | mapped |
+| `TR-PLN-11` | ST-PLN-07 → ST-PLN-01 | valid | The assigned approver submits | Card shows the answer; the run continues | mapped |
+| `TR-PLN-09` | ST-PLN-03 → ST-PLN-08 | valid | Reject draft with a reason | Card closed; a new draft follows | missing (D1) |
 
-## UI/UX v1: UI/UX design
+## Step: Requirements (SRS)
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `DS-01` | Design start requested | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-02` | Designer start refused | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-03` | Waiting for the designer | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-04` | Retried automatically | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-05` | Never started, twice | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-06` | Designer working | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-07` | Quiet | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-08` | Designer disconnected | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-09` | Designer over time | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-10` | Design reported | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-11` | Hand-over failed | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-12` | Design card: checks running | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-13` | Design card: checks late | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-14` | Design card: checks failed | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-15` | Design card: ready to decide | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-16` | Design card: writing a reason | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-17` | Design card: approvals partial | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-18` | Revision requested | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-19` | Design approved, recording | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-20` | Recording blocked | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `DS-21` | Design rejected | — | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
+| `ST-SRS-01` | Requirements (SRS) running | Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3) |
+| `ST-SRS-02` | Requirements (SRS) refused (no card) | Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4) |
+| `ST-SRS-03` | Requirements (SRS) card | Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-SRS-04` | Requirements (SRS) revision requested | Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-SRS-05` | Requirements (SRS) approved, recording | Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-SRS-06` | Requirements (SRS) recording blocked | Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-SRS-07` | Requirements (SRS) rejected | Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Rejected, nothing merged; the project stops | missing (D1) |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-DS-01` | SU-13 → DS-01 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-02` | DS-01 → DS-03 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-03` | DS-01 → DS-02 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-04` | DS-03 → DS-06 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-05` | DS-03 → DS-04 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-06` | DS-04 → DS-06 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-07` | DS-04 → DS-05 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-08` | DS-06 → DS-06 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-09` | DS-06 → DS-07 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-10` | DS-07 → DS-06 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-11` | DS-07 → DS-08 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-12` | DS-08 → DS-06 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-13` | DS-06 → DS-09 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-14` | DS-05 → DS-01 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-15` | DS-06 → DS-10 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-16` | DS-06 → DS-06 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-17` | DS-08 → DS-10 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-18` | DS-10 → DS-12 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-19` | DS-10 → DS-11 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-20` | DS-12 → DS-15 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-21` | DS-12 → DS-13 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-22` | DS-13 → DS-15 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-23` | DS-12 → DS-14 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-24` | DS-14 → DS-18 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-25` | DS-15 → DS-16 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-26` | DS-16 → DS-15 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-27` | DS-16 → DS-18 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-28` | DS-18 → DS-01 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-29` | DS-16 → DS-21 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-30` | DS-15 → DS-17 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-31` | DS-15 → DS-19 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-32` | DS-19 → RL-01 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-33` | DS-19 → DS-20 | failure | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-DS-34` | DS-10 → DS-12 | valid | — | — | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
+| `TR-SRS-01` | ST-PLN-05 → ST-SRS-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
+| `TR-SRS-02` | ST-SRS-01 → ST-SRS-02 | failure | message.created event | The agent's reply | partial (D4) |
+| `TR-SRS-03` | ST-SRS-02 → ST-SRS-01 | valid | Reply to the agent | The run continues | missing (D4) |
+| `TR-SRS-04` | ST-SRS-01 → ST-SRS-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
+| `TR-SRS-05` | ST-SRS-03 → ST-SRS-04 | valid | Request revision (today: Reject) with a reason | Card closed with the reason | partial (D1) |
+| `TR-SRS-06` | ST-SRS-04 → ST-SRS-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
+| `TR-SRS-07` | ST-SRS-03 → ST-SRS-05 | valid | Approve | Card Approved | mapped |
+| `TR-SRS-08` | ST-SRS-05 → ST-SRS-06 | failure | stage.updated event | "Recording blocked" on the card | missing (D11) |
+| `TR-SRS-09` | ST-SRS-03 → ST-SRS-07 | valid | Reject with a reason, after confirming | Project stops; nothing merged | missing (D1) |
 
-## Release (both workflows)
+## Step: Architecture
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `RL-01` | Release agent running | Conversation timeline → agent-run status line (new) | Check now when stalled | Agent-run status line | partial (D9): No Release or Closure stage in the nine-stage model |
-| `RL-02` | Release refused: design changed | Conversation timeline → status message (message-item.tsx) | Reply in the composer (CL-02) | The agent's reply naming the reason | partial (D9) |
-| `RL-03` | Release card | Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card for the step | partial (D9): No Release or Closure stage in the nine-stage model |
-| `RL-04` | Release revision requested | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card closed with the revision reason | partial (D1) |
-| `RL-05` | Release approved, recording | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; next step starts | partial (D9) |
-| `RL-06` | Release rejected | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Rejected, nothing merged | missing (D1) |
+| `ST-ARC-01` | Architecture running | Stage Design (/projects/:id/stages/design) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3): the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `ST-ARC-02` | Architecture refused (no card) | Stage Design (/projects/:id/stages/design) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4): the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `ST-ARC-03` | Architecture card | Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2): the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `ST-ARC-04` | Architecture revision requested | Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1): the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `ST-ARC-05` | Architecture approved, recording | Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11): the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `ST-ARC-06` | Architecture recording blocked | Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11): the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `ST-ARC-07` | Architecture rejected | Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Rejected, nothing merged; the project stops | missing (D1): the web's Design is a prototype, not an Architecture document (ISO-2) |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-RL-01` | RL-01 → RL-03 | valid | As the shared card and run transitions | As the shared card and run transitions | partial (D9) |
-| `TR-RL-02` | RL-01 → RL-02 | failure | As the shared card and run transitions | As the shared card and run transitions | partial (D9) |
-| `TR-RL-03` | RL-01 → RL-02 | failure | As the shared card and run transitions | As the shared card and run transitions | partial (D9) |
-| `TR-RL-04` | RL-03 → RL-03 | valid | As the shared card and run transitions | As the shared card and run transitions | partial (D9) |
-| `TR-RL-05` | RL-03 → RL-04 | valid | As the shared card and run transitions | As the shared card and run transitions | partial (D9) |
-| `TR-RL-06` | RL-04 → RL-03 | valid | As the shared card and run transitions | As the shared card and run transitions | partial (D9) |
-| `TR-RL-08` | RL-03 → RL-05 | valid | As the shared card and run transitions | As the shared card and run transitions | partial (D9) |
-| `TR-RL-09` | RL-05 → CL-01 | valid | As the shared card and run transitions | As the shared card and run transitions | partial (D9) |
-| `TR-RL-11` | RL-03 → RL-06 | valid | Reject with a reason | Rejected, nothing merged | missing (D1) |
+| `TR-ARC-01` | ST-SRS-05 → ST-ARC-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
+| `TR-ARC-02` | ST-ARC-01 → ST-ARC-02 | failure | message.created event | The agent's reply | partial (D4): the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `TR-ARC-03` | ST-ARC-02 → ST-ARC-01 | valid | Reply to the agent | The run continues | missing (D4): the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `TR-ARC-04` | ST-ARC-01 → ST-ARC-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped: the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `TR-ARC-05` | ST-ARC-03 → ST-ARC-04 | valid | Request revision (today: Reject) with a reason | Card closed with the reason | partial (D1): the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `TR-ARC-06` | ST-ARC-04 → ST-ARC-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped: the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `TR-ARC-07` | ST-ARC-03 → ST-ARC-05 | valid | Approve | Card Approved | mapped: the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `TR-ARC-08` | ST-ARC-05 → ST-ARC-06 | failure | stage.updated event | "Recording blocked" on the card | missing (D11): the web's Design is a prototype, not an Architecture document (ISO-2) |
+| `TR-ARC-09` | ST-ARC-03 → ST-ARC-07 | valid | Reject with a reason, after confirming | Project stops; nothing merged | missing (D1): the web's Design is a prototype, not an Architecture document (ISO-2) |
 
-## Closure (both workflows)
+## Step: Feature-issue plan
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `CL-01` | Closure agent running | Conversation timeline → agent-run status line (new) | Check now when stalled | Agent-run status line | partial (D9): No Release or Closure stage in the nine-stage model |
-| `CL-02` | Closure refused | Conversation timeline → status message (message-item.tsx) | Reply in the composer (CL-02) | The agent's reply naming the reason | partial (D9) |
-| `CL-03` | Closure card | Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card for the step | partial (D9): No Release or Closure stage in the nine-stage model |
-| `CL-04` | Closure revision requested | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card closed with the revision reason | partial (D1) |
-| `CL-05` | Closure approved, recording | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; next step starts | partial (D9) |
-| `CL-06` | Closure rejected | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Rejected, nothing merged | missing (D1) |
-| `PH-5` | Complete | — | — | — | missing: Mapped once Org Brain shares the ISO workflow's state model |
+| `ST-ISS-01` | Feature-issue plan running | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-ISS-02` | Feature-issue plan refused (no card) | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-ISS-03` | Feature-issue plan card | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-ISS-04` | Feature-issue plan revision requested | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-ISS-05` | Feature-issue plan approved, recording | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-ISS-06` | Feature-issue plan recording blocked | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-ISS-07` | Feature-issue plan rejected | — | — | — | missing (D9): Duplicate ID in the reference: used both for "Feature-issue plan rejected" and "Build set-up after approval"; no web stage either way |
+| `ST-ISS-07` | Build set-up after approval | — | — | — | missing (D9): Duplicate ID in the reference: used both for "Feature-issue plan rejected" and "Build set-up after approval"; no web stage either way |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-CL-01` | CL-01 → CL-03 | valid | As the shared card and run transitions | As the shared card and run transitions | partial (D9) |
-| `TR-CL-02` | CL-01 → CL-02 | failure | As the shared card and run transitions | As the shared card and run transitions | partial (D9) |
-| `TR-CL-05` | CL-03 → CL-04 | valid | As the shared card and run transitions | As the shared card and run transitions | partial (D9) |
-| `TR-CL-06` | CL-04 → CL-03 | valid | As the shared card and run transitions | As the shared card and run transitions | partial (D9) |
-| `TR-CL-08` | CL-03 → CL-05 | valid | As the shared card and run transitions | As the shared card and run transitions | partial (D9) |
-| `TR-CL-09` | CL-05 → PH-5 | valid | As the shared card and run transitions | As the shared card and run transitions | partial (D9) |
-| `TR-CL-11` | CL-03 → CL-06 | valid | Reject with a reason | Rejected, nothing merged | missing (D1) |
+| `TR-ISS-01` | ST-ARC-05 → ST-ISS-01 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-ISS-02` | ST-ISS-01 → ST-ISS-02 | failure | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-ISS-03` | ST-ISS-02 → ST-ISS-01 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-ISS-04` | ST-ISS-01 → ST-ISS-03 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-ISS-05` | ST-ISS-03 → ST-ISS-04 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-ISS-06` | ST-ISS-04 → ST-ISS-03 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-ISS-07` | ST-ISS-03 → ST-ISS-05 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-ISS-08` | ST-ISS-05 → ST-ISS-06 | failure | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-ISS-09` | ST-ISS-03 → ST-ISS-07 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-ISS-10` | ST-ISS-05 → ST-ISS-07 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+
+## Step: Build
+
+| State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
+|---|---|---|---|---|---|
+| `ST-BLD-01` | Build running | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3) |
+| `ST-BLD-02` | Build refused (no card) | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4) |
+| `ST-BLD-03` | Build card | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-BLD-04` | Build revision requested | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-BLD-05` | Build approved, recording | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-BLD-06` | Build recording blocked | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-BLD-07` | Build rejected | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Rejected, nothing merged; the project stops | missing (D1) |
+| `ST-BLD-08` | Fallback review | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Wait, or decide on the card | Verification list on the card; no "reviewing build #N" line | partial (D3) |
+| `ST-BLD-09` | Defect-fix build | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → agent-run status line (new) | — | "Defect-fix build" round of Implementation | missing (D12) |
+
+| Transition | From → to | Kind | Web trigger | Outcome shown | Status |
+|---|---|---|---|---|---|
+| `TR-BLD-01` | ST-ISS-07 → ST-BLD-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
+| `TR-BLD-02` | ST-BLD-01 → ST-BLD-02 | failure | message.created event | The agent's reply | partial (D4) |
+| `TR-BLD-03` | ST-BLD-02 → ST-BLD-01 | valid | Reply to the agent | The run continues | missing (D4) |
+| `TR-BLD-04` | ST-BLD-01 → ST-BLD-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
+| `TR-BLD-05` | ST-BLD-03 → ST-BLD-04 | valid | Request revision (today: Reject) with a reason | Card closed with the reason | partial (D1) |
+| `TR-BLD-06` | ST-BLD-04 → ST-BLD-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
+| `TR-BLD-07` | ST-BLD-03 → ST-BLD-05 | valid | Approve | Card Approved | mapped |
+| `TR-BLD-08` | ST-BLD-05 → ST-BLD-06 | failure | stage.updated event | "Recording blocked" on the card | missing (D11) |
+| `TR-BLD-09` | ST-BLD-03 → ST-BLD-07 | valid | Reject with a reason, after confirming | Project stops; nothing merged | missing (D1) |
+| `TR-BLD-10` | ST-BLD-03 → ST-BLD-08 | valid | review.updated event | Card without a review line; no follow-up review message | partial (D3) |
+| `TR-BLD-11` | ST-BLD-09 → ST-BLD-03 | valid | review.updated event | Card for the defect-fix round | missing (D12) |
+
+## Step: Testing
+
+| State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
+|---|---|---|---|---|---|
+| `ST-TST-01` | Testing running | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3) |
+| `ST-TST-02` | Testing refused (no card) | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4) |
+| `ST-TST-03` | Testing card | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-TST-04` | Testing revision requested | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-TST-05` | Testing approved, recording | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-TST-06` | Testing recording blocked | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-TST-07` | Testing rejected | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Rejected, nothing merged; the project stops | missing (D1) |
+| `ST-TST-08` | Waiting for browser verification | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → agent-run status line (new) | — | "Waiting for browser verification, minute N of up to 30" | missing (D3) |
+| `ST-TST-09` | Approved with code defects | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Approved with open defects; a fix build runs next" | missing (D12) |
+
+| Transition | From → to | Kind | Web trigger | Outcome shown | Status |
+|---|---|---|---|---|---|
+| `TR-TST-01` | ST-BLD-05 → ST-TST-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
+| `TR-TST-02` | ST-TST-01 → ST-TST-02 | failure | message.created event | The agent's reply | partial (D4) |
+| `TR-TST-03` | ST-TST-02 → ST-TST-01 | valid | Reply to the agent | The run continues | missing (D4) |
+| `TR-TST-04` | ST-TST-01 → ST-TST-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
+| `TR-TST-05` | ST-TST-03 → ST-TST-04 | valid | Request revision (today: Reject) with a reason | Card closed with the reason | partial (D1) |
+| `TR-TST-06` | ST-TST-04 → ST-TST-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
+| `TR-TST-07` | ST-TST-03 → ST-TST-05 | valid | Approve | Card Approved | mapped |
+| `TR-TST-08` | ST-TST-05 → ST-TST-06 | failure | stage.updated event | "Recording blocked" on the card | missing (D11) |
+| `TR-TST-09` | ST-TST-03 → ST-TST-07 | valid | Reject with a reason, after confirming | Project stops; nothing merged | missing (D1) |
+| `TR-TST-10` | ST-TST-01 → ST-TST-08 | valid | run.updated event | "Waiting for browser verification" | missing (D3) |
+| `TR-TST-11` | ST-TST-08 → ST-TST-03 | valid | review.updated event | Card shows the verification result, or that it was still running | missing (D3) |
+| `TR-TST-12` | ST-TST-03 → ST-TST-09 | valid | Approve with open defects | "Approved with open defects; a fix build runs next" | missing (D12) |
+| `TR-TST-13` | ST-TST-09 → ST-BLD-09 | valid | stage.updated event | Implementation active again for a fix round | missing (D12) |
+
+## Step: User acceptance (UAT)
+
+| State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
+|---|---|---|---|---|---|
+| `ST-UAT-01` | User acceptance (UAT) running | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3) |
+| `ST-UAT-02` | User acceptance (UAT) refused (no card) | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4) |
+| `ST-UAT-03` | User acceptance (UAT) card | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-UAT-04` | User acceptance (UAT) revision requested | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-UAT-05` | User acceptance (UAT) approved, recording | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-UAT-06` | User acceptance (UAT) recording blocked | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-UAT-07` | User acceptance (UAT) rejected | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Rejected, nothing merged; the project stops | missing (D1) |
+| `ST-UAT-08` | Asking for the walkthrough link and sign-in | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → question card (question-card.tsx) | Type the walkthrough link and sign-in details | Question card (free text) | mapped: Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field |
+
+| Transition | From → to | Kind | Web trigger | Outcome shown | Status |
+|---|---|---|---|---|---|
+| `TR-UAT-01` | ST-TST-05 → ST-UAT-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
+| `TR-UAT-02` | ST-UAT-01 → ST-UAT-02 | failure | message.created event | The agent's reply | partial (D4) |
+| `TR-UAT-03` | ST-UAT-02 → ST-UAT-01 | valid | Reply to the agent | The run continues | missing (D4) |
+| `TR-UAT-04` | ST-UAT-01 → ST-UAT-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
+| `TR-UAT-05` | ST-UAT-03 → ST-UAT-04 | valid | Request revision (today: Reject) with a reason | Card closed with the reason | partial (D1) |
+| `TR-UAT-06` | ST-UAT-04 → ST-UAT-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
+| `TR-UAT-07` | ST-UAT-03 → ST-UAT-05 | valid | Approve | Card Approved | mapped |
+| `TR-UAT-08` | ST-UAT-05 → ST-UAT-06 | failure | stage.updated event | "Recording blocked" on the card | missing (D11) |
+| `TR-UAT-09` | ST-UAT-03 → ST-UAT-07 | valid | Reject with a reason, after confirming | Project stops; nothing merged | missing (D1) |
+| `TR-UAT-10` | ST-UAT-01 → ST-UAT-08 | valid | question.updated event | Question card asking for the walkthrough link and sign-in | mapped |
+| `TR-UAT-11` | ST-UAT-08 → ST-UAT-01 | valid | Submit the answer | Card shows the answer; the run continues | mapped |
+
+## Step: Release
+
+| State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
+|---|---|---|---|---|---|
+| `ST-REL-01` | Release running | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-REL-02` | Release refused (no card) | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-REL-03` | Release card | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-REL-04` | Release revision requested | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-REL-05` | Release approved, recording | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-REL-06` | Release recording blocked | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-REL-07` | Release rejected | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-REL-08` | Production deployment | — | — | — | missing (D9): No Release stage; the web's scope statement also says it never deploys to production |
+
+| Transition | From → to | Kind | Web trigger | Outcome shown | Status |
+|---|---|---|---|---|---|
+| `TR-REL-01` | ST-UAT-05 → ST-REL-01 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-REL-02` | ST-REL-01 → ST-REL-02 | failure | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-REL-03` | ST-REL-02 → ST-REL-01 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-REL-04` | ST-REL-01 → ST-REL-03 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-REL-05` | ST-REL-03 → ST-REL-04 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-REL-06` | ST-REL-04 → ST-REL-03 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-REL-07` | ST-REL-03 → ST-REL-05 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-REL-08` | ST-REL-05 → ST-REL-06 | failure | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-REL-09` | ST-REL-03 → ST-REL-07 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-REL-10` | ST-REL-05 → ST-REL-08 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+
+## Step: Closure
+
+| State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
+|---|---|---|---|---|---|
+| `ST-CLS-01` | Closure running | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-CLS-02` | Closure refused (no card) | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-CLS-03` | Closure card | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-CLS-04` | Closure revision requested | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-CLS-05` | Closure approved, recording | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-CLS-06` | Closure recording blocked | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-CLS-07` | Closure rejected | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `ST-CLS-08` | Asking for the production link | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `PH-5` | Complete | Project page (completed) | — | Project Completed after Developer Handoff; Org Brain completes after Closure | partial (D9) |
+
+| Transition | From → to | Kind | Web trigger | Outcome shown | Status |
+|---|---|---|---|---|---|
+| `TR-CLS-01` | ST-REL-05 → ST-CLS-01 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-CLS-02` | ST-CLS-01 → ST-CLS-02 | failure | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-CLS-03` | ST-CLS-02 → ST-CLS-01 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-CLS-04` | ST-CLS-01 → ST-CLS-03 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-CLS-05` | ST-CLS-03 → ST-CLS-04 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-CLS-06` | ST-CLS-04 → ST-CLS-03 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-CLS-07` | ST-CLS-03 → ST-CLS-05 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-CLS-08` | ST-CLS-05 → ST-CLS-06 | failure | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-CLS-09` | ST-CLS-03 → ST-CLS-07 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-CLS-10` | ST-CLS-01 → ST-CLS-08 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-CLS-11` | ST-CLS-08 → ST-CLS-01 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-CLS-12` | ST-CLS-05 → PH-5 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
 
 ## Shared: an approval card
 
@@ -426,6 +544,7 @@ Org Brain UI implements the ISO workflow, not UI/UX v1 or v2 (owner, 10 Dec; #15
 | `GT-08` | Card: rejected | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Closed card: rejected, nothing merged | missing (D1): No terminal reject on the web |
 | `GT-09` | Card: replaced (stale) | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Superseded badge on the old card; a new round card below | partial (D8) |
 | `GT-10` | Card no longer open | Toast (sonner) | Any decision on a closed card | Generic conflict toast | partial (D8): Needs Slack's wording and a link to the newest card |
+| `ST-REV-01` | Revision not delivered | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
@@ -474,11 +593,11 @@ Org Brain UI implements the ISO workflow, not UI/UX v1 or v2 (owner, 10 Dec; #15
 |---|---|---|---|---|---|
 | `TR-HP-01` | PH-0 → PH-0 | valid | Open the app | Projects and what waits for you | partial (D10) |
 | `TR-HP-02` | SU-03 → SU-03 | valid | — | "Who may continue" line on the setup step | missing (D10) |
-| `TR-HP-03` | DS-12 → DS-12 | valid | — | Reviewer list on the card; missing "You cannot approve this step. Who can: …" | partial (D10) |
-| `TR-HP-04` | RL-01 → RL-01 | valid | — | Stage tracker shows the step | partial (D10) |
+| `TR-HP-03` | GT-02 → GT-02 | valid | — | Reviewer list on the card; missing "You cannot approve this step. Who can: …" | partial (D10) |
+| `TR-HP-04` | AR-02 → AR-02 | valid | — | Stage tracker shows the step | partial (D10) |
 | `TR-HP-05` | PH-5 → PH-5 | valid | — | "Every step is approved; nothing waits for anyone" | missing (D10) |
 | `TR-HP-06` | PH-0 → PH-0 | valid | — | Home explains how to start a project; nothing is created | mapped: No top-level mention on the web |
-| `TR-TM-01` | DS-12 → DS-12 | valid | Type a message | While a card waits: composer disabled with the reason; while a run is active: sent to the agent | missing (D4) |
+| `TR-TM-01` | AR-02 → AR-02 | valid | Type a message | While a card waits: composer disabled with the reason; while a run is active: sent to the agent | missing (D4) |
 
 ## Refused actions
 
@@ -489,16 +608,12 @@ Org Brain UI implements the ISO workflow, not UI/UX v1 or v2 (owner, 10 Dec; #15
 | `TR-X-03` | SU-11 → SU-11 | prohibited | Second click on Create | Create disabled while creating; the server refuses a duplicate | mapped: Server-side idempotency still needed |
 | `TR-X-04` | SU-07 → SU-07 | prohibited | Next | Inline error: nobody may approve the first step | missing (D6) |
 | `TR-X-05` | SU-08 → SU-08 | prohibited | — | Locked tick with "PM only" | missing (D6) |
-| `TR-X-06` | DS-12 → DS-12 | prohibited | — | Approve not offered until checks pass; the server refuses | missing (D2) |
-| `TR-X-07` | DS-15 → DS-15 | prohibited | — | Decision buttons not shown (canDecide false); the server refuses | mapped (D6) |
-| `TR-X-08` | DS-15 → DS-15 | prohibited | Double-click a decision | Buttons disabled while sending; no idempotency key | partial (D8) |
-| `TR-X-09` | DS-06 → DS-06 | prohibited | — | — | server-only: Designer endpoint check, server to server |
-| `TR-X-10` | DS-06 → DS-06 | prohibited | — | — | server-only: Designer endpoint check, server to server |
-| `TR-X-11` | DS-05 → DS-05 | prohibited | Start the design again | Button disabled while a run starts; the server refuses a second run | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-X-12` | DS-18 → DS-18 | prohibited | Request revision | Refused with a reason while a design run is drawing | missing: Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow |
-| `TR-X-13` | DS-12 → DS-12 | prohibited | — | — | server-only: Gate chain rule inside Org Brain |
-| `TR-X-14` | CL-03 → CL-03 | prohibited | — | Decision buttons not shown for non-PMs (canDecide false) | mapped (D6) |
-| `TR-X-15` | RL-01 → RL-01 | prohibited | — | — | server-only: Agent behaviour; nothing for the web to show |
+| `TR-X-06` | GT-02 → GT-02 | prohibited | — | Approve not offered until checks pass; the server refuses | missing (D2) |
+| `TR-X-07` | GT-02 → GT-02 | prohibited | — | Decision buttons not shown (canDecide false); the server refuses | mapped (D6) |
+| `TR-X-08` | GT-02 → GT-02 | prohibited | Double-click a decision | Buttons disabled while sending; no idempotency key | partial (D8) |
+| `TR-X-14` | ST-CLS-03 → ST-CLS-03 | prohibited | — | Decision buttons not shown for non-PMs (canDecide false) | mapped (D6) |
 | `TR-X-16` | GT-06 → GT-10 | prohibited | Decision on a closed card | Generic conflict toast | partial (D8) |
 | `TR-X-17` | GT-02 → GT-10 | prohibited | — | — | server-only: Cards from before 9 Dec exist only in Slack |
 | `TR-X-18` | GT-02 → GT-02 | prohibited | — | Composer disabled while a card waits, with the reason | missing (D4) |
+| `TR-X-19` | ST-TOR-03 → ST-TOR-03 | prohibited | Approve | Approve not offered while open items are due, with the items listed | missing (D2) |
+| `TR-X-20` | ST-PLN-07 → ST-PLN-07 | prohibited | — | Only the assigned person can answer (Question.assigneeIds); others can't submit | partial: Slack takes another person's answer as input instead of refusing it |
