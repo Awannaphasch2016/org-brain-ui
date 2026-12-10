@@ -48,8 +48,6 @@ const REJECT_REASON = T(
 const TIMEOUT = 120_000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms * PACE));
-const re = (s) => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-const prefix = (s) => re(s.split("{")[0].trim());
 
 // ---------------------------------------------------------------------------
 // Browser, cursor and captions
@@ -338,7 +336,6 @@ try {
   await caption(T("ต้นแบบเว็บไซต์แสดงในหน้าต่างแยก — เลือกส่วนที่ต้องการแก้ไขได้หลายส่วน", "The generated prototype runs in an isolated preview — select one or more parts"), 2400);
   await click(frame.locator('[data-wwp-id="home-hero"]'));
   await click(frame.locator('[data-wwp-id="home-featured"]'), { modifiers: ["Control"] });
-  await click(page.getByRole("button", { name: prefix(D.composer.attachSelection) }));
   await type(page.getByLabel(D.composer.label), T("เปลี่ยนส่วนที่เลือกเป็นสีเขียว", "Make these sections green"));
   await click(button(D.composer.send));
   await caption(D.conversation.revision, 1500);
@@ -347,7 +344,6 @@ try {
   await sleep(1500);
   await snap("design-green");
   await click(frame.locator('[data-wwp-id="home-hero"]'));
-  await click(page.getByRole("button", { name: prefix(D.composer.attachSelection) }));
   await type(page.getByLabel(D.composer.label), T('เปลี่ยนข้อความปุ่มเป็น "จองตั๋ว"', 'Change the button label to "Book tickets"'));
   await click(button(D.composer.send));
   await applied.nth(1).waitFor();
@@ -396,6 +392,8 @@ try {
   await caption(T("ค่าลับเป็นแบบเขียนอย่างเดียว ไม่แสดงอีก (ค่าทดสอบจำลอง)", "Secrets are write-only and never shown again (simulated test values)"), 2200);
   await snap("credentials");
   await click(link(D.viewer.backToWorkspace));
+  // No AI suggestion here: whether the entries exist is checked when the answer is submitted.
+  await click(page.getByRole("radio", { name: T("เพิ่มข้อมูลรับรองแล้ว", "Credentials have been added"), exact: true }));
   await answerQuestions(T("ยืนยันว่าเพิ่มข้อมูลรับรองแล้ว", "Confirm the credentials were added"));
   await reviewAndApprove({ quick: true });
 

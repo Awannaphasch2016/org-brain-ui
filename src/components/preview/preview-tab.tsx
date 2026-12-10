@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ExternalLink, Loader2, Maximize2, Minimize2, MonitorPlay, Paperclip, RotateCw, X } from "lucide-react";
+import { ExternalLink, Loader2, Maximize2, Minimize2, MonitorPlay, RotateCw, X } from "lucide-react";
 import type { ComponentRef, PreviewInfo, PreviewTarget } from "@/domain/types";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
@@ -68,6 +68,10 @@ function PreviewFrame({
   const [screenId, setScreenId] = useState(info.screens[0]?.id ?? "home");
   const [path, setPath] = useState(info.screens[0]?.path ?? "/");
   const [ready, setReady] = useState(false);
+  const screenRef = useRef(screenId);
+  useEffect(() => {
+    screenRef.current = screenId;
+  }, [screenId]);
   const expectedOrigin = info.origin ?? "";
   // Never broadcast to "*": without a declared origin, nothing is sent.
   const targetOrigin = expectedOrigin;
@@ -106,7 +110,10 @@ function PreviewFrame({
         setPath(msg.path);
         if (msg.type === "ready") setReady(true);
       } else if (msg.type === "selection") {
-        ws.setSelection(msg.components);
+        // The runtime reports the selection on its current screen only; keep what was selected on other screens.
+        const screens = new Set(msg.components.map((c) => c.screenId));
+        screens.add(screenRef.current);
+        ws.setSelection((prev) => [...prev.filter((s) => !screens.has(s.screenId)), ...msg.components]);
       }
     };
     window.addEventListener("message", onMessage);
@@ -133,13 +140,6 @@ function PreviewFrame({
   const navigate = (id: string) => {
     setScreenId(id);
     post({ type: "navigate", screenId: id });
-  };
-
-  const attachSelection = () => {
-    const merged = [...ws.attached];
-    ws.selection.forEach((s) => !merged.some((m) => m.componentId === s.componentId) && merged.push(s));
-    ws.setAttached(merged);
-    ws.setSelection([]);
   };
 
   const buildLabel = info.target === "design" ? t("preview.designBuild", { id: info.buildId ?? "" }) : t("preview.verifiedBuild", { id: info.buildId ?? "" });
@@ -188,11 +188,7 @@ function PreviewFrame({
               <span className="font-medium" aria-live="polite">
                 {t("preview.selected", { n: ws.selection.length })}
               </span>
-              <span className="min-w-0 flex-1 truncate text-muted-foreground">{ws.selection.map((s) => s.label).join(", ")}</span>
-              <Button size="xs" onClick={attachSelection}>
-                <Paperclip aria-hidden />
-                {t("composer.attachSelection", { n: ws.selection.length })}
-              </Button>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{t("preview.selectedHint")}</span>
               <Button size="xs" variant="ghost" onClick={() => ws.setSelection([])}>
                 <X aria-hidden />
                 {t("preview.clearSelection")}

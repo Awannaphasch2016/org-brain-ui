@@ -109,7 +109,7 @@ Approval of a stage review completes the stage; the next stage starts automatica
 ### Design instructions
 
 - Composer is shown only when: viewing Stage 4, Stage 4 is the active stage, not historical, user has `design.instruct`, project not `failed`. It is replaced by "Design is in review…" while a review is pending.
-- Users select components in the Preview (click; Ctrl/⌘/Shift-click for multi-select), then *Attach selection* to add them as chips to the composer. Instructions may also be sent without attachments. Ctrl/⌘+Enter sends.
+- Users select components in the Preview (click; Ctrl/⌘/Shift-click for multi-select). The selection is kept across screens and appears as chips in the composer; it is what the next instruction is about, with no separate attach step. Removing a chip deselects the component; sending clears the selection. Instructions may also be sent with nothing selected. Ctrl/⌘+Enter sends.
 - Each instruction is a user message with `componentRefs` and a queue status:
 
 | `queueStatus` | Pill | Meaning |

@@ -6,6 +6,7 @@ import type { MessageKind, Reference, StageKey } from "@/domain/types";
 
 export type HandlerName =
   | "intake.afterQuestions"
+  | "intake.readInputs"
   | "design.generate"
   | "design.enterEditing"
   | "design.afterEditingAnswer"
@@ -23,6 +24,7 @@ export type HandlerName =
   | "rejection.plan"
   | "rejection.afterPlan"
   | "rejection.redo"
+  | "handoff.prerequisites"
   | "handoff.finalize"
   | "handoff.publish"
   | "handoff.verify";

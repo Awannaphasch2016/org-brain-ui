@@ -258,5 +258,7 @@ Visit information: opening hours, admission, accessibility`,
     ],
   );
   db.projects[p].lastAccessedAt = undefined;
+  // The scripted conversation was written for this project's inputs; any other project only replays it.
+  db.engine[p].vars.scriptMatchesInputs = true;
   return db;
 }

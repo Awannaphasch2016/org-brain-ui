@@ -69,7 +69,13 @@ function buildRows(messages: Message[], data: ConversationData, historical: bool
 
 function plain(markdown: string, max = 110) {
   const firstLine = markdown.split("\n").find((l) => l.trim()) ?? "";
-  const text = firstLine.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
+  // Strip markdown markers only; underscores inside identifiers (AWS_DEPLOY_ROLE_ARN) are text.
+  const text = firstLine
+    .replace(/^\s*(?:#+|>)\s*/, "")
+    .replace(/\*\*|__|`/g, "")
+    .replace(/(^|[^\w*])[*_](?=\S)(.+?)(?<=\S)[*_](?![\w*])/g, "$1$2")
+    .replace(/\s+/g, " ")
+    .trim();
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 

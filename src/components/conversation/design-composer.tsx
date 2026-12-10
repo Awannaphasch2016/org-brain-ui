@@ -29,9 +29,9 @@ export function DesignComposer({ reviewPending }: { reviewPending: boolean }) {
     if (!text.trim() || busy) return;
     setBusy(true);
     try {
-      await services.conversation.sendDesignInstruction(ws.projectId, { text, componentRefs: ws.attached });
+      await services.conversation.sendDesignInstruction(ws.projectId, { text, componentRefs: ws.selection });
       setText("");
-      ws.setAttached([]);
+      ws.setSelection([]);
     } catch (e) {
       toast.error(errorMessage(t, e));
     } finally {
@@ -46,15 +46,15 @@ export function DesignComposer({ reviewPending }: { reviewPending: boolean }) {
   return (
     <div className="border-t bg-background px-6 py-3">
       <div className="mx-auto max-w-3xl">
-        {ws.attached.length > 0 && (
+        {ws.selection.length > 0 && (
           <ul className="mb-2 flex flex-wrap gap-1.5" aria-label={t("composer.attached")}>
-            {ws.attached.map((c) => (
+            {ws.selection.map((c) => (
               <li key={c.componentId} className="inline-flex items-center gap-1 rounded-md border border-primary/25 bg-accent px-2 py-0.5 text-xs text-accent-foreground">
                 <SquareMousePointer className="size-3" aria-hidden />
                 {c.label}
                 <button
                   type="button"
-                  onClick={() => ws.setAttached(ws.attached.filter((a) => a.componentId !== c.componentId))}
+                  onClick={() => ws.setSelection((prev) => prev.filter((a) => a.componentId !== c.componentId))}
                   aria-label={t("composer.removeAttachment", { label: c.label })}
                   className="rounded p-0.5 hover:bg-background"
                 >

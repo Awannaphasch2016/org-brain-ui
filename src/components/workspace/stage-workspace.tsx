@@ -21,7 +21,6 @@ export function StageWorkspace({ stage }: { stage: string }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [selection, setSelection] = useState<ComponentRef[]>([]);
-  const [attached, setAttached] = useState<ComponentRef[]>([]);
   const [previewFocus, setPreviewFocus] = useState<WorkspaceController["previewFocus"]>(null);
   const [codeFocus, setCodeFocus] = useState<string | null>(null);
   const [fullWidth, setFullWidth] = useState(false);
@@ -52,8 +51,6 @@ export function StageWorkspace({ stage }: { stage: string }) {
             setTab,
             selection,
             setSelection,
-            attached,
-            setAttached,
             previewFocus,
             focusPreview: (screenId, componentId) => {
               if (view.tabs.includes("preview")) setTab("preview");
@@ -68,7 +65,7 @@ export function StageWorkspace({ stage }: { stage: string }) {
             },
           }
         : null,
-    [stageKey, view, project.id, readOnly, activeTab, setTab, selection, attached, previewFocus, here, codeFocus],
+    [stageKey, view, project.id, readOnly, activeTab, setTab, selection, previewFocus, here, codeFocus],
   );
 
   if (!stageKey || !view || !controller) {

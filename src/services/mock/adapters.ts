@@ -32,8 +32,8 @@ import {
 } from "@/domain/types";
 import type { Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError } from "../errors";
-import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode, type MockMessage } from "./db";
-import { applyDecision, haltProject } from "./engine";
+import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode, type MockMessage, type MockQuestion } from "./db";
+import { applyDecision, haltProject, validateAnswer } from "./engine";
 import { L, currentLang, localizeDeep, tx } from "./l10n";
 import { instantiateProject } from "./seed";
 
@@ -220,6 +220,12 @@ function newFileNode(pid: ProjectId, parentId: string | null, f: UploadInputFile
     binary: !isText,
     updatedAt: nowIso(),
   };
+}
+
+/** Service response for a question: the scenario key stays backend-side. */
+function toQuestion(q: MockQuestion): Question {
+  const { specKey: _k, ...rest } = q;
+  return rest;
 }
 
 function commit(event?: ConversationEvent) {
@@ -414,12 +420,12 @@ export function createMockServices(): WeWebPlusServices {
         const q = db.questions[qid];
         if (!q) throw new ServiceError("not_found", "Question not found");
         project(db, q.projectId);
-        return latency(q, 0);
+        return latency(toQuestion(q), 0);
       },
       async listForStage(pid, stage) {
         const db = getDb();
         project(db, pid);
-        return latency(Object.values(db.questions).filter((q) => q.projectId === pid && q.stage === stage), 0);
+        return latency(Object.values(db.questions).filter((q) => q.projectId === pid && q.stage === stage).map(toQuestion), 0);
       },
       async submitAnswer(qid, input) {
         const db = getDb();
@@ -434,6 +440,8 @@ export function createMockServices(): WeWebPlusServices {
         if (v.type === "single_choice" && !q.options?.some((o) => o.id === v.optionId)) throw new ServiceError("validation", "Choose an option", { fieldErrors: { answer: "required" } });
         if (v.type === "multi_choice" && !v.optionIds.length) throw new ServiceError("validation", "Choose at least one option", { fieldErrors: { answer: "min_one" } });
         for (const a of input.attachmentIds) if (!db.inputs[a]) throw new ServiceError("validation", "Attachment not found");
+        const invalid = validateAnswer(db, q, v);
+        if (invalid) throw new ServiceError("validation", tx(invalid, currentLang()), { fieldErrors: { answer: "invalid" } });
         q.answer = { value: v, attachmentIds: input.attachmentIds, answeredBy: me(db), answeredAt: nowIso() };
         q.status = "answered";
         q.updatedAt = nowIso();
@@ -441,7 +449,7 @@ export function createMockServices(): WeWebPlusServices {
         emit({ type: "question.updated", projectId: q.projectId, questionId: qid });
         emit({ type: "projects.changed" });
         persist();
-        return latency(q);
+        return latency(toQuestion(q));
       },
       async getDraft(qid) {
         const db = getDb();

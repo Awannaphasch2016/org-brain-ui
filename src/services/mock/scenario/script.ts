@@ -202,7 +202,7 @@ export const QUESTIONS: Record<string, QuestionSpec> = {
       opt("added", "เพิ่มข้อมูลรับรองแล้ว", "Credentials have been added"),
       opt("later", "ดำเนินการต่อโดยยังไม่มี และระบุเป็นเงื่อนไขก่อนส่งมอบ", "Proceed without them and list them as handoff prerequisites"),
     ],
-    recommended: { type: "single_choice", optionId: "added" },
+    // No suggestion: whether the entries exist is a fact the backend checks when the answer is submitted.
   },
 };
 
@@ -316,11 +316,7 @@ const status = (th: string, en: string): Step => ({ t: "say", kind: "status", te
 export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
   intake: [
     status("เริ่มขั้นที่ 1 — กำลังอ่านข้อมูลนำเข้าของโครงการ", "Stage 1 started — reading project inputs"),
-    say(
-      "ผมได้รับข้อมูลนำเข้าของ **{project}** และประมวลผลแล้ว เอกสารอธิบายเว็บไซต์พิพิธภัณฑ์สองภาษาพร้อม CMS สำหรับนิทรรศการและข้อมูลการเยี่ยมชม",
-      "I have received the project inputs for **{project}** and processed them. They describe a bilingual museum website with a CMS for exhibitions and visiting information.",
-      [{ kind: "input", targetId: "*", label: L("ข้อมูลนำเข้าของโครงการ", "Project inputs") }],
-    ),
+    { t: "call", handler: "intake.readInputs" },
     { t: "pause", ms: 600 },
     say(
       "บางประเด็นยังไม่ระบุชัดเจนในข้อมูลนำเข้า ผมต้องการการตัดสินใจจากทีมก่อนสรุปขอบเขตงาน",
@@ -375,8 +371,8 @@ export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
     { t: "call", handler: "design.generate" },
     { t: "docs", keys: ["software-design"] },
     say(
-      "ต้นแบบการออกแบบพร้อมแล้วในแท็บ **ตัวอย่าง** เลือกคอมโพเนนต์ได้หนึ่งหรือหลายรายการ (กด Ctrl/⌘ ค้างไว้เพื่อเลือกหลายรายการ) แนบเข้ากับคำสั่ง แล้วอธิบายสิ่งที่ต้องการเปลี่ยนด้วยภาษาธรรมดา หรือสั่งโดยไม่เลือกคอมโพเนนต์ก็ได้",
-      "The design prototype is ready in **Preview**. Select one or more components (Ctrl/⌘-click to multi-select), attach them, and describe changes in plain language. You can also give instructions without selecting anything.",
+      "ต้นแบบการออกแบบพร้อมแล้วในแท็บ **ตัวอย่าง** เลือกคอมโพเนนต์ได้หนึ่งหรือหลายรายการ (กด Ctrl/⌘ ค้างไว้เพื่อเลือกหลายรายการ) แล้วอธิบายสิ่งที่ต้องการเปลี่ยนด้วยภาษาธรรมดา คำสั่งจะใช้กับคอมโพเนนต์ที่เลือก หรือสั่งโดยไม่เลือกคอมโพเนนต์ก็ได้",
+      "The design prototype is ready in **Preview**. Select one or more components (Ctrl/⌘-click to multi-select) and describe changes in plain language; the instruction applies to the selection. You can also give instructions without selecting anything.",
       [
         { kind: "preview", targetId: "home", label: L("ตัวอย่างการออกแบบ", "Design preview") },
         docRef("software-design", "การออกแบบซอฟต์แวร์", "Software Design"),
@@ -449,6 +445,7 @@ export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
       "I am compiling the final handoff record and rendering every approved work product as PDF and editable DOCX.",
     ),
     { t: "docs", keys: ["handoff-record"] },
+    { t: "call", handler: "handoff.prerequisites" },
     say(
       "ยังไม่มีการเผยแพร่ใด ๆ ทั้งสองรีโพสิทอรีจะว่างอยู่จนกว่าคุณจะอนุมัติการส่งมอบ",
       "Nothing has been published yet. Both repositories remain unpopulated until you approve the handoff.",

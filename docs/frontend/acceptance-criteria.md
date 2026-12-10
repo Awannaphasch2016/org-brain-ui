@@ -27,7 +27,7 @@ Checklist of the product acceptance criteria as implemented by this frontend. "V
 - [ ] **Deep links** from Waiting on You scroll to, focus and flash the exact card. *Verify:* click an item; focus ring + pulse on the card.
 - [ ] **Review requires opening every deliverable**; policy all/any shown; simulated co-reviewer clearly flagged. *Verify:* Approve disabled with "x of y opened" until each document is opened.
 - [ ] **Rejection protocol**: reason → clarification (if needed) → restated correction + plan → plan approval → redo → re-review with highlighted changes. *Verify:* reject Stage 2 with "too short", follow the steps; round 2 shows *Changes since previous round* and *Changed* badges.
-- [ ] **Stage 4 design instructions** with component selection/attachment and Queued/Processing/Applied states. *Verify:* select the hero, send "make it larger", watch the pill change and the preview update.
+- [ ] **Stage 4 design instructions** with component selection/attachment and Queued/Processing/Applied states. *Verify:* select the hero (it appears as a chip in the composer), send "make it larger", watch the pill change and the preview update.
 - [ ] **Consistency check** with grouped questions and side-by-side comparisons; human design decisions are not overridden silently. *Verify:* answer "Yes" to *Design editing*; *Show in preview* flashes the component.
 
 ## 3. Documents

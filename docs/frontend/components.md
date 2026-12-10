@@ -28,7 +28,7 @@ All feature components are client components that obtain services via `useServic
 | Component | Responsibility | Key props |
 |---|---|---|
 | `StageWorkspace` | Resolves stage + tab from URL, locked/not-found states, banners, builds the `WorkspaceController`, lays out conversation and tabs | `stage: string` |
-| `WorkspaceContext` / `useWorkspace()` | Controller shared by conversation and tabs: `projectId`, `stage`, `historical`, `activeTab`/`setTab`, preview `selection`/`attached`, `focusPreview(screenId, componentId?)`, `focusCode(path)`, `documentHref(id)`, `inputHref(id)` | — |
+| `WorkspaceContext` / `useWorkspace()` | Controller shared by conversation and tabs: `projectId`, `stage`, `historical`, `activeTab`/`setTab`, preview `selection` (also the next instruction's components; no separate attached state), `focusPreview(screenId, componentId?)`, `focusCode(path)`, `documentHref(id)`, `inputHref(id)` | — |
 | `WorkspacePanel` | Right-hand tabs (Preview / Code / Deliverables), fixed width or full width | `tabs`, `fullWidth`, `onFullWidthChange` |
 
 ## Conversation — `src/components/conversation`
@@ -42,7 +42,7 @@ All feature components are client components that obtain services via `useServic
 | `ComparisonPanel` (internal) | Prototype vs specification side-by-side with *Show in preview* / *Open specification* | — |
 | `ReviewCard` | Review content, opened-deliverable tracking, UAT table, verification, reviewers & decisions, approve/reject | `review` |
 | `RejectDialog` (internal) | Required reason | `reviewId` |
-| `DesignComposer` | Stage 4 instruction input with attached component chips | `reviewPending` |
+| `DesignComposer` | Stage 4 instruction input with chips for the components selected in the preview | `reviewPending` |
 | `FinalizationCard` | Finalizing / Completed / Fail status with repos, commit, CI link | `message` |
 | `ReferenceChip`, `ReferenceList` | Clickable references by kind | `reference` / `references` |
 

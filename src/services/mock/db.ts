@@ -30,6 +30,11 @@ import type { EngineState } from "./engine-types";
 
 export const STORAGE_KEY = "wewebplus.mock.v1";
 
+/** A question plus the scenario key it was created from (backend-side, stripped from service responses). */
+export interface MockQuestion extends Question {
+  specKey?: string;
+}
+
 export interface MockMessage extends Message {
   /**
    * While `streaming`, the (possibly bilingual) `content` is revealed in
@@ -79,7 +84,7 @@ export interface MockDb {
   roleCapabilities: Record<string, Capability[]>;
   projects: Record<ProjectId, Project>;
   messages: Record<string, MockMessage>;
-  questions: Record<string, Question>;
+  questions: Record<string, MockQuestion>;
   drafts: Record<string, QuestionDraft>;
   reviews: Record<string, Review>;
   /** reviewId -> userId -> opened document ids */

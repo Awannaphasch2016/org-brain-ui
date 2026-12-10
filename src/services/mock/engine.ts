@@ -12,6 +12,7 @@
  */
 import {
   STAGE_KEYS,
+  type AnswerValue,
   type ConversationEvent,
   type Message,
   type ProjectId,
@@ -22,10 +23,10 @@ import {
   type UatScenario,
   type VerificationResult,
 } from "@/domain/types";
-import { emit, getDb, nextId, nowIso, persist, type MockDb, type MockDocument, type MockMessage } from "./db";
+import { emit, getDb, nextId, nowIso, persist, type MockDb, type MockDocument, type MockMessage, type MockQuestion } from "./db";
 import { createDesignModel, type DesignComponent, type DesignModel } from "./design-model";
 import type { EngineState, HandlerName, Step } from "./engine-types";
-import { DOCUMENTS, STAGE_DOCUMENTS } from "./scenario/documents";
+import { DOCUMENTS, STAGE_DOCUMENTS, type DocContext } from "./scenario/documents";
 import { QUESTIONS, REVIEWS } from "./scenario/script";
 import { applicationFiles, cicdFiles } from "./scenario/code";
 import { newEngineState } from "./seed";
@@ -54,6 +55,18 @@ function touchProject(db: MockDb, pid: ProjectId) {
   db.projects[pid].updatedAt = nowIso();
   emitP({ type: "project.updated", projectId: pid });
   emit({ type: "projects.changed" });
+}
+
+/** Required credential names not yet added in Project Settings → Credentials. */
+function missingCredentials(db: MockDb, pid: ProjectId) {
+  const present = new Set(Object.values(db.credentials).filter((c) => c.projectId === pid && c.hasValue).map((c) => c.name));
+  return (db.credentialRequirements[pid] ?? []).filter((r) => !present.has(r.name));
+}
+
+/** Project state the document templates read when a document is drafted. */
+function docContext(db: MockDb, pid: ProjectId): DocContext {
+  const missing = new Set(missingCredentials(db, pid).map((r) => r.name));
+  return { credentials: (db.credentialRequirements[pid] ?? []).map((r) => ({ name: r.name, purpose: r.purpose, added: !missing.has(r.name) })) };
 }
 
 function fill(db: MockDb, pid: ProjectId, text: string) {
@@ -160,7 +173,7 @@ function upsertDocument(db: MockDb, pid: ProjectId, key: string, opts: { locked:
         lockedByAi: opts.locked,
         editable: true,
         folderId: spec.folder,
-        content: fill(db, pid, spec.content),
+        content: fill(db, pid, typeof spec.content === "function" ? spec.content(docContext(db, pid)) : spec.content),
       };
   if (opts.round) doc.changedInRound = opts.round;
   db.documents[id] = doc;
@@ -195,6 +208,7 @@ function createQuestions(db: MockDb, pid: ProjectId, st: EngineState, keys: stri
     const assigneeIds = roleMembers.length ? roleMembers : answerers(db, pid);
     db.questions[id] = {
       id,
+      specKey: key,
       projectId: pid,
       stage: st.stage,
       groupId,
@@ -214,6 +228,23 @@ function createQuestions(db: MockDb, pid: ProjectId, st: EngineState, keys: stri
     ids.push(id);
   });
   return ids;
+}
+
+/**
+ * Backend-side validation of answers to scripted questions, applied when an
+ * answer is submitted. Returns a bilingual error, or undefined when valid.
+ */
+export function validateAnswer(db: MockDb, q: MockQuestion, value: AnswerValue): string | undefined {
+  if (q.specKey === "cicd.credentials" && value.type === "single_choice" && value.optionId === "added") {
+    const missing = missingCredentials(db, q.projectId).map((r) => r.name);
+    if (missing.length) {
+      return L(
+        `ยังไม่พบรายการเหล่านี้: ${missing.join(", ")} กรุณาเพิ่มในตั้งค่าโครงการ → ข้อมูลรับรอง หรือเลือกดำเนินการต่อโดยยังไม่มี`,
+        `These entries don't exist yet: ${missing.join(", ")}. Add them in Project Settings → Credentials, or choose to proceed without them.`,
+      );
+    }
+  }
+  return undefined;
 }
 
 /** Backend-side answer on behalf of a simulated co-member (flagged as simulated). */
@@ -518,8 +549,12 @@ function applyInstruction(db: MockDb, pid: ProjectId, msg: Message): { text: str
       mark(c, L("ปรับการเน้นภาพ", "visual emphasis adjusted"));
     });
   } else if (quoted) {
+    // Nothing attached: the home hero. Wording about a button/label changes its call to action, never the headline.
     const hero = findComponent(model, "home-hero");
-    if (hero) {
+    if (hero && has(text, ["button", "cta", "label", "call"], ["ปุ่ม"])) {
+      hero.props.cta = quoted;
+      mark(hero, L(`เปลี่ยนข้อความปุ่มเป็น "${quoted}"`, `call-to-action label set to "${quoted}"`));
+    } else if (hero) {
       hero.props.title = quoted;
       mark(hero, L(`เปลี่ยนหัวข้อเป็น "${quoted}"`, `title set to "${quoted}"`));
     }
@@ -992,9 +1027,7 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
 
   "cicd.afterCredentials": (db, pid, st, { questionIds }) => {
     const a = answerOf(db, questionIds[0]);
-    const required = db.credentialRequirements[pid] ?? [];
-    const present = new Set(Object.values(db.credentials).filter((c) => c.projectId === pid && c.hasValue).map((c) => c.name));
-    const missing = required.filter((r) => !present.has(r.name)).map((r) => r.name);
+    const missing = missingCredentials(db, pid).map((r) => r.name);
     const finish: Step[] = [
       { t: "docs", keys: ["software-configuration", "infra-guide", "dev-setup", "release-prep"] },
       {
@@ -1086,7 +1119,7 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
     keys.forEach((k) => {
       reviseDocument(
         db, pid, k,
-        L(`## การแก้ไขสำหรับการตรวจทานรอบที่ ${round}\n- แก้ไขตามความเห็นของผู้ตรวจทาน: ${intent}`, `## Revision for review round ${round}\n- Addressed reviewer feedback: ${intent}`),
+        L(`## การแก้ไขสำหรับการตรวจทานรอบที่ ${round}\n- บันทึกความเห็นของผู้ตรวจทาน: ${intent}`, `## Revision for review round ${round}\n- Reviewer feedback recorded: ${intent}`),
         round,
       );
       db.documents[docId(pid, k)].lockedByAi = true;
@@ -1094,7 +1127,8 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
     });
     if (st.stage === "design" && db.design[pid]) publishDesignBuild(db, pid);
     st.vars.pendingChanges = [
-      L(`แก้ไขแล้ว: ${intent}`, `Addressed: ${intent}`),
+      // The mock only appends a revision note; it must not claim the correction was made.
+      L(`เพิ่มบันทึกการแก้ไขแล้ว (จำลอง): ${intent}`, `Revision note added (simulated): ${intent}`),
       ...keys.map((k) => {
         const v = db.documents[docId(pid, k)].version;
         return LL((lang) => (lang === "th" ? `ปรับปรุง${tx(docTitle(k), "th")}แล้ว (v${v})` : `${tx(docTitle(k), "en")} revised (v${v})`));
@@ -1108,6 +1142,55 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
       { t: "docs.finish", keys },
       { t: "say", kind: "status", text: L("ตรวจสอบขั้นนี้ซ้ำแล้ว — ผ่าน", "Stage verification re-run — passed") },
       { t: "review", key: st.stage },
+    ];
+  },
+
+  /**
+   * Stage 1 opening. The script was written for the sample project's inputs;
+   * any other project replays it, so the AI does not claim to have read them
+   * and a status line says the conversation is a scripted sample.
+   */
+  "intake.readInputs": (db, pid) => {
+    const refs: Reference[] = [{ kind: "input", targetId: "*", label: L("ข้อมูลนำเข้าของโครงการ", "Project inputs") }];
+    if (db.engine[pid]?.vars.scriptMatchesInputs) {
+      return [
+        {
+          t: "say",
+          text: L(
+            "ผมได้รับข้อมูลนำเข้าของ **{project}** และประมวลผลแล้ว เอกสารอธิบายเว็บไซต์พิพิธภัณฑ์สองภาษาพร้อม CMS สำหรับนิทรรศการและข้อมูลการเยี่ยมชม",
+            "I have received the project inputs for **{project}** and processed them. They describe a bilingual museum website with a CMS for exhibitions and visiting information.",
+          ),
+          refs,
+        },
+      ];
+    }
+    return [
+      { t: "say", text: L("ผมได้รับข้อมูลนำเข้าของ **{project}** แล้ว", "I have received the project inputs for **{project}**."), refs },
+      {
+        t: "say",
+        kind: "status",
+        text: L(
+          "โหมดจำลอง: บทสนทนานี้เป็นตัวอย่างตามสคริปต์ของโครงการพิพิธภัณฑ์ริมน้ำ ไม่ได้อิงจากข้อมูลนำเข้าของคุณ",
+          "Mock mode: this conversation replays the Riverside Museum sample script. It is not based on your inputs.",
+        ),
+      },
+    ];
+  },
+
+  /** Names the credentials deferred at Stage 8, which the Handoff Record lists as prerequisites. */
+  "handoff.prerequisites": (db, pid) => {
+    const missing = missingCredentials(db, pid).map((r) => r.name);
+    if (!missing.length) return [];
+    const list = missing.join(", ");
+    return [
+      {
+        t: "say",
+        text: L(
+          `ข้อมูลรับรองที่เลื่อนไว้ในขั้นที่ 8 (**${list}**) ระบุไว้ในบันทึกการส่งมอบหัวข้อ "เงื่อนไขก่อนนำขึ้นใช้งาน" ทีมของคุณต้องเพิ่มรายการเหล่านี้ก่อนสั่งเวิร์กโฟลว์ Release`,
+          `The credentials deferred at Stage 8 (**${list}**) are listed in the Handoff Record under "Prerequisite before deployment". Your team must add them before triggering the Release workflow.`,
+        ),
+        refs: [docRef(pid, "handoff-record")],
+      },
     ];
   },
 
