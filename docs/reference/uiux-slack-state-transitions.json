@@ -1,0 +1,3028 @@
+{
+  "meta": {
+    "title": "UI/UX workflows in Slack: state transitions",
+    "intro": [
+      "Every state a person can see, every action they can take, every transition, approval gate and error-handling path of karant.ai's UI/UX workflows in the Slack app, as they run in production from `main` at commit 3696519 (10 Dec 2026).",
+      "It covers both UI/UX workflows offered today: **UI/UX v1 (Claude routine)** and **UI/UX v2 (Eve)**. It is the reference for keeping Org Brain UI at the same workflow logic: the same states, gates, guards and outcomes, with interactions adapted to the web."
+    ],
+    "howToRead": [
+      "**Workflow logic, to keep the same in every interface:** the states and their IDs, each transition's trigger (as an event), who may do it, its guards, its effects, and where it goes on failure.",
+      "**Slack-specific, to adapt:** the \"What the person sees in Slack\" and \"Actions offered\" columns (buttons, thread replies, mentions, private \"only visible to you\" messages, the project's channel message).",
+      "IDs: PH phases; SU setup; SR v2 Requirements (SRS); D2 v2 UI/UX design; DS v1 UI/UX design; RL Release; CL Closure; GT any approval card; AR any agent run. Transitions are TR-<group>-NN.",
+      "Kinds: valid (the normal path), failure (something went wrong and the person sees it), prohibited (an action the workflow must refuse).",
+      "The JSON file beside this one holds the same model for tools."
+    ],
+    "sources": [
+      "Code: Awannaphasch2016/org-brain `main` at 3696519: lib/workflows.mjs, lib/onboarding*.mjs, lib/project-setup-slack.mjs, lib/project-team.mjs, lib/design-runs.mjs, lib/grade-refine-loop.mjs, lib/slack-gate.mjs and .ts, lib/gate-chain.mjs, lib/release.mjs, lib/closure.mjs, lib/thread-messages.mjs, lib/project-line.mjs, lib/help.mjs, agents/specification/agent/channels/slack.ts and design.ts, agents/uiux/agent/tools/run_uiux_build.ts, agents/specification/agent/tools/run_web_design_spec_loop.ts, harness/.",
+      "The 8 Dec UI/UX acceptance model (branch claude/uiux-acceptance-report, docs/acceptance/uiux-slack/model), brought up to date with #389–#417.",
+      "Live Slack walkthroughs on 9 Dec (org-brain issues #373, #381, #386)."
+    ]
+  },
+  "workflows": [
+    {
+      "key": "uiux-v1",
+      "title": "UI/UX v1 (Claude routine)",
+      "steps": [
+        "UI/UX design",
+        "Release",
+        "Closure"
+      ],
+      "input": "A brief (text or one .md/.txt file)",
+      "notes": "The Karant designer (a Claude Code routine) draws the screens in Figma; revisions edit the same Figma file."
+    },
+    {
+      "key": "uiux",
+      "title": "UI/UX v2 (Eve)",
+      "steps": [
+        "Requirements (SRS)",
+        "UI/UX design",
+        "Release",
+        "Closure"
+      ],
+      "input": "A brief (text or one .md/.txt file)",
+      "notes": "Eve agents write and grade a web design specification, then design and grade the screens; the designer imports them into a new Figma file unchanged; each revision makes a new Figma file."
+    }
+  ],
+  "permissions": [
+    {
+      "key": "member",
+      "who": "Every member of the organization in an allowed channel",
+      "allows": "Use karant.ai at all; help"
+    },
+    {
+      "key": "project.create",
+      "who": "Roles the organization allows (PM by default)",
+      "allows": "Start a project and continue anyone's setup, including Create project"
+    },
+    {
+      "key": "thread.reply",
+      "who": "Project members and organization admins",
+      "allows": "Answer an agent, give it an instruction, Check now, Try again, Start the design again"
+    },
+    {
+      "key": "approve <step>",
+      "who": "People named on the project's team for that step; the organization says which roles may be named (Closure: PM only; Requirements (SRS): not Dev). With approval rules off, anyone on the project.",
+      "allows": "Approve, Request revision, Reject on that step's card"
+    },
+    {
+      "key": "project.manage_access",
+      "who": "Organization admins, and PMs on their own projects",
+      "allows": "Project approvals: change who is on the project and who approves each step"
+    },
+    {
+      "key": "org.manage_*",
+      "who": "Organization admins",
+      "allows": "Organization settings: members and roles, connections, approval rules"
+    }
+  ],
+  "gates": [
+    {
+      "name": "Requirements (SRS)",
+      "workflows": "v2",
+      "who": "Named approvers for SRS (PM, SA or AE)",
+      "checks": "Platform mandatory checks; Approve shows only after they pass",
+      "decisions": "Approve; Request revision (reason typed in the card): the loop runs again on the same pull request; Reject (reason): the project stops",
+      "after": "Merge, SRS baseline recorded, UI/UX design (v2) starts"
+    },
+    {
+      "name": "UI/UX design",
+      "workflows": "v1, v2",
+      "who": "Named approvers for UI/UX design",
+      "checks": "Mandatory check: Repository layout",
+      "decisions": "Approve; Request revision (v1: the designer edits the same Figma file; v2: the agent designs again and a new Figma file is made); Reject",
+      "after": "Merge, UI/UX baseline recorded, Release starts"
+    },
+    {
+      "name": "Release",
+      "workflows": "v1, v2",
+      "who": "Named approvers for Release",
+      "checks": "Mandatory checks; the Figma pages unchanged since the design was approved",
+      "decisions": "Approve; Request revision; Reject",
+      "after": "Merge, release baseline recorded, Closure starts"
+    },
+    {
+      "name": "Closure",
+      "workflows": "v1, v2",
+      "who": "Named approvers for Closure (PM only)",
+      "checks": "Mandatory checks; every earlier baseline verified",
+      "decisions": "Approve (closes the project); Request revision; Reject",
+      "after": "Merge, closure baseline recorded, workflow complete"
+    },
+    {
+      "name": "Every gate",
+      "workflows": "v1, v2",
+      "who": "—",
+      "checks": "A failed check sends the card back to the agent automatically, at most twice",
+      "decisions": "Decisions count only on the open, registered card; when every named approver must approve the card shows \"Approvals: n of m\"; a stale card is replaced by a new one",
+      "after": "The project's channel message says whose turn it is"
+    }
+  ],
+  "states": [
+    {
+      "id": "PH-0",
+      "phase": "PH-0",
+      "name": "No project",
+      "kind": "phase",
+      "sees": "The channel. Nothing is set up.",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "PH-1",
+      "phase": "PH-1",
+      "name": "Setup",
+      "kind": "phase",
+      "sees": "The project's message in the channel and five setup steps in its thread.",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "PH-S",
+      "phase": "PH-S",
+      "name": "Requirements (SRS)",
+      "kind": "phase",
+      "workflows": "v2",
+      "sees": "An agent run that writes the web design specification (docs/srs.md) from the brief and has three graders score it, then its approval card."
+    },
+    {
+      "id": "PH-2",
+      "phase": "PH-2",
+      "name": "UI/UX design",
+      "kind": "phase",
+      "sees": "v1: a design status message while the designer draws in Figma, then the approval card with the Figma link. v2: an agent run that designs and grades the screens, an import-into-Figma status, then the approval card with the Figma link.",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "PH-3",
+      "phase": "PH-3",
+      "name": "Release",
+      "kind": "phase",
+      "sees": "A Release agent run, then its approval card (the design hand-over record). Nothing is built or deployed.",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "PH-4",
+      "phase": "PH-4",
+      "name": "Closure",
+      "kind": "phase",
+      "sees": "A Closure agent run, then its approval card.",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "PH-5",
+      "phase": "PH-5",
+      "name": "Complete",
+      "kind": "terminal",
+      "sees": "\"<workflow title> workflow complete: <steps in order>. No further step starts.\" The channel line: \"<last step> approved · every step of this project is approved.\"",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "PH-X",
+      "phase": "PH-X",
+      "name": "Setup cancelled",
+      "kind": "terminal",
+      "sees": "\"Setup cancelled by @X. Nothing was created.\"",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "PH-R",
+      "phase": "PH-R",
+      "name": "Rejected at a gate",
+      "kind": "terminal",
+      "sees": "\"Rejected: <step> (pull request #N). Nothing was merged.\"",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "SU-00",
+      "phase": "PH-1",
+      "name": "Menu shown",
+      "kind": "op",
+      "sees": "\"What would you like to do?\" with Start a project, Organization settings (admins), Cancel.",
+      "actions": "Start a project (menu_start), Cancel",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "SU-01",
+      "phase": "PH-1",
+      "name": "Checking connections",
+      "kind": "op",
+      "sees": "Project message in the channel (\"New project · started by @X · being set up\"); in the thread a checking card.",
+      "actions": "None: nobody needs to act",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "SU-02",
+      "phase": "PH-1",
+      "name": "Connections blocked",
+      "kind": "op",
+      "sees": "Step 1 card listing ✅/❌ per connection, \"Needs attention\", waiting for an organization admin.",
+      "actions": "Check again, Cancel setup",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "SU-03",
+      "phase": "PH-1",
+      "name": "Choosing the workflow",
+      "kind": "op",
+      "sees": "\"Setup · step 2 of 5 · Workflow\": \"I suggest *UI/UX v1 (Claude routine)*, because your message asks for screens or flows. Press Continue, or choose another.\" (v2 when the message also says eve or v2; ISO pre-selected when nothing matches). The dropdown and a list of every workflow with its summary.",
+      "actions": "Choose a workflow (select), Continue, Cancel setup (#402)",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "SU-04",
+      "phase": "PH-1",
+      "name": "Waiting for the brief",
+      "kind": "op",
+      "sees": "\"Setup · step 3 of 5 · Brief\": reply with the brief as text or a .md/.txt file.",
+      "actions": "Reply in the thread, Cancel setup",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "SU-05",
+      "phase": "PH-1",
+      "name": "Brief received",
+      "kind": "op",
+      "sees": "Step 3 card: \"Received from @X: the message that started this project (…)\" or N messages / 1 file.",
+      "actions": "Use this text / Use this file, Clear what I received, Cancel setup",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "SU-06",
+      "phase": "PH-1",
+      "name": "Brief refused",
+      "kind": "op",
+      "sees": "Step 3 card with a warning (no .md/.txt, more than one file, over 1 MB).",
+      "actions": "Clear what I received, Cancel setup",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "SU-07",
+      "phase": "PH-1",
+      "name": "Team and approvals",
+      "kind": "op",
+      "sees": "\"Setup · step 4 of 5 · Team and approvals\": each person, role and the steps they approve (v1: UI/UX design, Release, Closure; v2: Requirements (SRS), UI/UX design, Release, Closure); coverage warning or ✅.",
+      "actions": "Choose a person (select), Done, Cancel setup",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "SU-08",
+      "phase": "PH-1",
+      "name": "One member's approvals",
+      "kind": "op",
+      "sees": "Member card: role and each approvable step with Allow approval ticks, or a 🔒 label where the role cannot approve it (Closure: PM only; Requirements (SRS): not Dev).",
+      "actions": "Tick steps, Save / Add to project, Remove from project, Back",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "SU-09",
+      "phase": "PH-1",
+      "name": "Ready to create",
+      "kind": "op",
+      "sees": "\"Setup · step 5 of 5 · Create the project\": the name (cut between words, a number added when the name is taken, and the card says so), the title it came from, what Create does, which step starts.",
+      "actions": "Create project, Change name, Back to the team, Cancel setup",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "SU-10",
+      "phase": "PH-1",
+      "name": "Changing the name",
+      "kind": "op",
+      "sees": "A name field (letters, digits, hyphens).",
+      "actions": "Type a name and press Enter, Back",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "SU-11",
+      "phase": "PH-1",
+      "name": "Creating the project",
+      "kind": "op",
+      "sees": "\"Step 5 · Create the project: `x`, created by @X.\"; channel line: being created.",
+      "actions": "None",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "SU-12",
+      "phase": "PH-1",
+      "name": "Creation failed",
+      "kind": "op",
+      "sees": "\":warning: The project `x` was not created. <reason> … Try again\".",
+      "actions": "Try again (no Cancel)",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "SU-13",
+      "phase": "PH-1",
+      "name": "Project created",
+      "kind": "op",
+      "sees": "\"✅ <title> · `id` · <workflow title> workflow · created by @X. Repository: … The brief is saved there, unchanged, as `docs/brief.md`. Setup is complete. The first step, <UI/UX design (v1) | Requirements (SRS) (v2)>, starts now.\"",
+      "actions": "None (the design starts)",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "DS-01",
+      "phase": "PH-2",
+      "name": "Design start requested",
+      "kind": "op",
+      "sees": "\"UI/UX design: starting the designer…\" (first run) or \"The revision went to the designer…\" (revision). This message is the run's status.",
+      "actions": "None",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-02",
+      "phase": "PH-2",
+      "name": "Designer start refused",
+      "kind": "op",
+      "sees": "\"UI/UX design for `id` did not start: <reason>. The project exists. Once the cause is fixed, press Start the design again.\"",
+      "actions": "Start the design again",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-03",
+      "phase": "PH-2",
+      "name": "Waiting for the designer",
+      "kind": "op",
+      "sees": "\"⏳ UI/UX design: waiting for the designer to start (asked at HH:MM).\"",
+      "actions": "None",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-04",
+      "phase": "PH-2",
+      "name": "Retried automatically",
+      "kind": "op",
+      "sees": "\"⏳ … the designer did not start the first time, so karant.ai asked it once more at HH:MM. Waiting for it to start.\"",
+      "actions": "None",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-05",
+      "phase": "PH-2",
+      "name": "Never started, twice",
+      "kind": "op",
+      "sees": "\"🟠 … stopped: the designer never started, twice. An admin has to check the Karant designer task first…\"",
+      "actions": "Start the design again",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-06",
+      "phase": "PH-2",
+      "name": "Designer working",
+      "kind": "op",
+      "sees": "\"🎨 UI/UX design: the designer is working. Latest: <note>. Last sign of life HH:MM (check-in).\"",
+      "actions": "None",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-07",
+      "phase": "PH-2",
+      "name": "Quiet",
+      "kind": "op",
+      "sees": "\"⌛ … no news from the designer since HH:MM … with no sign of life by HH:MM, karant.ai calls it stopped.\"",
+      "actions": "None",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-08",
+      "phase": "PH-2",
+      "name": "Designer disconnected",
+      "kind": "op",
+      "sees": "\"🟠 … stopped: the designer stopped responding: no sign of life for 15 minutes…\"",
+      "actions": "Start the design again",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-09",
+      "phase": "PH-2",
+      "name": "Designer over time",
+      "kind": "op",
+      "sees": "\"🟠 … stopped: the designer has worked for 60 minutes without finishing…\"",
+      "actions": "Start the design again",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-10",
+      "phase": "PH-2",
+      "name": "Design reported",
+      "kind": "op",
+      "sees": "\"✅ UI/UX design: the designer finished. karant.ai is putting the design in the project's repository; the approval card follows.\"",
+      "actions": "None",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-11",
+      "phase": "PH-2",
+      "name": "Hand-over failed",
+      "kind": "op",
+      "sees": "\"The designer finished, but karant.ai could not put the design in the project's repository: <reason>…\"",
+      "actions": "None (no retry offered)",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-12",
+      "phase": "PH-2",
+      "name": "Design card: checks running",
+      "kind": "op",
+      "sees": "\"UI/UX design: ready for your decision\", facts, links incl. Open in Figma, Approver, \"Mandatory checks (0 of 1)\", disabled Approve.",
+      "actions": "Checks running (explains), Reject, Request revision",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-13",
+      "phase": "PH-2",
+      "name": "Design card: checks late",
+      "kind": "op",
+      "sees": "As DS-12 plus \":warning: The checks have not started after 10 minutes…\"",
+      "actions": "As DS-12",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-14",
+      "phase": "PH-2",
+      "name": "Design card: checks failed",
+      "kind": "op",
+      "sees": "\"✗ Checks failed\" instead of Approve; maybe \"Sent back to the agent automatically\".",
+      "actions": "Reject, Request revision",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-15",
+      "phase": "PH-2",
+      "name": "Design card: ready to decide",
+      "kind": "op",
+      "sees": "\"Mandatory checks (1 of 1 passed): ✓ Repository layout\" and Approve.",
+      "actions": "Approve, Reject, Request revision",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-16",
+      "phase": "PH-2",
+      "name": "Design card: writing a reason",
+      "kind": "op",
+      "sees": "The buttons become one text field for the reason (sent with Enter) and Cancel.",
+      "actions": "Type the reason and press Enter, Cancel",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-17",
+      "phase": "PH-2",
+      "name": "Design card: approvals partial",
+      "kind": "op",
+      "sees": "\"Approvals: n of m\" when every named approver must approve.",
+      "actions": "Approve (remaining approvers), Reject, Request revision",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-18",
+      "phase": "PH-2",
+      "name": "Revision requested",
+      "kind": "op",
+      "sees": "Closed card \"Revision requested by @X: “note”. A new card follows…\" and \"The revision went to the designer, who edits the same Figma file.\"",
+      "actions": "None",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-19",
+      "phase": "PH-2",
+      "name": "Design approved, recording",
+      "kind": "op",
+      "sees": "Closed card \"✅ Approved by @X\"; \"Approved: UI/UX design (pull request #N). Recording it as the new baseline. Release starts next.\"",
+      "actions": "None",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-20",
+      "phase": "PH-2",
+      "name": "Recording blocked",
+      "kind": "op",
+      "sees": "\"recording PR #N not merged: CI <state>\"; no Release run.",
+      "actions": "None (no retry offered)",
+      "workflows": "v1"
+    },
+    {
+      "id": "DS-21",
+      "phase": "PH-2",
+      "name": "Design rejected",
+      "kind": "op",
+      "sees": "Closed card \"Closed. Rejected by @X: “reason”. Nothing was merged.\"",
+      "actions": "None (no way back)",
+      "workflows": "v1"
+    },
+    {
+      "id": "RL-01",
+      "phase": "PH-3",
+      "name": "Release agent running",
+      "kind": "op",
+      "sees": "One status: \"Release running · stage k of 4…\", bar, time; the shared agent-run states AR-*.",
+      "actions": "Check now when stalled",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "RL-02",
+      "phase": "PH-3",
+      "name": "Release refused: design changed",
+      "kind": "op",
+      "sees": "The agent's reply names the Figma pages edited, added or removed since approval, the design document changed, or (v2) no Figma import recorded; no card.",
+      "actions": "None that works (no way back to the design step)",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "RL-03",
+      "phase": "PH-3",
+      "name": "Release card",
+      "kind": "op",
+      "sees": "\"Release: ready for your decision\": nothing built or deployed; approved baselines verified (v1: UI/UX design; v2: Requirements (SRS) and UI/UX design); Figma pages unchanged n/n; v2 also lists every grader metric below 8 and every decision still Proposed under Known limitations.",
+      "actions": "Approve (after checks), Reject, Request revision",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "RL-04",
+      "phase": "PH-3",
+      "name": "Release revision requested",
+      "kind": "op",
+      "sees": "Closed card; \"Revision requested: Release… The agent is revising it.\"",
+      "actions": "None",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "RL-05",
+      "phase": "PH-3",
+      "name": "Release approved, recording",
+      "kind": "op",
+      "sees": "\"Approved: Release (pull request #N). Recording it as the new baseline. Closure starts next.\" No hosting or Vercel line.",
+      "actions": "None",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "RL-06",
+      "phase": "PH-3",
+      "name": "Release rejected",
+      "kind": "op",
+      "sees": "\"Rejected: Release (pull request #N). Nothing was merged.\"",
+      "actions": "None (no way back)",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "CL-01",
+      "phase": "PH-4",
+      "name": "Closure agent running",
+      "kind": "op",
+      "sees": "\"Closure running · stage k of 4…\"; shared agent-run states AR-*.",
+      "actions": "Check now when stalled",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "CL-02",
+      "phase": "PH-4",
+      "name": "Closure refused",
+      "kind": "op",
+      "sees": "The agent's reply says why the closure report was refused (missing sections, findings).",
+      "actions": "Reply in the thread; the Closure agent reads it",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "CL-03",
+      "phase": "PH-4",
+      "name": "Closure card",
+      "kind": "op",
+      "sees": "\"Closure: ready for your decision\": approved baselines verified (v1 2/2: UI/UX design, Release; v2 3/3: SRS, UI/UX design, Release), \"Approve closes the project.\"",
+      "actions": "Approve (PM only), Reject, Request revision",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "CL-04",
+      "phase": "PH-4",
+      "name": "Closure revision requested",
+      "kind": "op",
+      "sees": "Closed card; \"Revision requested: Closure… The agent is revising it.\"",
+      "actions": "None",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "CL-05",
+      "phase": "PH-4",
+      "name": "Closure approved, recording",
+      "kind": "op",
+      "sees": "\"Approved: Closure (pull request #N). Recording it as the new baseline.\"",
+      "actions": "None",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "CL-06",
+      "phase": "PH-4",
+      "name": "Closure rejected",
+      "kind": "op",
+      "sees": "\"Rejected: Closure (pull request #N). Nothing was merged.\"",
+      "actions": "None",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "GT-01",
+      "phase": "shared",
+      "name": "Card: checks running",
+      "kind": "op",
+      "sees": "Disabled Approve \"Checks running (x of y)\".",
+      "actions": "Reject, Request revision",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "GT-02",
+      "phase": "shared",
+      "name": "Card: ready",
+      "kind": "op",
+      "sees": "Approve enabled.",
+      "actions": "Approve, Reject, Request revision",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "GT-03",
+      "phase": "shared",
+      "name": "Card: checks failed",
+      "kind": "op",
+      "sees": "\"✗ Checks failed\".",
+      "actions": "Reject, Request revision",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "GT-04",
+      "phase": "shared",
+      "name": "Card: writing a reason",
+      "kind": "op",
+      "sees": "Text field and Cancel.",
+      "actions": "Enter, Cancel",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "GT-05",
+      "phase": "shared",
+      "name": "Card: approvals partial",
+      "kind": "op",
+      "sees": "\"Approvals: n of m\".",
+      "actions": "Approve, Reject, Request revision",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "GT-06",
+      "phase": "shared",
+      "name": "Card: approved",
+      "kind": "op",
+      "sees": "\"✅ Approved by @X.\" No buttons.",
+      "actions": "None",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "GT-07",
+      "phase": "shared",
+      "name": "Card: revision requested",
+      "kind": "op",
+      "sees": "\"Closed. Revision requested by @X: “…”.\"",
+      "actions": "None",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "GT-08",
+      "phase": "shared",
+      "name": "Card: rejected",
+      "kind": "op",
+      "sees": "\"Closed. Rejected by @X: “…”. Nothing was merged.\"",
+      "actions": "None",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "GT-09",
+      "phase": "shared",
+      "name": "Card: replaced (stale)",
+      "kind": "op",
+      "sees": "A new card: \"This card replaces an earlier one: people added commits after it…\"",
+      "actions": "As GT-01/GT-02 on the new card",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "AR-01",
+      "phase": "shared",
+      "name": "Agent starting",
+      "kind": "op",
+      "sees": "\"⏳ 🔵 <Step> started for `id`.\"",
+      "actions": "None",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "AR-02",
+      "phase": "shared",
+      "name": "Agent running",
+      "kind": "op",
+      "sees": "\"<Step> running · stage k of 4: …\", bar, minutes, \"Reply continue…\".",
+      "actions": "None needed; reply \"continue\" reads on",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "AR-03",
+      "phase": "shared",
+      "name": "Agent asked a question",
+      "kind": "op",
+      "sees": "Question card with option buttons; status \"💬 waiting for your answer below\".",
+      "actions": "Press an option button, or type the answer in the thread",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "AR-04",
+      "phase": "shared",
+      "name": "Agent may have stopped",
+      "kind": "op",
+      "sees": "\"🟠 <Step> may have stopped. … Press Check now, or reply continue\" with Check now.",
+      "actions": "Check now, or reply \"continue\"",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "AR-05",
+      "phase": "shared",
+      "name": "Agent failed",
+      "kind": "op",
+      "sees": "\"🔴 <Step> stopped with an error: <msg>. Press Try again, or reply \"continue\" in this thread; if it fails the same way, ask karant.ai to start this step again.\" with a Try again button (#408)",
+      "actions": "Try again, or reply \"continue\"",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "AR-06",
+      "phase": "shared",
+      "name": "Agent replied, no card",
+      "kind": "op",
+      "sees": "\"✅ <Step>: done. The reply is below.\" and the reply.",
+      "actions": "Reply in the thread with an instruction",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "AR-07",
+      "phase": "shared",
+      "name": "Agent posted its card",
+      "kind": "op",
+      "sees": "\"✅ <Step>: done. Your decision is needed on the card below. Waiting for @…\"",
+      "actions": "The card's buttons",
+      "workflows": "v1, v2"
+    },
+    {
+      "id": "AR-08",
+      "phase": "shared",
+      "name": "Agent stopped: project or workflow unknown",
+      "kind": "op",
+      "workflows": "v1, v2",
+      "sees": "\"🔴 <Step> stopped before doing any work: its session could not tell which project and workflow it is for, and karant.ai does not guess… Nothing was changed. Press Try again, or reply \"continue\"…\" (#414)",
+      "actions": "Try again, or reply \"continue\""
+    },
+    {
+      "id": "GT-10",
+      "phase": "shared",
+      "name": "Card no longer open",
+      "kind": "op",
+      "workflows": "v1, v2",
+      "sees": "A press on a decided or replaced card, or on a card with no karant.ai record, is refused privately: \"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card in this thread.\" (#394)",
+      "actions": "Use the newest card"
+    },
+    {
+      "id": "SR-01",
+      "phase": "PH-S",
+      "name": "SRS start requested",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "Working notice \"⏳ 🔵 Working on it. This can take a few minutes.\", which becomes the run's status.",
+      "actions": "None"
+    },
+    {
+      "id": "SR-02",
+      "phase": "PH-S",
+      "name": "SRS did not start",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"The project was created, but its first step (Requirements (SRS)) did not start: <reason>. Mention the app in this thread to start it.\"",
+      "actions": "Mention @karant.ai in the thread"
+    },
+    {
+      "id": "SR-03",
+      "phase": "PH-S",
+      "name": "SRS agent running",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"Requirements (SRS) running · stage k of 3: reading the project documents / drafting and reviewing the document…\"; the shared agent-run states AR-02 to AR-08 (question, may have stopped, failed, workflow unknown). The grading loop takes up to 45 minutes; rounds are not posted one by one.",
+      "actions": "Answer a question; Check now; Try again; reply \"continue\""
+    },
+    {
+      "id": "SR-04",
+      "phase": "PH-S",
+      "name": "SRS stopped without a card",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "The agent's reply says what failed and that nothing went to the gate (brief missing or changed, workflow not recorded, no grader, no specification to grade, no round could be judged…). Status: \"✅ Requirements (SRS): done (N min). The reply is below.\"",
+      "actions": "Reply or mention in the thread to ask for another run"
+    },
+    {
+      "id": "SR-05",
+      "phase": "PH-S",
+      "name": "SRS card",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "Agent reply with \"Round N: total T/M, k of n metrics at 8 or more…\", the stop reason and Proposed decisions; then \"Requirements (SRS): ready for your decision\": \"The web design specification is written from the brief and graded. Open docs/srs.md and the grading record, then decide below.\" Facts: rounds and graders, metrics below 8, stop reason, Proposed decisions (\"Approve accepts them; Request revision to change one\"). Links: View document, View changes, Open pull request. Shared card states GT-*.",
+      "actions": "Approve (after checks), Reject, Request revision"
+    },
+    {
+      "id": "SR-06",
+      "phase": "PH-S",
+      "name": "SRS revision requested",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "Closed card \"Closed. Revision requested by @X: “…” A new card follows when the agent has revised it.\" and \"Revision requested: Requirements (SRS) (pull request #N). The agent is revising it.\"",
+      "actions": "None"
+    },
+    {
+      "id": "SR-07",
+      "phase": "PH-S",
+      "name": "SRS revision not delivered",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"Gate recorded the revision, but could not reach the agent. karant.ai tries again in a few minutes.\" (or \"No agent session is bound to this thread…\")",
+      "actions": "None"
+    },
+    {
+      "id": "SR-08",
+      "phase": "PH-S",
+      "name": "SRS approved, recording",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"✅ Approved by @X.\"; \"Approved: Requirements (SRS) (pull request #N). Recording it as the new baseline. UI/UX design starts next.\" Channel: \"Requirements (SRS) approved · the next step is starting.\"",
+      "actions": "None"
+    },
+    {
+      "id": "SR-09",
+      "phase": "PH-S",
+      "name": "SRS recording blocked",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"recording PR #N not merged: CI <state>\"; the chain stops.",
+      "actions": "None (no retry offered)"
+    },
+    {
+      "id": "SR-10",
+      "phase": "PH-S",
+      "name": "SRS rejected",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"Closed. Rejected by @X: “…” Nothing was merged.\" and \"Rejected: Requirements (SRS) (pull request #N). Nothing was merged.\" Channel: \"rejected. Next to act: nobody; the project stops here unless it is started again.\"",
+      "actions": "None"
+    },
+    {
+      "id": "D2-01",
+      "phase": "PH-2",
+      "name": "UI/UX agent started",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"⏳ 🔵 UI/UX design started for `id`.\"",
+      "actions": "None"
+    },
+    {
+      "id": "D2-02",
+      "phase": "PH-2",
+      "name": "UI/UX agent running",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"UI/UX design running · stage 1 of 2: reading the approved specification\" then \"stage 2 of 2: building the screens, grading them, and opening the pull request\"; usually about 45 minutes; the shared agent-run states AR-02 to AR-08.",
+      "actions": "Answer a question; Check now; Try again; reply \"continue\""
+    },
+    {
+      "id": "D2-03",
+      "phase": "PH-2",
+      "name": "Build stopped without a card",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "The agent's reply says what failed and that nothing went to the gate (specification not approved, workflow not recorded, builder did not finish, screens incomplete or not importable, no round judged); it offers to run again. Status: \"✅ UI/UX design: done (N min). The reply is below.\"",
+      "actions": "Reply in the thread to ask for another run"
+    },
+    {
+      "id": "D2-04",
+      "phase": "PH-2",
+      "name": "Graded; import into Figma started",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "The agent's reply: rounds, scores, stop reason, Proposed decisions, and that the screens \"are being imported into a new Figma file and the approval card, with the Figma link, follows in this thread when the import is done (usually within 15 minutes)\".",
+      "actions": "None"
+    },
+    {
+      "id": "D2-05",
+      "phase": "PH-2",
+      "name": "Import waiting for the designer",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"⏳ UI/UX design import into Figma: waiting for the designer to start (asked at HH:MM).\"",
+      "actions": "None"
+    },
+    {
+      "id": "D2-06",
+      "phase": "PH-2",
+      "name": "Import retried automatically",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"⏳ UI/UX design import into Figma: the designer did not start the first time, so karant.ai asked it once more at HH:MM. Waiting for it to start.\"",
+      "actions": "None"
+    },
+    {
+      "id": "D2-07",
+      "phase": "PH-2",
+      "name": "Import working",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"🎨 UI/UX design import into Figma: the designer is working. Latest: <note>. Last sign of life HH:MM (check-in).\"",
+      "actions": "None"
+    },
+    {
+      "id": "D2-08",
+      "phase": "PH-2",
+      "name": "Import quiet",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"⌛ UI/UX design import into Figma: no news from the designer since HH:MM… with no sign of life by HH:MM, karant.ai calls it stopped.\"",
+      "actions": "None"
+    },
+    {
+      "id": "D2-09",
+      "phase": "PH-2",
+      "name": "Import stopped",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"🟠 UI/UX design for `id` stopped: <never started, twice | the designer stopped responding: no sign of life for 15 minutes | the designer has worked for 60 minutes without finishing>. A design that still arrives is used. Anyone on the project can press Start the design again.\"",
+      "actions": "Start the design again"
+    },
+    {
+      "id": "D2-10",
+      "phase": "PH-2",
+      "name": "Import started again",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"UI/UX design started again by @X. Its result is posted in this thread.\" The import goes into a new Figma file.",
+      "actions": "None"
+    },
+    {
+      "id": "D2-11",
+      "phase": "PH-2",
+      "name": "Import reported",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"✅ UI/UX design: the designer imported the screens into Figma. karant.ai is recording the import in the project's repository; the approval card follows.\"",
+      "actions": "None"
+    },
+    {
+      "id": "D2-12",
+      "phase": "PH-2",
+      "name": "Import recording failed",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"The designer finished, but karant.ai could not put the design in the project's repository: <reason>. The design is kept in Figma; tell the platform team so they can hand it over again.\"",
+      "actions": "None (no retry offered)"
+    },
+    {
+      "id": "D2-13",
+      "phase": "PH-2",
+      "name": "Design card with Figma",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"UI/UX design: ready for your decision\": \"Eve agents designed the screens from the approved specification and graders scored them; the designer imported them into Figma unchanged…\" Facts: grading, \"The graders rendered every screen in Chromium at its width (390 or 1280 px)\", \"Imported into Figma unchanged from commit abc1234: D documents, F frames\", Figma version and last edit, \"Approve merges the design. Release checks that the Figma pages have not changed since.\" Links incl. Open in Figma. Shared card states GT-*.",
+      "actions": "Approve (after checks), Reject, Request revision"
+    },
+    {
+      "id": "D2-14",
+      "phase": "PH-2",
+      "name": "Design card without Figma",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"UI/UX design: ready for your decision\": \"The screens are designed from the approved specification and graded. Open the design document and design/screens.html in the pull request, then decide below.\" The agent says in one sentence why the import did not start; facts may add \"Not imported into Figma: …\".",
+      "actions": "Approve (after checks), Reject, Request revision"
+    },
+    {
+      "id": "D2-15",
+      "phase": "PH-2",
+      "name": "Design revision requested",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "Closed card and \"Revision requested: UI/UX design (pull request #N). The agent is revising it.\" The UI/UX agent builds again; the new version is imported into a new Figma file \"<id> (revised YYYY-MM-DD HH:MM UTC)\".",
+      "actions": "None"
+    },
+    {
+      "id": "D2-16",
+      "phase": "PH-2",
+      "name": "Design approved, recording",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"Approved: UI/UX design (pull request #N). Recording it as the new baseline. Release starts next.\"",
+      "actions": "None"
+    },
+    {
+      "id": "D2-17",
+      "phase": "PH-2",
+      "name": "Design rejected",
+      "kind": "op",
+      "workflows": "v2",
+      "sees": "\"Rejected: UI/UX design (pull request #N). Nothing was merged.\"",
+      "actions": "None"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "TR-L0-01",
+      "from": "PH-0",
+      "to": "PH-1",
+      "kind": "valid",
+      "trigger": "A person asks for a project: a top-level mention that asks for one, or Start a project on the menu",
+      "actor": "Member whose role includes project.create",
+      "effects": "Setup row opened, project message posted",
+      "composite": [
+        "TR-SU-01",
+        "TR-SU-03"
+      ]
+    },
+    {
+      "id": "TR-L0-02",
+      "from": "PH-1",
+      "to": "PH-2",
+      "kind": "valid",
+      "trigger": "Create project succeeds on UI/UX v1: the designer starts",
+      "actor": "Setup",
+      "composite": [
+        "TR-SU-22",
+        "TR-DS-01"
+      ]
+    },
+    {
+      "id": "TR-L0-03",
+      "from": "PH-2",
+      "to": "PH-3",
+      "kind": "valid",
+      "trigger": "Design approved, baseline recorded, Release started (v1 and v2)",
+      "actor": "Approver of UI/UX design",
+      "composite": [
+        "TR-DS-31",
+        "TR-DS-32"
+      ]
+    },
+    {
+      "id": "TR-L0-04",
+      "from": "PH-3",
+      "to": "PH-4",
+      "kind": "valid",
+      "trigger": "Release approved, baseline recorded, Closure started",
+      "actor": "Approver of Release",
+      "composite": [
+        "TR-RL-08",
+        "TR-RL-09"
+      ]
+    },
+    {
+      "id": "TR-L0-05",
+      "from": "PH-4",
+      "to": "PH-5",
+      "kind": "valid",
+      "trigger": "Closure approved and recorded",
+      "actor": "Approver of Closure (PM only)",
+      "composite": [
+        "TR-CL-08",
+        "TR-CL-09"
+      ]
+    },
+    {
+      "id": "TR-L0-06",
+      "from": "PH-1",
+      "to": "PH-X",
+      "kind": "valid",
+      "trigger": "Cancel setup",
+      "actor": "Member with project.create",
+      "composite": [
+        "TR-SU-25"
+      ]
+    },
+    {
+      "id": "TR-L0-07",
+      "from": "PH-2",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the design card",
+      "actor": "Approver",
+      "composite": [
+        "TR-DS-29"
+      ]
+    },
+    {
+      "id": "TR-L0-08",
+      "from": "PH-3",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Release card",
+      "actor": "Approver",
+      "composite": [
+        "TR-RL-11"
+      ]
+    },
+    {
+      "id": "TR-L0-09",
+      "from": "PH-4",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Closure card",
+      "actor": "Approver",
+      "composite": [
+        "TR-CL-11"
+      ]
+    },
+    {
+      "id": "TR-SU-01",
+      "from": "PH-0",
+      "to": "SU-01",
+      "kind": "valid",
+      "trigger": "Top-level mention of @karant.ai that asks for a project: it names a workflow, carries a file, says project, brief or terms of reference, or asks for something to be built (#407)",
+      "actor": "Member with project.create (PM by default)",
+      "pre": "No project or setup bound to the message; the specification agent's config is approved",
+      "guards": "isNewProjectRequest; mayAct project.create; setupByRequest dedupe",
+      "fail": "SU-00",
+      "recovery": "\"The setup could not be started: <msg>. Nothing was created.\"",
+      "note": "A question (\"what can you do?\") or anything else starts nothing: see TR-HP-06.",
+      "effects": "Project message posted at top level; project_setups row created (status open, step connections, request_ts, workflow proposed uiux); Pointer posted under the request: \"This request became a project…\"; Connections checked (Slack, GitHub org, knowledge)"
+    },
+    {
+      "id": "TR-SU-02",
+      "from": "PH-0",
+      "to": "SU-00",
+      "kind": "valid",
+      "trigger": "Bare mention @karant.ai at top level",
+      "actor": "Member",
+      "effects": "Menu card posted (only the asker may use it)"
+    },
+    {
+      "id": "TR-SU-03",
+      "from": "SU-00",
+      "to": "SU-01",
+      "kind": "valid",
+      "trigger": "Start a project on the menu",
+      "actor": "The asker, with project.create",
+      "guards": "asker === clicker; mayAct project.create",
+      "fail": "SU-00",
+      "recovery": "\"That did not work: …\"",
+      "effects": "Menu message becomes the project message; setup row opened; Connections checked"
+    },
+    {
+      "id": "TR-SU-04",
+      "from": "SU-01",
+      "to": "SU-03",
+      "kind": "valid",
+      "trigger": "All required connections work",
+      "actor": "System",
+      "effects": "Step 1 record, then the workflow card; step = workflow"
+    },
+    {
+      "id": "TR-SU-05",
+      "from": "SU-01",
+      "to": "SU-02",
+      "kind": "failure",
+      "trigger": "A required connection fails (Slack, GitHub or knowledge)",
+      "actor": "System",
+      "effects": "Connections card names the failure and the fix; Root line waits for an admin"
+    },
+    {
+      "id": "TR-SU-06",
+      "from": "SU-02",
+      "to": "SU-01",
+      "kind": "valid",
+      "trigger": "Check again",
+      "actor": "Member with project.create",
+      "effects": "Connections checked again"
+    },
+    {
+      "id": "TR-SU-07",
+      "from": "SU-03",
+      "to": "SU-03",
+      "kind": "valid",
+      "trigger": "Choose another workflow in the select",
+      "actor": "Member with project.create",
+      "effects": "Card redrawn with the selection"
+    },
+    {
+      "id": "TR-SU-08",
+      "from": "SU-03",
+      "to": "SU-05",
+      "kind": "valid",
+      "trigger": "Continue with UI/UX v1 or UI/UX v2 selected",
+      "actor": "Member with project.create",
+      "guards": "UI/UX offered; setup open",
+      "note": "Goes to SU-04 instead when the request message had no brief text.",
+      "effects": "Card closed: \"Step 2 · Workflow: <title>, chosen by @X. It has <3 | 4> approval steps.\"; the step-3 brief card follows (pre-filled with the request's text when it had one)"
+    },
+    {
+      "id": "TR-SU-09",
+      "from": "SU-04",
+      "to": "SU-05",
+      "kind": "valid",
+      "trigger": "Reply in the thread with the brief (text or one .md/.txt file)",
+      "actor": "Starter, or member with project.create",
+      "effects": "Brief card redrawn: \"Received from…\""
+    },
+    {
+      "id": "TR-SU-10",
+      "from": "SU-04",
+      "to": "SU-06",
+      "kind": "failure",
+      "trigger": "Reply with a refused file (none .md/.txt, several, over 1 MB)",
+      "actor": "Member",
+      "effects": "Card shows the problem, no Use button"
+    },
+    {
+      "id": "TR-SU-11",
+      "from": "SU-05",
+      "to": "SU-04",
+      "kind": "valid",
+      "trigger": "Clear what I received",
+      "actor": "Member with project.create",
+      "effects": "tor_after = latest message ts; Card back to waiting"
+    },
+    {
+      "id": "TR-SU-12",
+      "from": "SU-05",
+      "to": "SU-07",
+      "kind": "valid",
+      "trigger": "Use this text / Use this file",
+      "actor": "Member with project.create",
+      "effects": "Brief read again (file downloaded if any); step = team, project_title from the brief; Step 3 record and the team card"
+    },
+    {
+      "id": "TR-SU-13",
+      "from": "SU-07",
+      "to": "SU-08",
+      "kind": "valid",
+      "trigger": "Choose a person",
+      "actor": "Member with project.create",
+      "effects": "Member card with role-limited ticks"
+    },
+    {
+      "id": "TR-SU-14",
+      "from": "SU-08",
+      "to": "SU-08",
+      "kind": "valid",
+      "trigger": "Tick or untick Allow approval",
+      "actor": "Member with project.create",
+      "effects": "Card redrawn (nothing stored yet)"
+    },
+    {
+      "id": "TR-SU-15",
+      "from": "SU-08",
+      "to": "SU-07",
+      "kind": "valid",
+      "trigger": "Save / Add to project",
+      "actor": "Member with project.create",
+      "guards": "Role eligibility per step (Closure PM only)",
+      "effects": "team JSON written with the ticked stages; Team card lists the person and what they approve"
+    },
+    {
+      "id": "TR-SU-16",
+      "from": "SU-08",
+      "to": "SU-07",
+      "kind": "valid",
+      "trigger": "Remove from project, or Back",
+      "actor": "Member with project.create",
+      "guards": "The starter cannot be removed",
+      "effects": "team JSON without the person"
+    },
+    {
+      "id": "TR-SU-17",
+      "from": "SU-07",
+      "to": "SU-09",
+      "kind": "valid",
+      "trigger": "Done",
+      "actor": "Member with project.create",
+      "guards": "setupBlocker: someone may approve UI/UX design",
+      "effects": "Name suggested (taken names get a number); step = create; Step 4 record and the Create card"
+    },
+    {
+      "id": "TR-SU-18",
+      "from": "SU-09",
+      "to": "SU-10",
+      "kind": "valid",
+      "trigger": "Change name",
+      "actor": "Member with project.create",
+      "effects": "Rename card"
+    },
+    {
+      "id": "TR-SU-19",
+      "from": "SU-10",
+      "to": "SU-09",
+      "kind": "valid",
+      "trigger": "A valid name (Enter), or Back",
+      "actor": "Member with project.create",
+      "effects": "project_name stored; Create card with the name"
+    },
+    {
+      "id": "TR-SU-20",
+      "from": "SU-10",
+      "to": "SU-10",
+      "kind": "failure",
+      "trigger": "An invalid name",
+      "actor": "Member",
+      "effects": "Rename card with the problem"
+    },
+    {
+      "id": "TR-SU-21",
+      "from": "SU-09",
+      "to": "SU-11",
+      "kind": "valid",
+      "trigger": "Create project",
+      "actor": "Member with project.create",
+      "guards": "setupBlocker; the name is still free; atomic move create → creating",
+      "effects": "Setup moved to creating (once); Create card becomes the step 5 record; channel line: being created"
+    },
+    {
+      "id": "TR-SU-22",
+      "from": "SU-11",
+      "to": "SU-13",
+      "kind": "valid",
+      "trigger": "Repository and first files made, team applied",
+      "actor": "System (the person who pressed Create)",
+      "fail": "SU-12",
+      "recovery": "Try again on the failed card",
+      "note": "Verified for the starter pressing Create (before #383). If someone else presses Create, the team is not applied.",
+      "effects": "GitHub repository <github-org>/<id> created; One commit with projects/<id>/project.yaml (workflowDefinition uiux, startsFrom brief, brief sha256) and docs/brief.md unchanged; projects row; setup claimed (status done, project_id); Team members get project_member; phase approvers set per stage (rule any); Audit project.create and project.setup; Created record with the repository link; channel line names the project"
+    },
+    {
+      "id": "TR-SU-23",
+      "from": "SU-11",
+      "to": "SU-12",
+      "kind": "failure",
+      "trigger": "Repository or files cannot be made",
+      "actor": "System",
+      "effects": "step = failed (status stays creating); Failed card with Try again"
+    },
+    {
+      "id": "TR-SU-24",
+      "from": "SU-12",
+      "to": "SU-11",
+      "kind": "valid",
+      "trigger": "Try again",
+      "actor": "Member with project.create",
+      "guards": "Atomic move failed → creating; same name",
+      "effects": "Same creation, idempotent (existing project.yaml kept)"
+    },
+    {
+      "id": "TR-SU-25",
+      "from": "SU-02",
+      "to": "PH-X",
+      "kind": "valid",
+      "trigger": "Cancel setup (on every setup card from step 1 to step 5)",
+      "actor": "Member with project.create",
+      "guards": "status open",
+      "note": "Also from SU-04 to SU-09. Not offered on SU-03 or SU-12.",
+      "effects": "status = cancelled; Card and channel line say cancelled"
+    },
+    {
+      "id": "TR-SU-26",
+      "from": "SU-09",
+      "to": "SU-09",
+      "kind": "failure",
+      "trigger": "Create project when the name was taken meanwhile",
+      "actor": "Member",
+      "effects": "Card redrawn with a new name; nothing created"
+    },
+    {
+      "id": "TR-SU-27",
+      "from": "SU-11",
+      "to": "SU-13",
+      "kind": "valid",
+      "trigger": "Create project pressed by someone other than the starter (allowed since #383)",
+      "actor": "Member with project.create who did not start the setup",
+      "effects": "The setup's team and approvers are applied to the project; Setup claimed (status done)",
+      "note": "The setup's own team and approvers are applied whoever presses Create; the channel message still names the person who started the setup (#390, verified 9 Dec)."
+    },
+    {
+      "id": "TR-DS-01",
+      "from": "SU-13",
+      "to": "DS-01",
+      "kind": "valid",
+      "trigger": "Project created on UI/UX v1 with the designer configured",
+      "actor": "System",
+      "note": "Seen live for clinic-booking-uiux; the start wording changed in #378.",
+      "effects": "design_runs row (kind first, status started, key hash only); Status message posted and stored (status_ts)"
+    },
+    {
+      "id": "TR-DS-02",
+      "from": "DS-01",
+      "to": "DS-03",
+      "kind": "valid",
+      "trigger": "Claude Code accepts the start",
+      "actor": "System → Karant designer task",
+      "effects": "POST routines/<task>/fire with anthropic-version and the run's three addresses under /eve/specification/v1/design/runs/<id>; Session URL stored"
+    },
+    {
+      "id": "TR-DS-03",
+      "from": "DS-01",
+      "to": "DS-02",
+      "kind": "failure",
+      "trigger": "Claude Code refuses the start (401/403/other)",
+      "actor": "System",
+      "note": "Seen live (401) on an older build with plain text; the current notice with a button is untested live.",
+      "effects": "Run moved to failed with Claude Code's reason; Notice with the reason and Start the design again"
+    },
+    {
+      "id": "TR-DS-04",
+      "from": "DS-03",
+      "to": "DS-06",
+      "kind": "valid",
+      "trigger": "The designer reads its inputs, then checks in",
+      "actor": "Karant designer (one-time run key)",
+      "effects": "GET inputs answered 200 with the brief; Run moved to inputs-read; signal recorded; Status message edited: \"the designer is working. Latest…\""
+    },
+    {
+      "id": "TR-DS-05",
+      "from": "DS-03",
+      "to": "DS-04",
+      "kind": "failure",
+      "trigger": "Nothing read 5 minutes after the start (watch, every 2 minutes)",
+      "actor": "Phase watch",
+      "note": "Seen live before #378, which now edits the message instead of posting a second one.",
+      "effects": "Run moved to not-started; a new run started once (auto_restart true); The same status message edited (no new post)"
+    },
+    {
+      "id": "TR-DS-06",
+      "from": "DS-04",
+      "to": "DS-06",
+      "kind": "valid",
+      "trigger": "The retried designer reads its inputs",
+      "actor": "Karant designer",
+      "effects": "As TR-DS-04"
+    },
+    {
+      "id": "TR-DS-07",
+      "from": "DS-04",
+      "to": "DS-05",
+      "kind": "failure",
+      "trigger": "The retry also reads nothing in 5 minutes",
+      "actor": "Phase watch",
+      "effects": "Run moved to not-started; no third start; Status message becomes the notice with the cause and Start the design again"
+    },
+    {
+      "id": "TR-DS-08",
+      "from": "DS-06",
+      "to": "DS-06",
+      "kind": "valid",
+      "trigger": "Check-in or a Figma edit seen by Karant",
+      "actor": "Karant designer / phase watch",
+      "effects": "last_signal_at and note updated; Status edited in place only when its text changes"
+    },
+    {
+      "id": "TR-DS-09",
+      "from": "DS-06",
+      "to": "DS-07",
+      "kind": "valid",
+      "trigger": "5 minutes without a sign of life",
+      "actor": "Phase watch",
+      "note": "Automated test only.",
+      "effects": "Status edited to quiet"
+    },
+    {
+      "id": "TR-DS-10",
+      "from": "DS-07",
+      "to": "DS-06",
+      "kind": "valid",
+      "trigger": "A sign of life after being quiet",
+      "actor": "Designer / phase watch",
+      "effects": "Status back to working"
+    },
+    {
+      "id": "TR-DS-11",
+      "from": "DS-07",
+      "to": "DS-08",
+      "kind": "failure",
+      "trigger": "15 minutes without a sign of life",
+      "actor": "Phase watch",
+      "note": "Automated test only.",
+      "effects": "Run moved to disconnected; Status becomes the notice with Start the design again"
+    },
+    {
+      "id": "TR-DS-12",
+      "from": "DS-08",
+      "to": "DS-06",
+      "kind": "valid",
+      "trigger": "A late check-in from the disconnected designer",
+      "actor": "Karant designer",
+      "note": "Automated test only.",
+      "effects": "Run back to inputs-read"
+    },
+    {
+      "id": "TR-DS-13",
+      "from": "DS-06",
+      "to": "DS-09",
+      "kind": "failure",
+      "trigger": "60 minutes since the start",
+      "actor": "Phase watch",
+      "effects": "Run moved to timed-out; notice"
+    },
+    {
+      "id": "TR-DS-14",
+      "from": "DS-05",
+      "to": "DS-01",
+      "kind": "valid",
+      "trigger": "Start the design again",
+      "actor": "Project member (thread.reply)",
+      "guards": "Only the newest run, only when stopped; atomic claim",
+      "note": "A person's restart was seen live (run 3814ca98, E-04). The notice it is pressed on was reworded in #378, so the Slack side needs one more look. Also from DS-02, DS-08, DS-09.",
+      "effects": "Old run failed \"started again\"; new run started with the same kind, note and file; The clicked notice becomes the new run's status"
+    },
+    {
+      "id": "TR-DS-15",
+      "from": "DS-06",
+      "to": "DS-10",
+      "kind": "valid",
+      "trigger": "The designer reports (file key, design document, every script)",
+      "actor": "Karant designer",
+      "effects": "Report checked; Karant reads the Figma file itself (version, pages, fingerprints); Run moved to reported, result stored once; Status: \"the designer finished…\""
+    },
+    {
+      "id": "TR-DS-16",
+      "from": "DS-06",
+      "to": "DS-06",
+      "kind": "failure",
+      "trigger": "A report that is refused (400) or Figma unreadable (502)",
+      "actor": "Karant designer",
+      "effects": "Nothing stored; the designer is told to send again"
+    },
+    {
+      "id": "TR-DS-17",
+      "from": "DS-08",
+      "to": "DS-10",
+      "kind": "valid",
+      "trigger": "A late report from a disconnected or timed-out run",
+      "actor": "Karant designer",
+      "note": "Automated test only. Untrue after a restart: the replaced run's report is refused.",
+      "effects": "Report accepted"
+    },
+    {
+      "id": "TR-DS-18",
+      "from": "DS-10",
+      "to": "DS-12",
+      "kind": "valid",
+      "trigger": "Hand-over (after the report is acknowledged)",
+      "actor": "System",
+      "fail": "DS-11",
+      "effects": "Commit on uiux/<id>/<stamp>: docs/uiux-design.md, docs/figma/provenance.json, docs/figma/scripts/NN.js; message names the Figma file, version, page fingerprints, scripts; Pull request opened; Project check requested; Card posted with Figma link, facts, approvers, readiness; draft PDF; next-step line"
+    },
+    {
+      "id": "TR-DS-19",
+      "from": "DS-10",
+      "to": "DS-11",
+      "kind": "failure",
+      "trigger": "GitHub refuses the hand-over",
+      "actor": "System",
+      "effects": "Thread told; design kept in Figma"
+    },
+    {
+      "id": "TR-DS-20",
+      "from": "DS-12",
+      "to": "DS-15",
+      "kind": "valid",
+      "trigger": "The project check passes",
+      "actor": "Platform check (GitHub Actions) and the phase watch",
+      "effects": "check run \"check\" succeeded on the head commit; Card redrawn: 1 of 1 passed, Approve"
+    },
+    {
+      "id": "TR-DS-21",
+      "from": "DS-12",
+      "to": "DS-13",
+      "kind": "failure",
+      "trigger": "The check has not started after 10 minutes",
+      "actor": "Phase watch",
+      "note": "Note seen live; the request cadence changed in #382 and is not yet observed.",
+      "effects": "Note on the card; check asked for again (every 10 min for an hour, then hourly)"
+    },
+    {
+      "id": "TR-DS-22",
+      "from": "DS-13",
+      "to": "DS-15",
+      "kind": "valid",
+      "trigger": "The late check passes",
+      "actor": "Platform check",
+      "effects": "As TR-DS-20"
+    },
+    {
+      "id": "TR-DS-23",
+      "from": "DS-12",
+      "to": "DS-14",
+      "kind": "failure",
+      "trigger": "The check fails",
+      "actor": "Platform check",
+      "effects": "Card shows Checks failed"
+    },
+    {
+      "id": "TR-DS-24",
+      "from": "DS-14",
+      "to": "DS-18",
+      "kind": "valid",
+      "trigger": "Automatic send-back (at most twice)",
+      "actor": "Phase watch",
+      "effects": "A revision run with the failure as its note"
+    },
+    {
+      "id": "TR-DS-25",
+      "from": "DS-15",
+      "to": "DS-16",
+      "kind": "valid",
+      "trigger": "Request revision or Reject",
+      "actor": "Approver of UI/UX design",
+      "note": "Tested live twice: nothing happened and no request reached the app. The cause is not known yet: the tester's click may not have reached Slack's interactivity at all. One press by the owner on the card tells the two apart.",
+      "effects": "Slack sends the click to the app (block_actions request); Buttons become the reason field"
+    },
+    {
+      "id": "TR-DS-26",
+      "from": "DS-16",
+      "to": "DS-15",
+      "kind": "valid",
+      "trigger": "Cancel",
+      "actor": "Approver",
+      "effects": "Buttons restored with readiness"
+    },
+    {
+      "id": "TR-DS-27",
+      "from": "DS-16",
+      "to": "DS-18",
+      "kind": "valid",
+      "trigger": "Type the revision note and press Enter",
+      "actor": "Approver of UI/UX design",
+      "effects": "Signed decision comment on the PR; Card closed; decision notice; decision log; Revision delivered to the designer"
+    },
+    {
+      "id": "TR-DS-28",
+      "from": "DS-18",
+      "to": "DS-01",
+      "kind": "valid",
+      "trigger": "Revision run starts on the same Figma file",
+      "actor": "System",
+      "effects": "design_runs row kind revision, note, figma_file_key; \"The revision went to the designer…\" becomes its status"
+    },
+    {
+      "id": "TR-DS-29",
+      "from": "DS-16",
+      "to": "DS-21",
+      "kind": "valid",
+      "trigger": "Type the reject reason and press Enter",
+      "actor": "Approver",
+      "effects": "Decision comment; PR closed; Card closed; notice; channel line rejected"
+    },
+    {
+      "id": "TR-DS-30",
+      "from": "DS-15",
+      "to": "DS-17",
+      "kind": "valid",
+      "trigger": "Approve when every named approver must approve (not the last)",
+      "actor": "Approver",
+      "effects": "Approval comment; nothing merged"
+    },
+    {
+      "id": "TR-DS-31",
+      "from": "DS-15",
+      "to": "DS-19",
+      "kind": "valid",
+      "trigger": "Approve (the last needed approval)",
+      "actor": "Approver of UI/UX design (named on the project; role eligible)",
+      "guards": "Slack signature; button matches the gate repository; policy phase.approve; readiness passed; idempotency key",
+      "effects": "Signed decision comment, then the PR merged; Card closed \"Approved by @X\"; decision notice; channel line; decision log"
+    },
+    {
+      "id": "TR-DS-32",
+      "from": "DS-19",
+      "to": "RL-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the merge",
+      "actor": "System",
+      "fail": "DS-20",
+      "effects": "Baseline recorded: sha256 of docs/uiux-design.md at the merge commit, in project.yaml (uiux block) via a recording PR; Transition comment next = release; Release agent session started"
+    },
+    {
+      "id": "TR-DS-33",
+      "from": "DS-19",
+      "to": "DS-20",
+      "kind": "failure",
+      "trigger": "The recording PR's check does not pass in 5 minutes",
+      "actor": "System",
+      "effects": "\"recording PR #N not merged\"; chain stops"
+    },
+    {
+      "id": "TR-DS-34",
+      "from": "DS-10",
+      "to": "DS-12",
+      "kind": "valid",
+      "trigger": "A revision's hand-over",
+      "actor": "System",
+      "effects": "New commit on the same PR (no new PR); new card"
+    },
+    {
+      "id": "TR-RL-01",
+      "from": "RL-01",
+      "to": "RL-03",
+      "kind": "valid",
+      "trigger": "The Release agent loads the approved design and opens its pull request",
+      "actor": "Release agent",
+      "effects": "Loader reads the uiux baseline at HEAD and at its merge commit; hashes match; Figma read again; every page matches provenance.json; No tests run; release-notes.md has What is delivered and Known limitations only; release-verification.md: Figma at delivery, pages unchanged n/n; Card posted"
+    },
+    {
+      "id": "TR-RL-02",
+      "from": "RL-01",
+      "to": "RL-02",
+      "kind": "failure",
+      "trigger": "A Figma page was edited, added or removed after approval",
+      "actor": "Release agent",
+      "effects": "No release PR; the reply names the changed pages"
+    },
+    {
+      "id": "TR-RL-03",
+      "from": "RL-01",
+      "to": "RL-02",
+      "kind": "failure",
+      "trigger": "docs/uiux-design.md changed on main after approval",
+      "actor": "Release agent",
+      "effects": "Loader stops with uiux-hash-mismatch"
+    },
+    {
+      "id": "TR-RL-04",
+      "from": "RL-03",
+      "to": "RL-03",
+      "kind": "valid",
+      "trigger": "The release check passes; Approve appears",
+      "actor": "Platform check",
+      "effects": "As TR-DS-20"
+    },
+    {
+      "id": "TR-RL-05",
+      "from": "RL-03",
+      "to": "RL-04",
+      "kind": "valid",
+      "trigger": "Request revision (reason)",
+      "actor": "Approver of Release",
+      "effects": "Revision delivered to the bound Release session"
+    },
+    {
+      "id": "TR-RL-06",
+      "from": "RL-04",
+      "to": "RL-03",
+      "kind": "valid",
+      "trigger": "The agent revises; new commit on the same PR; new card",
+      "actor": "Release agent",
+      "effects": "Same PR, new commit"
+    },
+    {
+      "id": "TR-RL-08",
+      "from": "RL-03",
+      "to": "RL-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Release",
+      "effects": "Decision comment, PR merged; No hosting, Vercel or Neon message"
+    },
+    {
+      "id": "TR-RL-09",
+      "from": "RL-05",
+      "to": "CL-01",
+      "kind": "valid",
+      "trigger": "Gate chain: release baseline recorded; Closure started",
+      "actor": "System",
+      "effects": "release baseline in project.yaml; Closure session started"
+    },
+    {
+      "id": "TR-RL-11",
+      "from": "RL-03",
+      "to": "RL-06",
+      "kind": "valid",
+      "trigger": "Reject (reason)",
+      "actor": "Approver of Release",
+      "effects": "PR closed"
+    },
+    {
+      "id": "TR-CL-01",
+      "from": "CL-01",
+      "to": "CL-03",
+      "kind": "valid",
+      "trigger": "The Closure agent writes the report and opens its pull request",
+      "actor": "Closure agent",
+      "effects": "Baselines uiux and release verified; Outcome gives the approved Figma link; no production link asked; Card posted"
+    },
+    {
+      "id": "TR-CL-02",
+      "from": "CL-01",
+      "to": "CL-02",
+      "kind": "failure",
+      "trigger": "The closure report is refused (sections, findings)",
+      "actor": "Closure agent",
+      "effects": "No PR; reply says why"
+    },
+    {
+      "id": "TR-CL-05",
+      "from": "CL-03",
+      "to": "CL-04",
+      "kind": "valid",
+      "trigger": "Request revision",
+      "actor": "Approver of Closure",
+      "effects": "Revision delivered to the Closure session"
+    },
+    {
+      "id": "TR-CL-06",
+      "from": "CL-04",
+      "to": "CL-03",
+      "kind": "valid",
+      "trigger": "The agent revises; new card",
+      "actor": "Closure agent",
+      "effects": "Same PR, new commit"
+    },
+    {
+      "id": "TR-CL-08",
+      "from": "CL-03",
+      "to": "CL-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Closure (PM only)",
+      "effects": "PR merged"
+    },
+    {
+      "id": "TR-CL-09",
+      "from": "CL-05",
+      "to": "PH-5",
+      "kind": "valid",
+      "trigger": "Gate chain: closure baseline recorded; no next step",
+      "actor": "System",
+      "effects": "Closure baseline recorded; no next step; \"<workflow title> workflow complete: <steps>. No further step starts.\"; channel line: every step approved"
+    },
+    {
+      "id": "TR-CL-11",
+      "from": "CL-03",
+      "to": "CL-06",
+      "kind": "valid",
+      "trigger": "Reject",
+      "actor": "Approver of Closure",
+      "effects": "PR closed"
+    },
+    {
+      "id": "TR-AR-01",
+      "from": "AR-01",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "The agent's stream shows activity",
+      "actor": "Agent",
+      "effects": "Status edited with stage and time"
+    },
+    {
+      "id": "TR-AR-02",
+      "from": "AR-02",
+      "to": "AR-03",
+      "kind": "valid",
+      "trigger": "The agent asks a question",
+      "actor": "Agent",
+      "effects": "Question card; status waiting; channel line names who must answer"
+    },
+    {
+      "id": "TR-AR-03",
+      "from": "AR-03",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "An option button is pressed",
+      "actor": "Project member",
+      "effects": "Answer logged; session continued"
+    },
+    {
+      "id": "TR-AR-04",
+      "from": "AR-03",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "A typed answer in the thread",
+      "actor": "Project member",
+      "effects": "Answer passed to the session"
+    },
+    {
+      "id": "TR-AR-05",
+      "from": "AR-02",
+      "to": "AR-04",
+      "kind": "failure",
+      "trigger": "10 minutes without stream activity",
+      "actor": "Phase watch",
+      "effects": "Status: may have stopped, with Check now"
+    },
+    {
+      "id": "TR-AR-06",
+      "from": "AR-04",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Check now, or the watch finds activity",
+      "actor": "Project member / phase watch",
+      "effects": "Status: running again since…"
+    },
+    {
+      "id": "TR-AR-07",
+      "from": "AR-02",
+      "to": "AR-05",
+      "kind": "failure",
+      "trigger": "The agent's turn fails",
+      "actor": "Agent",
+      "effects": "Status: stopped with an error"
+    },
+    {
+      "id": "TR-AR-08",
+      "from": "AR-05",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Try again on the failed status (#408), or reply \"continue\"",
+      "actor": "Project member (thread.reply)",
+      "effects": "Acknowledged and logged as a decision (\"continue (Try again)\"); a new status message; the agent continues"
+    },
+    {
+      "id": "TR-AR-09",
+      "from": "AR-02",
+      "to": "AR-06",
+      "kind": "valid",
+      "trigger": "The agent replies without a card",
+      "actor": "Agent",
+      "effects": "Reply posted; status done"
+    },
+    {
+      "id": "TR-AR-10",
+      "from": "AR-02",
+      "to": "AR-07",
+      "kind": "valid",
+      "trigger": "The agent's tool posts the card",
+      "actor": "Agent",
+      "effects": "Card and next-step line"
+    },
+    {
+      "id": "TR-AR-11",
+      "from": "AR-06",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Reply with an instruction (as the next-step line advises)",
+      "actor": "Project member",
+      "effects": "Session continued"
+    },
+    {
+      "id": "TR-GT-01",
+      "from": "GT-01",
+      "to": "GT-02",
+      "kind": "valid",
+      "trigger": "Mandatory checks pass",
+      "actor": "Phase watch",
+      "effects": "Card redrawn with Approve"
+    },
+    {
+      "id": "TR-GT-02",
+      "from": "GT-01",
+      "to": "GT-03",
+      "kind": "failure",
+      "trigger": "A mandatory check fails",
+      "actor": "Phase watch",
+      "effects": "Checks failed button"
+    },
+    {
+      "id": "TR-GT-03",
+      "from": "GT-02",
+      "to": "GT-04",
+      "kind": "valid",
+      "trigger": "Request revision or Reject",
+      "actor": "Approver",
+      "note": "Failed live on the design card (TR-DS-25).",
+      "effects": "Reason field"
+    },
+    {
+      "id": "TR-GT-04",
+      "from": "GT-04",
+      "to": "GT-02",
+      "kind": "valid",
+      "trigger": "Cancel",
+      "actor": "Approver",
+      "effects": "Buttons back"
+    },
+    {
+      "id": "TR-GT-05",
+      "from": "GT-02",
+      "to": "GT-06",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver",
+      "effects": "Card closed \"✅ Approved by @X.\"; pull request merged; baseline recorded; next step starts; channel line \"<step> approved · the next step is starting\""
+    },
+    {
+      "id": "TR-GT-06",
+      "from": "GT-02",
+      "to": "GT-05",
+      "kind": "valid",
+      "trigger": "Approve, not the last of several required",
+      "actor": "Approver",
+      "effects": "Approval comment only"
+    },
+    {
+      "id": "TR-GT-07",
+      "from": "GT-04",
+      "to": "GT-07",
+      "kind": "valid",
+      "trigger": "Enter a revision reason",
+      "actor": "Approver",
+      "effects": "Card closed: \"↩️ Closed. Revision requested by @X: “note” A new card follows when the agent has revised it.\"; decision recorded in gate_cards and on the pull request; channel line \"sent back for revision\""
+    },
+    {
+      "id": "TR-GT-08",
+      "from": "GT-04",
+      "to": "GT-08",
+      "kind": "valid",
+      "trigger": "Enter a reject reason",
+      "actor": "Approver",
+      "effects": "PR closed"
+    },
+    {
+      "id": "TR-GT-09",
+      "from": "GT-02",
+      "to": "GT-09",
+      "kind": "valid",
+      "trigger": "Click on a card whose PR head moved",
+      "actor": "Approver",
+      "effects": "A new card replaces it; nothing decided"
+    },
+    {
+      "id": "TR-HP-01",
+      "from": "PH-0",
+      "to": "PH-0",
+      "kind": "valid",
+      "trigger": "@karant.ai /help at the top level",
+      "actor": "Member",
+      "effects": "Private answer: organization, role, workflows, how to start"
+    },
+    {
+      "id": "TR-HP-02",
+      "from": "SU-03",
+      "to": "SU-03",
+      "kind": "valid",
+      "trigger": "@karant.ai /help in a setup thread",
+      "actor": "Member",
+      "effects": "Private answer naming the step and who may continue"
+    },
+    {
+      "id": "TR-HP-03",
+      "from": "DS-12",
+      "to": "DS-12",
+      "kind": "valid",
+      "trigger": "@karant.ai /help during the design step",
+      "actor": "Member",
+      "note": "Seen live before #378 added the designing and stopped states.",
+      "effects": "Private help: the step, \"waiting for approval\", what the step makes, \"You are an approver of this step (@X)\" or \"You cannot approve this step. Who can: @…\" (#401)"
+    },
+    {
+      "id": "TR-HP-04",
+      "from": "RL-01",
+      "to": "RL-01",
+      "kind": "valid",
+      "trigger": "@karant.ai /help during Release or Closure",
+      "actor": "Member",
+      "effects": "Private answer for the step"
+    },
+    {
+      "id": "TR-HP-05",
+      "from": "PH-5",
+      "to": "PH-5",
+      "kind": "valid",
+      "trigger": "@karant.ai /help after completion",
+      "actor": "Member",
+      "effects": "Private help: \"Every step is approved; the project is complete. Nothing waits for anyone.\" (#402)"
+    },
+    {
+      "id": "TR-TM-01",
+      "from": "DS-12",
+      "to": "DS-12",
+      "kind": "valid",
+      "trigger": "A typed mention in a project's thread",
+      "actor": "Member",
+      "note": "Tested live twice on 8 Dec: both messages reached karant.ai and were dropped on purpose.",
+      "effects": "While an approval card waits: held, and the person is told privately to use the card's buttons (\"…this message was not passed to the agent and changed nothing\"). While an agent step runs: passed to that step's agent. While no agent runs (the v1 designer is drawing): the private help answer."
+    },
+    {
+      "id": "TR-X-01",
+      "from": "SU-03",
+      "to": "SU-03",
+      "kind": "prohibited",
+      "trigger": "A member whose role lacks project.create presses a setup card",
+      "actor": "Member without project.create",
+      "note": "Refusal seen before #383 (then: starter-only); the current role check is untested live.",
+      "effects": "Refused privately; nothing changes"
+    },
+    {
+      "id": "TR-X-02",
+      "from": "SU-00",
+      "to": "SU-00",
+      "kind": "prohibited",
+      "trigger": "Someone presses another person's menu card",
+      "actor": "Any other member",
+      "effects": "\"Only @X can answer this card…\""
+    },
+    {
+      "id": "TR-X-03",
+      "from": "SU-11",
+      "to": "SU-11",
+      "kind": "prohibited",
+      "trigger": "A second click on Create project",
+      "actor": "Anyone",
+      "note": "Store-level test only.",
+      "effects": "\"already being created\"; one repository"
+    },
+    {
+      "id": "TR-X-04",
+      "from": "SU-07",
+      "to": "SU-07",
+      "kind": "prohibited",
+      "trigger": "Done while nobody may approve the first step (v1: UI/UX design; v2: Requirements (SRS))",
+      "actor": "Member",
+      "effects": "Refused privately: \"Nobody is allowed to approve <first step>, the first step. Allow it for someone on the team first…\""
+    },
+    {
+      "id": "TR-X-05",
+      "from": "SU-08",
+      "to": "SU-08",
+      "kind": "prohibited",
+      "trigger": "Allow Closure for a non-PM",
+      "actor": "Member",
+      "effects": "No tick offered (🔒 PM only); stored stages refused"
+    },
+    {
+      "id": "TR-X-06",
+      "from": "DS-12",
+      "to": "DS-12",
+      "kind": "prohibited",
+      "trigger": "Approve before the checks pass",
+      "actor": "Approver",
+      "note": "The disabled button was seen live; a forced Approve is untested.",
+      "effects": "Only the explaining button; the server also refuses"
+    },
+    {
+      "id": "TR-X-07",
+      "from": "DS-15",
+      "to": "DS-15",
+      "kind": "prohibited",
+      "trigger": "Someone who is not an approver presses a decision",
+      "actor": "Member not named for UI/UX design",
+      "effects": "Refused privately; nothing recorded"
+    },
+    {
+      "id": "TR-X-08",
+      "from": "DS-15",
+      "to": "DS-15",
+      "kind": "prohibited",
+      "trigger": "The same decision clicked twice",
+      "actor": "Approver",
+      "effects": "Replay: one decision, one notice"
+    },
+    {
+      "id": "TR-X-09",
+      "from": "DS-06",
+      "to": "DS-06",
+      "kind": "prohibited",
+      "trigger": "A report or check-in with a wrong key, or naming another Figma file",
+      "actor": "Anyone",
+      "note": "Automated tests only.",
+      "effects": "404 / 400; nothing stored"
+    },
+    {
+      "id": "TR-X-10",
+      "from": "DS-06",
+      "to": "DS-06",
+      "kind": "prohibited",
+      "trigger": "The replaced designer checks in after a restart",
+      "actor": "Old designer",
+      "effects": "409 \"a newer run replaced this one: stop now\""
+    },
+    {
+      "id": "TR-X-11",
+      "from": "DS-05",
+      "to": "DS-05",
+      "kind": "prohibited",
+      "trigger": "Start the design again pressed twice",
+      "actor": "Member",
+      "effects": "One new run; the second click is refused"
+    },
+    {
+      "id": "TR-X-12",
+      "from": "DS-18",
+      "to": "DS-18",
+      "kind": "prohibited",
+      "trigger": "A revision while a design run is drawing",
+      "actor": "Approver",
+      "effects": "No second designer; the person is told"
+    },
+    {
+      "id": "TR-X-13",
+      "from": "DS-12",
+      "to": "DS-12",
+      "kind": "prohibited",
+      "trigger": "Release starts before the design is approved",
+      "actor": "System",
+      "effects": "No Release session; loader would stop with uiux-not-approved"
+    },
+    {
+      "id": "TR-X-14",
+      "from": "CL-03",
+      "to": "CL-03",
+      "kind": "prohibited",
+      "trigger": "A non-PM approves Closure",
+      "actor": "SA, AE or Dev",
+      "effects": "Refused privately"
+    },
+    {
+      "id": "TR-X-15",
+      "from": "RL-01",
+      "to": "RL-01",
+      "kind": "prohibited",
+      "trigger": "The Release or Closure agent asks for tests, How to run or a production link",
+      "actor": "Agent",
+      "effects": "Never asked on a UI/UX project"
+    },
+    {
+      "id": "TR-SU-28",
+      "from": "SU-03",
+      "to": "PH-X",
+      "kind": "valid",
+      "trigger": "Cancel setup on the step-2 workflow card",
+      "actor": "Member with project.create",
+      "effects": "Setup row cancelled; card replaced by \"Setup cancelled by @X. Nothing was created.\"; channel message says the setup was cancelled",
+      "note": "#402"
+    },
+    {
+      "id": "TR-HP-06",
+      "from": "PH-0",
+      "to": "PH-0",
+      "kind": "valid",
+      "trigger": "A top-level mention that does not ask for a project (a question, \"hello\", \"status\")",
+      "actor": "Member",
+      "effects": "Private top-level help, which says how to start a project; no setup and no channel message (#407)"
+    },
+    {
+      "id": "TR-AR-12",
+      "from": "AR-02",
+      "to": "AR-08",
+      "kind": "failure",
+      "trigger": "The run's session cannot tell which project and workflow it is for",
+      "actor": "Agent harness",
+      "recovery": "Try again, or reply \"continue\""
+    },
+    {
+      "id": "TR-AR-13",
+      "from": "AR-08",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Try again, or reply \"continue\"",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-X-16",
+      "from": "GT-06",
+      "to": "GT-10",
+      "kind": "prohibited",
+      "trigger": "A decision pressed on a card that was decided or replaced",
+      "actor": "Anyone",
+      "effects": "Refused privately; nothing recorded (#394)"
+    },
+    {
+      "id": "TR-X-17",
+      "from": "GT-02",
+      "to": "GT-10",
+      "kind": "prohibited",
+      "trigger": "A decision pressed on a card with no karant.ai record (posted before 9 Dec)",
+      "actor": "Anyone",
+      "effects": "Refused privately; nothing recorded (#394)"
+    },
+    {
+      "id": "TR-X-18",
+      "from": "GT-02",
+      "to": "GT-02",
+      "kind": "prohibited",
+      "trigger": "A typed message in the thread while an approval card waits",
+      "actor": "Anyone",
+      "effects": "Held; told privately: \"This step is waiting for your decision on pull request #N, so this message was not passed to the agent and changed nothing. Use the buttons on its card…\" (#395)"
+    },
+    {
+      "id": "TR-L0-10",
+      "from": "PH-1",
+      "to": "PH-S",
+      "kind": "valid",
+      "trigger": "Create project succeeds on UI/UX v2: the SRS starts",
+      "actor": "Setup",
+      "composite": [
+        "TR-SU-22",
+        "TR-SR-01"
+      ]
+    },
+    {
+      "id": "TR-L0-11",
+      "from": "PH-S",
+      "to": "PH-2",
+      "kind": "valid",
+      "trigger": "SRS approved, baseline recorded, UI/UX design started",
+      "actor": "Approver of Requirements (SRS)",
+      "composite": [
+        "TR-SR-09",
+        "TR-D2-01"
+      ]
+    },
+    {
+      "id": "TR-L0-12",
+      "from": "PH-S",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the SRS card",
+      "actor": "Approver",
+      "composite": [
+        "TR-SR-11"
+      ]
+    },
+    {
+      "id": "TR-SR-01",
+      "from": "SU-13",
+      "to": "SR-01",
+      "kind": "valid",
+      "trigger": "Project created on UI/UX v2",
+      "actor": "System",
+      "guards": "The workflow starts from the brief; the first step (srs) has an agent",
+      "effects": "Repository made and brief committed; setup done; the specification agent's session starts with the SRS task",
+      "fail": "SR-02"
+    },
+    {
+      "id": "TR-SR-02",
+      "from": "SU-13",
+      "to": "SR-02",
+      "kind": "failure",
+      "trigger": "The SRS agent's session cannot be started",
+      "actor": "System",
+      "recovery": "Mention @karant.ai in the thread to start it"
+    },
+    {
+      "id": "TR-SR-03",
+      "from": "SR-01",
+      "to": "SR-03",
+      "kind": "valid",
+      "trigger": "The agent's stream shows activity",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-SR-04",
+      "from": "SR-03",
+      "to": "SR-04",
+      "kind": "failure",
+      "trigger": "The grading loop stops or fails (brief missing or changed, workflow not recorded, no grader, nothing to grade, no round judged)",
+      "actor": "Agent",
+      "effects": "Round commits may remain on the spec/<id>/srs/<stamp> branch; no pull request",
+      "recovery": "Reply in the thread to ask for another run"
+    },
+    {
+      "id": "TR-SR-05",
+      "from": "SR-03",
+      "to": "SR-05",
+      "kind": "valid",
+      "trigger": "The loop finishes (passed, or round cap reached below threshold)",
+      "actor": "Agent",
+      "guards": "At least one round judged",
+      "effects": "Branch spec/<id>/srs/<stamp> with one commit per graded round (and a keep commit when an earlier round scored higher); docs/srs-grading.md; pull request \"Web design specification: <id>\"; card registered in gate_cards; channel line \"Requirements (SRS) · waiting for approval\"",
+      "fail": "AR-06",
+      "recovery": "\"Its approval card did not go through\" when Slack refuses the card"
+    },
+    {
+      "id": "TR-SR-06",
+      "from": "SR-04",
+      "to": "SR-03",
+      "kind": "valid",
+      "trigger": "A reply in the thread asking for another run",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-SR-07",
+      "from": "SR-05",
+      "to": "SR-06",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Requirements (SRS)",
+      "guards": "Card open and registered",
+      "effects": "Decision comment on the pull request; card closed; decision logged; the agent runs the loop again with the reason, on the same pull request; a new card follows",
+      "fail": "SR-07"
+    },
+    {
+      "id": "TR-SR-08",
+      "from": "SR-06",
+      "to": "SR-05",
+      "kind": "valid",
+      "trigger": "The revised specification is graded again",
+      "actor": "Agent",
+      "effects": "New commits on the same pull request; \"Revision sent to the specification agent.\" comment; a new card"
+    },
+    {
+      "id": "TR-SR-09",
+      "from": "SR-05",
+      "to": "SR-08",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Requirements (SRS) (PM, SA or AE; never Dev)",
+      "guards": "Mandatory checks passed; card open and registered",
+      "effects": "Decision comment; pull request merged; srs baseline recorded; the UI/UX agent starts",
+      "fail": "SR-09"
+    },
+    {
+      "id": "TR-SR-10",
+      "from": "SR-08",
+      "to": "SR-09",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "recovery": "None offered"
+    },
+    {
+      "id": "TR-SR-11",
+      "from": "SR-05",
+      "to": "SR-10",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver",
+      "effects": "Decision comment; nothing merged; project stops"
+    },
+    {
+      "id": "TR-D2-01",
+      "from": "SR-08",
+      "to": "D2-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the SRS baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step is uiux",
+      "effects": "The UI/UX agent's session starts (\"Workflow uiux.\")",
+      "fail": "SR-09"
+    },
+    {
+      "id": "TR-D2-02",
+      "from": "D2-01",
+      "to": "D2-02",
+      "kind": "valid",
+      "trigger": "The agent's stream shows activity",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-D2-03",
+      "from": "D2-02",
+      "to": "D2-03",
+      "kind": "failure",
+      "trigger": "The build tool stops or fails",
+      "actor": "Agent",
+      "effects": "Round commits may remain on uiux/<id>/<stamp>; no pull request",
+      "recovery": "Reply in the thread to ask for another run"
+    },
+    {
+      "id": "TR-D2-04",
+      "from": "D2-03",
+      "to": "D2-02",
+      "kind": "valid",
+      "trigger": "A reply in the thread asking for another run",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-D2-05",
+      "from": "D2-02",
+      "to": "D2-04",
+      "kind": "valid",
+      "trigger": "Screens built and graded, kept screens importable, import started",
+      "actor": "Agent → system",
+      "guards": "Designer configured; platform database connected; run started from a Slack thread",
+      "effects": "Commits per graded round; docs/uiux-grading.md; pull request \"UI/UX design: <id>\"; design_runs row kind import; the designer routine fired",
+      "fail": "D2-14"
+    },
+    {
+      "id": "TR-D2-06",
+      "from": "D2-02",
+      "to": "D2-14",
+      "kind": "failure",
+      "trigger": "Screens graded but the import cannot start (no Slack thread, designer not set up, database not connected, designer start refused, screens not importable)",
+      "actor": "Agent",
+      "effects": "Pull request and grading record; the card is posted without a Figma file",
+      "recovery": "Decide on the card; see known gap: Release then refuses for lack of a Figma import"
+    },
+    {
+      "id": "TR-D2-07",
+      "from": "D2-04",
+      "to": "D2-05",
+      "kind": "valid",
+      "trigger": "The phase watch posts the import status",
+      "actor": "Phase watch"
+    },
+    {
+      "id": "TR-D2-08",
+      "from": "D2-05",
+      "to": "D2-07",
+      "kind": "valid",
+      "trigger": "The designer reads its inputs and checks in",
+      "actor": "Karant designer (run key)",
+      "guards": "Key matches; screens found at the recorded commit"
+    },
+    {
+      "id": "TR-D2-09",
+      "from": "D2-05",
+      "to": "D2-06",
+      "kind": "failure",
+      "trigger": "Not started 5 minutes after the request",
+      "actor": "Phase watch",
+      "effects": "Old run not-started; a new run fired"
+    },
+    {
+      "id": "TR-D2-10",
+      "from": "D2-06",
+      "to": "D2-09",
+      "kind": "failure",
+      "trigger": "The retry does not start either",
+      "actor": "Phase watch",
+      "recovery": "Start the design again"
+    },
+    {
+      "id": "TR-D2-11",
+      "from": "D2-07",
+      "to": "D2-08",
+      "kind": "valid",
+      "trigger": "5 minutes without a sign of life",
+      "actor": "Phase watch"
+    },
+    {
+      "id": "TR-D2-12",
+      "from": "D2-08",
+      "to": "D2-07",
+      "kind": "valid",
+      "trigger": "A sign of life after being quiet",
+      "actor": "Designer / phase watch"
+    },
+    {
+      "id": "TR-D2-13",
+      "from": "D2-08",
+      "to": "D2-09",
+      "kind": "failure",
+      "trigger": "15 minutes without a sign of life, or 60 minutes since the start",
+      "actor": "Phase watch",
+      "recovery": "Start the design again"
+    },
+    {
+      "id": "TR-D2-14",
+      "from": "D2-09",
+      "to": "D2-10",
+      "kind": "valid",
+      "trigger": "Start the design again",
+      "actor": "Project member (thread.reply)",
+      "guards": "The newest run; a restartable status",
+      "effects": "Old run failed (\"started again\"); a new import run into a new Figma file",
+      "fail": "D2-09",
+      "recovery": "Private: \"The design was not started again: …\""
+    },
+    {
+      "id": "TR-D2-15",
+      "from": "D2-10",
+      "to": "D2-05",
+      "kind": "valid",
+      "trigger": "The new run is requested",
+      "actor": "System"
+    },
+    {
+      "id": "TR-D2-16",
+      "from": "D2-07",
+      "to": "D2-11",
+      "kind": "valid",
+      "trigger": "The designer reports the import",
+      "actor": "Karant designer",
+      "guards": "Key; every imported document matches the graded one byte for byte; Figma readable",
+      "effects": "New Figma file \"<id>\" (or \"<id> (revised …)\"); karant.ai reads its version, last edit and page fingerprints; docs/figma/provenance.json committed on the open pull request",
+      "recovery": "A refused report gets no Slack message; the run turns quiet, then stopped"
+    },
+    {
+      "id": "TR-D2-17",
+      "from": "D2-11",
+      "to": "D2-13",
+      "kind": "valid",
+      "trigger": "Hand-over",
+      "actor": "System",
+      "effects": "Card posted and registered; channel line \"UI/UX design · waiting for approval. Next to act: @A.\"",
+      "fail": "D2-12"
+    },
+    {
+      "id": "TR-D2-18",
+      "from": "D2-11",
+      "to": "D2-12",
+      "kind": "failure",
+      "trigger": "GitHub refuses the hand-over",
+      "actor": "System",
+      "recovery": "None offered: tell the platform team"
+    },
+    {
+      "id": "TR-D2-19",
+      "from": "D2-13",
+      "to": "D2-15",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of UI/UX design",
+      "guards": "Card open; the bound session's agent is uiux",
+      "effects": "Decision comment; \"Revision sent to the uiux agent.\"; the agent builds again on the same pull request; a new import and a new card follow",
+      "fail": "SR-07"
+    },
+    {
+      "id": "TR-D2-20",
+      "from": "D2-15",
+      "to": "D2-02",
+      "kind": "valid",
+      "trigger": "The UI/UX agent runs the build again with the reason",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-D2-21",
+      "from": "D2-13",
+      "to": "D2-16",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of UI/UX design",
+      "guards": "Mandatory checks passed; card open and registered",
+      "effects": "Pull request merged; uiux baseline recorded; Release starts"
+    },
+    {
+      "id": "TR-D2-22",
+      "from": "D2-14",
+      "to": "D2-16",
+      "kind": "valid",
+      "trigger": "Approve on the card without Figma",
+      "actor": "Approver of UI/UX design",
+      "note": "Release then refuses: no Figma import is recorded (known gap)"
+    },
+    {
+      "id": "TR-D2-23",
+      "from": "D2-16",
+      "to": "RL-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the merge",
+      "actor": "System",
+      "fail": "DS-20"
+    },
+    {
+      "id": "TR-D2-24",
+      "from": "D2-13",
+      "to": "D2-17",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver",
+      "effects": "Nothing merged; project stops"
+    }
+  ],
+  "groups": [
+    {
+      "title": "Lifecycle",
+      "intro": "The phases and how a project moves between them, for both workflows.",
+      "states": [
+        "PH-0",
+        "PH-1",
+        "PH-S",
+        "PH-2",
+        "PH-3",
+        "PH-4",
+        "PH-5",
+        "PH-X",
+        "PH-R"
+      ],
+      "transitions": [
+        "TR-L0-01",
+        "TR-L0-02",
+        "TR-L0-03",
+        "TR-L0-04",
+        "TR-L0-05",
+        "TR-L0-06",
+        "TR-L0-07",
+        "TR-L0-08",
+        "TR-L0-09",
+        "TR-L0-10",
+        "TR-L0-11",
+        "TR-L0-12"
+      ]
+    },
+    {
+      "title": "Setup (both workflows)",
+      "states": [
+        "SU-00",
+        "SU-01",
+        "SU-02",
+        "SU-03",
+        "SU-04",
+        "SU-05",
+        "SU-06",
+        "SU-07",
+        "SU-08",
+        "SU-09",
+        "SU-10",
+        "SU-11",
+        "SU-12",
+        "SU-13",
+        "PH-0",
+        "PH-X"
+      ],
+      "transitions": [
+        "TR-SU-01",
+        "TR-SU-02",
+        "TR-SU-03",
+        "TR-SU-04",
+        "TR-SU-05",
+        "TR-SU-06",
+        "TR-SU-07",
+        "TR-SU-08",
+        "TR-SU-09",
+        "TR-SU-10",
+        "TR-SU-11",
+        "TR-SU-12",
+        "TR-SU-13",
+        "TR-SU-14",
+        "TR-SU-15",
+        "TR-SU-16",
+        "TR-SU-17",
+        "TR-SU-18",
+        "TR-SU-19",
+        "TR-SU-20",
+        "TR-SU-21",
+        "TR-SU-22",
+        "TR-SU-23",
+        "TR-SU-24",
+        "TR-SU-25",
+        "TR-SU-26",
+        "TR-SU-27",
+        "TR-SU-28"
+      ]
+    },
+    {
+      "title": "UI/UX v2: Requirements (SRS)",
+      "states": [
+        "SR-01",
+        "SR-02",
+        "SR-03",
+        "SR-04",
+        "SR-05",
+        "SR-06",
+        "SR-07",
+        "SR-08",
+        "SR-09",
+        "SR-10"
+      ],
+      "transitions": [
+        "TR-SR-01",
+        "TR-SR-02",
+        "TR-SR-03",
+        "TR-SR-04",
+        "TR-SR-05",
+        "TR-SR-06",
+        "TR-SR-07",
+        "TR-SR-08",
+        "TR-SR-09",
+        "TR-SR-10",
+        "TR-SR-11"
+      ]
+    },
+    {
+      "title": "UI/UX v2: UI/UX design",
+      "states": [
+        "D2-01",
+        "D2-02",
+        "D2-03",
+        "D2-04",
+        "D2-05",
+        "D2-06",
+        "D2-07",
+        "D2-08",
+        "D2-09",
+        "D2-10",
+        "D2-11",
+        "D2-12",
+        "D2-13",
+        "D2-14",
+        "D2-15",
+        "D2-16",
+        "D2-17"
+      ],
+      "transitions": [
+        "TR-D2-01",
+        "TR-D2-02",
+        "TR-D2-03",
+        "TR-D2-04",
+        "TR-D2-05",
+        "TR-D2-06",
+        "TR-D2-07",
+        "TR-D2-08",
+        "TR-D2-09",
+        "TR-D2-10",
+        "TR-D2-11",
+        "TR-D2-12",
+        "TR-D2-13",
+        "TR-D2-14",
+        "TR-D2-15",
+        "TR-D2-16",
+        "TR-D2-17",
+        "TR-D2-18",
+        "TR-D2-19",
+        "TR-D2-20",
+        "TR-D2-21",
+        "TR-D2-22",
+        "TR-D2-23",
+        "TR-D2-24"
+      ]
+    },
+    {
+      "title": "UI/UX v1: UI/UX design",
+      "states": [
+        "DS-01",
+        "DS-02",
+        "DS-03",
+        "DS-04",
+        "DS-05",
+        "DS-06",
+        "DS-07",
+        "DS-08",
+        "DS-09",
+        "DS-10",
+        "DS-11",
+        "DS-12",
+        "DS-13",
+        "DS-14",
+        "DS-15",
+        "DS-16",
+        "DS-17",
+        "DS-18",
+        "DS-19",
+        "DS-20",
+        "DS-21"
+      ],
+      "transitions": [
+        "TR-DS-01",
+        "TR-DS-02",
+        "TR-DS-03",
+        "TR-DS-04",
+        "TR-DS-05",
+        "TR-DS-06",
+        "TR-DS-07",
+        "TR-DS-08",
+        "TR-DS-09",
+        "TR-DS-10",
+        "TR-DS-11",
+        "TR-DS-12",
+        "TR-DS-13",
+        "TR-DS-14",
+        "TR-DS-15",
+        "TR-DS-16",
+        "TR-DS-17",
+        "TR-DS-18",
+        "TR-DS-19",
+        "TR-DS-20",
+        "TR-DS-21",
+        "TR-DS-22",
+        "TR-DS-23",
+        "TR-DS-24",
+        "TR-DS-25",
+        "TR-DS-26",
+        "TR-DS-27",
+        "TR-DS-28",
+        "TR-DS-29",
+        "TR-DS-30",
+        "TR-DS-31",
+        "TR-DS-32",
+        "TR-DS-33",
+        "TR-DS-34"
+      ]
+    },
+    {
+      "title": "Release (both workflows)",
+      "states": [
+        "RL-01",
+        "RL-02",
+        "RL-03",
+        "RL-04",
+        "RL-05",
+        "RL-06"
+      ],
+      "transitions": [
+        "TR-RL-01",
+        "TR-RL-02",
+        "TR-RL-03",
+        "TR-RL-04",
+        "TR-RL-05",
+        "TR-RL-06",
+        "TR-RL-08",
+        "TR-RL-09",
+        "TR-RL-11"
+      ]
+    },
+    {
+      "title": "Closure (both workflows)",
+      "states": [
+        "CL-01",
+        "CL-02",
+        "CL-03",
+        "CL-04",
+        "CL-05",
+        "CL-06",
+        "PH-5"
+      ],
+      "transitions": [
+        "TR-CL-01",
+        "TR-CL-02",
+        "TR-CL-05",
+        "TR-CL-06",
+        "TR-CL-08",
+        "TR-CL-09",
+        "TR-CL-11"
+      ]
+    },
+    {
+      "title": "Shared: an approval card",
+      "intro": "Every gate card (SRS, UI/UX design, Release, Closure) moves through these states.",
+      "states": [
+        "GT-01",
+        "GT-02",
+        "GT-03",
+        "GT-04",
+        "GT-05",
+        "GT-06",
+        "GT-07",
+        "GT-08",
+        "GT-09",
+        "GT-10"
+      ],
+      "transitions": [
+        "TR-GT-01",
+        "TR-GT-02",
+        "TR-GT-03",
+        "TR-GT-04",
+        "TR-GT-05",
+        "TR-GT-06",
+        "TR-GT-07",
+        "TR-GT-08",
+        "TR-GT-09"
+      ]
+    },
+    {
+      "title": "Shared: an agent run",
+      "intro": "Every agent step (SRS and UI/UX design on v2; Release and Closure on both) moves through these states.",
+      "states": [
+        "AR-01",
+        "AR-02",
+        "AR-03",
+        "AR-04",
+        "AR-05",
+        "AR-06",
+        "AR-07",
+        "AR-08"
+      ],
+      "transitions": [
+        "TR-AR-01",
+        "TR-AR-02",
+        "TR-AR-03",
+        "TR-AR-04",
+        "TR-AR-05",
+        "TR-AR-06",
+        "TR-AR-07",
+        "TR-AR-08",
+        "TR-AR-09",
+        "TR-AR-10",
+        "TR-AR-11",
+        "TR-AR-12",
+        "TR-AR-13"
+      ]
+    },
+    {
+      "title": "Help and typed messages",
+      "states": [],
+      "transitions": [
+        "TR-HP-01",
+        "TR-HP-02",
+        "TR-HP-03",
+        "TR-HP-04",
+        "TR-HP-05",
+        "TR-HP-06",
+        "TR-TM-01"
+      ]
+    },
+    {
+      "title": "Refused actions",
+      "states": [],
+      "transitions": [
+        "TR-X-01",
+        "TR-X-02",
+        "TR-X-03",
+        "TR-X-04",
+        "TR-X-05",
+        "TR-X-06",
+        "TR-X-07",
+        "TR-X-08",
+        "TR-X-09",
+        "TR-X-10",
+        "TR-X-11",
+        "TR-X-12",
+        "TR-X-13",
+        "TR-X-14",
+        "TR-X-15",
+        "TR-X-16",
+        "TR-X-17",
+        "TR-X-18"
+      ]
+    }
+  ],
+  "gaps": [
+    "Suspected (from reading the code, to verify): on v2, Request revision on the SRS card first sends the ISO instruction (create_srs_pull_request); the correct re-run starts only when the phase watch re-sends it, 3 or more minutes later.",
+    "Suspected: a v2 design approved without a Figma import (D2-14) leads Release to refuse for lack of a recorded import, with no way on.",
+    "Suspected: older UI/UX projects (revision 1) run the v1 flow but are titled \"UI/UX v2 (Eve)\" in help and in the completion notice.",
+    "Suspected: the \"may have stopped\" notice (35 minutes) can show while a v2 grading loop (up to 45 or 60 minutes) is still working.",
+    "Suspected: during a v2 import the channel line says \"the agent replied in the thread\" instead of saying the import is running.",
+    "Suspected: the v2 import's stop and restart notices say \"UI/UX design … Start the design again\" and do not mention the import.",
+    "Not modelled as states: the over-limit notice when a thread has more than its workflow's message limit (200), and \"karant.ai could not read project `x` just now, so your message was not passed on\".",
+    "No way back after Reject at any gate; no retry after a recording pull request's check fails (SR-09, DS-20)."
+  ]
+}

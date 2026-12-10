@@ -1,0 +1,3502 @@
+{
+  "meta": {
+    "title": "ISO workflow in Slack: state transitions",
+    "intro": [
+      "Every state a person can see, every action they can take, every transition, approval gate and error-handling path of karant.ai's ISO workflow in the Slack app, as it runs in production from `main` at commit 3696519 (10 Dec 2026).",
+      "It is the reference for keeping Org Brain UI at the same workflow logic: the same states, gates, guards and outcomes, with interactions adapted to the web. The shared groups (setup, approval card, agent run, help, typed messages, refused actions) use the same IDs as the UI/UX file."
+    ],
+    "howToRead": [
+      "**Workflow logic, to keep the same in every interface:** the states and their IDs, each transition's trigger (as an event), who may do it, its guards, its effects, and where it goes on failure.",
+      "**Slack-specific, to adapt:** the \"What the person sees in Slack\" and \"Actions offered\" columns (buttons, thread replies, mentions, private \"only visible to you\" messages, the project's channel message).",
+      "IDs: PH phases (PH-TOR … PH-CLS for the ten steps); SU setup; ST-<step>-NN step states (TOR, PLN, SRS, ARC, ISS, BLD, TST, UAT, REL, CLS); GT any approval card; AR any agent run. Transitions are TR-<group>-NN.",
+      "Every step has the same core: 01 running, 02 refused without a card, 03 card, 04 revision requested, 05 approved and recording, 06 recording blocked, 07 rejected; extra states follow from 08.",
+      "Kinds: valid (the normal path), failure (something went wrong and the person sees it), prohibited (an action the workflow must refuse). The JSON file beside this one holds the same model."
+    ],
+    "sources": [
+      "Code: Awannaphasch2016/org-brain `main` at 3696519: lib/phases.mjs, lib/workflows.mjs, lib/orchestrator.mjs, lib/gate-chain.mjs, lib/slack-gate.mjs and .ts, lib/readiness.mjs, lib/revision-delivery.mjs, lib/decision-log.mjs, lib/open-items.mjs, lib/run-progress.mjs, lib/thread-messages.mjs, lib/project-line.mjs, lib/help.mjs, lib/build.mjs, lib/testing.mjs, lib/uat.mjs, lib/release.mjs, lib/closure.mjs, lib/deployment.mjs, lib/vercel-previews.mjs, lib/neon-projects.mjs, lib/project-start.mjs, lib/project-setup-slack.mjs, lib/job-roles.mjs, agents/*/agent/core.md and tools, agents/specification/agent/channels/slack.ts.",
+      "The shared groups from the UI/UX state-transition file (same IDs)."
+    ]
+  },
+  "workflows": [
+    {
+      "key": "iso",
+      "title": "ISO",
+      "steps": [
+        "TOR",
+        "Project plan",
+        "Requirements (SRS)",
+        "Architecture",
+        "Feature-issue plan",
+        "Build",
+        "Testing",
+        "User acceptance (UAT)",
+        "Release",
+        "Closure"
+      ],
+      "input": "The terms of reference (TOR): text or one .md/.txt file (up to 1 MB)",
+      "notes": "One repository per project, made at Create project. Each step is an agent run ending in an approval card; Testing with open code defects loops back to Build."
+    }
+  ],
+  "permissions": [
+    {
+      "key": "member",
+      "who": "Every member of the organization in an allowed channel",
+      "allows": "Use karant.ai at all; help"
+    },
+    {
+      "key": "project.create",
+      "who": "Roles the organization allows (PM by default)",
+      "allows": "Start a project and continue anyone's setup, including Create project"
+    },
+    {
+      "key": "thread.reply",
+      "who": "Project members and organization admins",
+      "allows": "Answer an agent, give it an instruction, Check now, Try again, Start the design again"
+    },
+    {
+      "key": "approve <step>",
+      "who": "People named on the project's team for that step. Defaults: PM all ten; SA TOR, Project plan, SRS, Architecture, UAT, Release; AE TOR, Project plan, SRS, UAT, Release; Dev Feature-issue plan, Build, Testing, UAT, Release. Closure: PM only, always. With approval rules off, anyone on the project.",
+      "allows": "Approve, Request revision, Reject on that step's card"
+    },
+    {
+      "key": "project.manage_access",
+      "who": "Organization admins, and PMs on their own projects",
+      "allows": "Project approvals: change who is on the project and who approves each step"
+    },
+    {
+      "key": "org.manage_*",
+      "who": "Organization admins",
+      "allows": "Organization settings: members and roles, connections, approval rules"
+    }
+  ],
+  "gates": [
+    {
+      "name": "TOR",
+      "workflows": "ISO",
+      "who": "PM, SA or AE",
+      "checks": "Platform checks (Repository layout); no open items due by this gate",
+      "decisions": "Approve; Request revision; Reject (the project stops)",
+      "after": "Merge, tor baseline recorded, Project plan starts"
+    },
+    {
+      "name": "Project plan",
+      "workflows": "ISO",
+      "who": "PM, SA or AE",
+      "checks": "Platform checks (Repository layout); no open items due by this gate",
+      "decisions": "Approve; Request revision; Reject draft (closes the pull request; no project stop)",
+      "after": "Merge, pln baseline recorded, Requirements (SRS) starts"
+    },
+    {
+      "name": "Requirements (SRS)",
+      "workflows": "ISO",
+      "who": "PM, SA or AE (never Dev)",
+      "checks": "Platform checks (Repository layout); no open items due by this gate",
+      "decisions": "Approve; Request revision; Reject (the project stops)",
+      "after": "Merge, srs baseline recorded, Architecture starts"
+    },
+    {
+      "name": "Architecture",
+      "workflows": "ISO",
+      "who": "PM or SA",
+      "checks": "Platform checks (Repository layout); no open items due by this gate",
+      "decisions": "Approve; Request revision; Reject (the project stops)",
+      "after": "Merge, arc baseline recorded, Feature-issue plan starts"
+    },
+    {
+      "name": "Feature-issue plan",
+      "workflows": "ISO",
+      "who": "PM or Dev",
+      "checks": "Platform checks (Repository layout); no open items due by this gate",
+      "decisions": "Approve; Request revision; Reject (the project stops)",
+      "after": "Merge, iss baseline recorded, Build starts; GitHub issues, hosting and database set up"
+    },
+    {
+      "name": "Build",
+      "workflows": "ISO",
+      "who": "PM or Dev",
+      "checks": "Project build and tests, Browser verification (+ Proof checks, Vercel preview when present); no open items due by this gate",
+      "decisions": "Approve; Request revision; Reject (the project stops)",
+      "after": "Merge, bld baseline recorded, Testing starts"
+    },
+    {
+      "name": "Testing",
+      "workflows": "ISO",
+      "who": "PM or Dev",
+      "checks": "Project build and tests, Browser verification (+ Proof checks, Vercel preview when present); no open items due by this gate",
+      "decisions": "Approve; Request revision; Reject (the project stops)",
+      "after": "Merge, tst baseline recorded, User acceptance (UAT) starts (or a defect-fix Build when code defects are open)"
+    },
+    {
+      "name": "User acceptance (UAT)",
+      "workflows": "ISO",
+      "who": "any role",
+      "checks": "Project build and tests, Browser verification (+ Proof checks, Vercel preview when present); no open items due by this gate",
+      "decisions": "Approve; Request revision; Reject (the project stops)",
+      "after": "Merge, uat baseline recorded, Release starts"
+    },
+    {
+      "name": "Release",
+      "workflows": "ISO",
+      "who": "PM, SA, AE or Dev",
+      "checks": "Platform checks (Repository layout); no open items due by this gate",
+      "decisions": "Approve; Request revision; Reject (the project stops)",
+      "after": "Merge, rel baseline recorded, Closure starts; production deployment when release hosting is Vercel"
+    },
+    {
+      "name": "Closure",
+      "workflows": "ISO",
+      "who": "PM only",
+      "checks": "Platform checks (Repository layout); no open items due by this gate",
+      "decisions": "Approve; Request revision; Reject (the project stops)",
+      "after": "Merge, closure baseline recorded, project complete"
+    },
+    {
+      "name": "Every gate",
+      "workflows": "ISO",
+      "who": "—",
+      "checks": "A failed check sends the card back to the agent automatically, at most twice",
+      "decisions": "Decisions count only on the open, registered card; every decision is signed on the pull request and logged in the project's decision-log issue",
+      "after": "The approved PDF is posted; the channel message says whose turn it is"
+    }
+  ],
+  "states": [
+    {
+      "id": "PH-0",
+      "phase": "PH-0",
+      "name": "No project",
+      "kind": "phase",
+      "sees": "The channel. Nothing is set up."
+    },
+    {
+      "id": "PH-1",
+      "phase": "PH-1",
+      "name": "Setup",
+      "kind": "phase",
+      "sees": "The project's message in the channel and five setup steps in its thread; step 3 takes the terms of reference."
+    },
+    {
+      "id": "PH-TOR",
+      "phase": "PH-TOR",
+      "name": "TOR",
+      "kind": "phase",
+      "sees": "Step 1 of 10. An agent run (tor) that writes the Terms of Reference (docs/tor.md), then its approval card. Approvers by default: PM, SA or AE."
+    },
+    {
+      "id": "PH-PLN",
+      "phase": "PH-PLN",
+      "name": "Project plan",
+      "kind": "phase",
+      "sees": "Step 2 of 10. An agent run (project-planner) that writes the Project Plan (docs/project-plan.md), then its approval card. Approvers by default: PM, SA or AE."
+    },
+    {
+      "id": "PH-SRS",
+      "phase": "PH-SRS",
+      "name": "Requirements (SRS)",
+      "kind": "phase",
+      "sees": "Step 3 of 10. An agent run (specification) that writes the Software Requirements Specification (docs/srs.md), then its approval card. Approvers by default: PM, SA or AE (never Dev)."
+    },
+    {
+      "id": "PH-ARC",
+      "phase": "PH-ARC",
+      "name": "Architecture",
+      "kind": "phase",
+      "sees": "Step 4 of 10. An agent run (architecture) that writes the Software Architecture (docs/architecture.md), then its approval card. Approvers by default: PM or SA."
+    },
+    {
+      "id": "PH-ISS",
+      "phase": "PH-ISS",
+      "name": "Feature-issue plan",
+      "kind": "phase",
+      "sees": "Step 5 of 10. An agent run (planning) that writes the Feature-Issue Plan (docs/feature-issues.md), then its approval card. Approvers by default: PM or Dev."
+    },
+    {
+      "id": "PH-BLD",
+      "phase": "PH-BLD",
+      "name": "Build",
+      "kind": "phase",
+      "sees": "Step 6 of 10. An agent run (implementation) that writes the Implementation Report (docs/implementation-report.md) and the code, then its approval card. Approvers by default: PM or Dev."
+    },
+    {
+      "id": "PH-TST",
+      "phase": "PH-TST",
+      "name": "Testing",
+      "kind": "phase",
+      "sees": "Step 7 of 10. An agent run (tester) that writes the Test Report (docs/test-report.md), then its approval card. Approvers by default: PM or Dev."
+    },
+    {
+      "id": "PH-UAT",
+      "phase": "PH-UAT",
+      "name": "User acceptance (UAT)",
+      "kind": "phase",
+      "sees": "Step 8 of 10. An agent run (acceptance) that writes the User Acceptance Test Report (docs/uat-report.md), then its approval card. Approvers by default: any role."
+    },
+    {
+      "id": "PH-REL",
+      "phase": "PH-REL",
+      "name": "Release",
+      "kind": "phase",
+      "sees": "Step 9 of 10. An agent run (release) that writes the Release Notes (docs/release-notes.md), then its approval card. Approvers by default: PM, SA, AE or Dev."
+    },
+    {
+      "id": "PH-CLS",
+      "phase": "PH-CLS",
+      "name": "Closure",
+      "kind": "phase",
+      "sees": "Step 10 of 10. An agent run (closure) that writes the Project Closure Report (docs/closure-report.md), then its approval card. Approvers by default: PM only."
+    },
+    {
+      "id": "PH-X",
+      "phase": "PH-X",
+      "name": "Setup cancelled",
+      "kind": "terminal",
+      "sees": "\"Setup cancelled by @X. Nothing was created.\""
+    },
+    {
+      "id": "PH-R",
+      "phase": "PH-R",
+      "name": "Rejected at a gate",
+      "kind": "terminal",
+      "sees": "\"Rejected: <step> (pull request #N). Nothing was merged.\""
+    },
+    {
+      "id": "SU-00",
+      "phase": "PH-1",
+      "name": "Menu shown",
+      "kind": "op",
+      "sees": "\"What would you like to do?\" with Start a project, Organization settings (admins), Cancel.",
+      "actions": "Start a project (menu_start), Cancel"
+    },
+    {
+      "id": "SU-01",
+      "phase": "PH-1",
+      "name": "Checking connections",
+      "kind": "op",
+      "sees": "Project message in the channel (\"New project · started by @X · being set up\"); in the thread a checking card.",
+      "actions": "None: nobody needs to act"
+    },
+    {
+      "id": "SU-02",
+      "phase": "PH-1",
+      "name": "Connections blocked",
+      "kind": "op",
+      "sees": "Step 1 card listing ✅/❌ per connection, \"Needs attention\", waiting for an organization admin.",
+      "actions": "Check again, Cancel setup"
+    },
+    {
+      "id": "SU-03",
+      "phase": "PH-1",
+      "name": "Choosing the workflow",
+      "kind": "op",
+      "sees": "\"Setup · step 2 of 5 · Workflow\": \"*ISO* is selected. Press Continue.\" when nothing else is suggested, or \"I suggest *ISO*, because your message has a file attached, which looks like terms of reference\" / \"…mentions terms of reference\".",
+      "actions": "Choose a workflow (select), Continue, Cancel setup (#402)"
+    },
+    {
+      "id": "SU-04",
+      "phase": "PH-1",
+      "name": "Waiting for the terms of reference",
+      "kind": "op",
+      "sees": "\"Setup · step 3 of 5 · Terms of reference\": \"Reply in this thread with the terms of reference (TOR), as a .md or .txt file or as text.\"",
+      "actions": "Reply in the thread, Cancel setup"
+    },
+    {
+      "id": "SU-05",
+      "phase": "PH-1",
+      "name": "Terms of reference received",
+      "kind": "op",
+      "sees": "Step 3 card: received from @X: 1 file or N messages of text. With a file and text, only the file is the TOR: \"The file is saved as the terms of reference; the text beside it is not part of them.\"",
+      "actions": "Use this text / Use this file, Clear what I received, Cancel setup"
+    },
+    {
+      "id": "SU-06",
+      "phase": "PH-1",
+      "name": "Terms of reference refused",
+      "kind": "op",
+      "sees": "\"Attach the TOR as a .md or .txt file (up to 1 MB). Other file types are not read.\" / \"Attach one TOR file per new project.\" / \"The TOR file is larger than 1 MB.\"",
+      "actions": "Clear what I received, Cancel setup"
+    },
+    {
+      "id": "SU-07",
+      "phase": "PH-1",
+      "name": "Team and approvals",
+      "kind": "op",
+      "sees": "\"Setup · step 4 of 5 · Team and approvals\": each person, role and the ISO steps they approve, grouped as Initiation (TOR, Project plan), Requirements, Design, Implementation (Feature-issue plan, Build), Testing, Acceptance, Release, Closure; coverage warning or ✅.",
+      "actions": "Choose a person (select), Done, Cancel setup"
+    },
+    {
+      "id": "SU-08",
+      "phase": "PH-1",
+      "name": "One member's approvals",
+      "kind": "op",
+      "sees": "Member card: the ten steps with Allow approval ticks, or 🔒 where the role cannot approve the step (Closure: \"PM only\").",
+      "actions": "Tick steps, Save / Add to project, Remove from project, Back"
+    },
+    {
+      "id": "SU-09",
+      "phase": "PH-1",
+      "name": "Ready to create",
+      "kind": "op",
+      "sees": "\"Setup · step 5 of 5 · Create the project\": \"Create project makes the repository `org/name` and saves the terms of reference in it, unchanged. That ends Setup: nobody approves it. Then the first step of the ISO workflow, *TOR*, starts at once.\"",
+      "actions": "Create project, Change name, Back to the team, Cancel setup"
+    },
+    {
+      "id": "SU-10",
+      "phase": "PH-1",
+      "name": "Changing the name",
+      "kind": "op",
+      "sees": "A name field (letters, digits, hyphens).",
+      "actions": "Type a name and press Enter, Back"
+    },
+    {
+      "id": "SU-11",
+      "phase": "PH-1",
+      "name": "Creating the project",
+      "kind": "op",
+      "sees": "\"Step 5 · Create the project: `x`, created by @X.\"; channel line: being created.",
+      "actions": "None"
+    },
+    {
+      "id": "SU-12",
+      "phase": "PH-1",
+      "name": "Creation failed",
+      "kind": "op",
+      "sees": "\":warning: The project `x` was not created. <reason> … Try again\".",
+      "actions": "Try again (no Cancel)"
+    },
+    {
+      "id": "SU-13",
+      "phase": "PH-1",
+      "name": "Project created",
+      "kind": "op",
+      "sees": "\"✅ <title> · `id` · ISO workflow · created by @X. Repository: <repo>. The terms of reference are saved there, unchanged, as `projects/<id>/intake/tor-source.md`. Setup is complete. The first step, *TOR*, starts now.\"",
+      "actions": "None (the design starts)"
+    },
+    {
+      "id": "GT-01",
+      "phase": "shared",
+      "name": "Card: checks running",
+      "kind": "op",
+      "sees": "Disabled Approve \"Checks running (x of y)\".",
+      "actions": "Reject, Request revision"
+    },
+    {
+      "id": "GT-02",
+      "phase": "shared",
+      "name": "Card: ready",
+      "kind": "op",
+      "sees": "Approve enabled.",
+      "actions": "Approve, Reject, Request revision"
+    },
+    {
+      "id": "GT-03",
+      "phase": "shared",
+      "name": "Card: checks failed",
+      "kind": "op",
+      "sees": "\"✗ Checks failed\".",
+      "actions": "Reject, Request revision"
+    },
+    {
+      "id": "GT-04",
+      "phase": "shared",
+      "name": "Card: writing a reason",
+      "kind": "op",
+      "sees": "Text field and Cancel.",
+      "actions": "Enter, Cancel"
+    },
+    {
+      "id": "GT-05",
+      "phase": "shared",
+      "name": "Card: approvals partial",
+      "kind": "op",
+      "sees": "\"Approvals: n of m\".",
+      "actions": "Approve, Reject, Request revision"
+    },
+    {
+      "id": "GT-06",
+      "phase": "shared",
+      "name": "Card: approved",
+      "kind": "op",
+      "sees": "\"✅ Approved by @X.\" No buttons.",
+      "actions": "None"
+    },
+    {
+      "id": "GT-07",
+      "phase": "shared",
+      "name": "Card: revision requested",
+      "kind": "op",
+      "sees": "\"Closed. Revision requested by @X: “…”.\"",
+      "actions": "None"
+    },
+    {
+      "id": "GT-08",
+      "phase": "shared",
+      "name": "Card: rejected",
+      "kind": "op",
+      "sees": "\"Closed. Rejected by @X: “…”. Nothing was merged.\"",
+      "actions": "None"
+    },
+    {
+      "id": "GT-09",
+      "phase": "shared",
+      "name": "Card: replaced (stale)",
+      "kind": "op",
+      "sees": "A new card: \"This card replaces an earlier one: people added commits after it…\"",
+      "actions": "As GT-01/GT-02 on the new card"
+    },
+    {
+      "id": "AR-01",
+      "phase": "shared",
+      "name": "Agent starting",
+      "kind": "op",
+      "sees": "\"⏳ 🔵 <Step> started for `id`.\"",
+      "actions": "None"
+    },
+    {
+      "id": "AR-02",
+      "phase": "shared",
+      "name": "Agent running",
+      "kind": "op",
+      "sees": "\"<Step> running · stage k of 4: …\", bar, minutes, \"Reply continue…\".",
+      "actions": "None needed; reply \"continue\" reads on"
+    },
+    {
+      "id": "AR-03",
+      "phase": "shared",
+      "name": "Agent asked a question",
+      "kind": "op",
+      "sees": "Question card with option buttons; status \"💬 waiting for your answer below\".",
+      "actions": "Press an option button, or type the answer in the thread"
+    },
+    {
+      "id": "AR-04",
+      "phase": "shared",
+      "name": "Agent may have stopped",
+      "kind": "op",
+      "sees": "\"🟠 <Step> may have stopped. … Press Check now, or reply continue\" with Check now.",
+      "actions": "Check now, or reply \"continue\""
+    },
+    {
+      "id": "AR-05",
+      "phase": "shared",
+      "name": "Agent failed",
+      "kind": "op",
+      "sees": "\"🔴 <Step> stopped with an error: <msg>. Press Try again, or reply \"continue\" in this thread; if it fails the same way, ask karant.ai to start this step again.\" with a Try again button (#408)",
+      "actions": "Try again, or reply \"continue\""
+    },
+    {
+      "id": "AR-06",
+      "phase": "shared",
+      "name": "Agent replied, no card",
+      "kind": "op",
+      "sees": "\"✅ <Step>: done. The reply is below.\" and the reply.",
+      "actions": "Reply in the thread with an instruction"
+    },
+    {
+      "id": "AR-07",
+      "phase": "shared",
+      "name": "Agent posted its card",
+      "kind": "op",
+      "sees": "\"✅ <Step>: done. Your decision is needed on the card below. Waiting for @…\"",
+      "actions": "The card's buttons"
+    },
+    {
+      "id": "AR-08",
+      "phase": "shared",
+      "name": "Agent stopped: project or workflow unknown",
+      "kind": "op",
+      "sees": "\"🔴 <Step> stopped before doing any work: its session could not tell which project and workflow it is for, and karant.ai does not guess… Nothing was changed. Press Try again, or reply \"continue\"…\" (#414)",
+      "actions": "Try again, or reply \"continue\""
+    },
+    {
+      "id": "GT-10",
+      "phase": "shared",
+      "name": "Card no longer open",
+      "kind": "op",
+      "sees": "A press on a decided or replaced card, or on a card with no karant.ai record, is refused privately: \"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card in this thread.\" (#394)",
+      "actions": "Use the newest card"
+    },
+    {
+      "id": "ST-TOR-01",
+      "phase": "PH-TOR",
+      "name": "TOR running",
+      "kind": "op",
+      "sees": "\"<Step> running · stage k of n…\" with a bar and time; the shared agent-run states AR-02 to AR-08 apply (question, may have stopped, failed with Try again, workflow unknown).",
+      "actions": "Answer a question; Check now; Try again; reply in the thread"
+    },
+    {
+      "id": "ST-TOR-02",
+      "phase": "PH-TOR",
+      "name": "TOR refused (no card)",
+      "kind": "op",
+      "sees": "The agent's reply says why no pull request was opened: \"Refusing to open a TOR pull request while intake fails: …\". Status: \"✅ TOR: done. The reply is below.\"",
+      "actions": "Reply in the thread with what is missing"
+    },
+    {
+      "id": "ST-TOR-03",
+      "phase": "PH-TOR",
+      "name": "TOR card",
+      "kind": "op",
+      "sees": "\"TOR: ready for your decision\". No facts; the summary comes from the agent's reply. Link View document; draft PDF \"View draft terms of reference\". Open-items section: \"Open items due by this gate: N. Approve is refused until they are resolved.\" or \"none due at this gate\". Approvers block; mandatory checks line. Shared card states GT-*.",
+      "actions": "Approve (after checks), Request revision, Reject"
+    },
+    {
+      "id": "ST-TOR-04",
+      "phase": "PH-TOR",
+      "name": "TOR revision requested",
+      "kind": "op",
+      "sees": "Closed card \"Closed. Revision requested by @X: “…”\" and \"Revision requested: TOR (pull request #N). The agent is revising it.\" The revision goes to the step's agent; a new commit on the same pull request; a new card.",
+      "actions": "None"
+    },
+    {
+      "id": "ST-TOR-05",
+      "phase": "PH-TOR",
+      "name": "TOR approved, recording",
+      "kind": "op",
+      "sees": "\"✅ Approved by @X.\"; \"Approved: TOR (pull request #N). Recording it as the new baseline. Project plan starts next.\" The approved PDF: \"Approved: <title>. This is the version recorded as the baseline.\" Channel line: \"TOR approved · the next step is starting.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-TOR-06",
+      "phase": "PH-TOR",
+      "name": "TOR recording blocked",
+      "kind": "op",
+      "sees": "\"recording PR #N not merged: CI <state>\" or \"Gate could not finish the recording.\"; nothing starts.",
+      "actions": "None (no retry offered)"
+    },
+    {
+      "id": "ST-TOR-07",
+      "phase": "PH-TOR",
+      "name": "TOR rejected",
+      "kind": "op",
+      "sees": "\"Closed. Rejected by @X: “…” Nothing was merged.\" and \"Rejected: TOR (pull request #N). Nothing was merged.\" Channel line: \"TOR rejected.\" / \"nobody; the project stops here unless it is started again.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-PLN-01",
+      "phase": "PH-PLN",
+      "name": "Project plan running",
+      "kind": "op",
+      "sees": "\"<Step> running · stage k of n…\" with a bar and time; the shared agent-run states AR-02 to AR-08 apply (question, may have stopped, failed with Try again, workflow unknown).",
+      "actions": "Answer a question; Check now; Try again; reply in the thread"
+    },
+    {
+      "id": "ST-PLN-02",
+      "phase": "PH-PLN",
+      "name": "Project plan refused (no card)",
+      "kind": "op",
+      "sees": "The agent's reply says why no pull request was opened: \"Refusing to open a project plan pull request while validation fails: …\". Status: \"✅ Project plan: done. The reply is below.\"",
+      "actions": "Reply in the thread with what is missing"
+    },
+    {
+      "id": "ST-PLN-03",
+      "phase": "PH-PLN",
+      "name": "Project plan card",
+      "kind": "op",
+      "sees": "\"Project plan: ready for your decision\". Facts: Validation, Cycles, IS coverage x/y, Section 5 total person-days. Buttons: Approve, Request revision, Reject draft (no Reject). Open-items section: \"Open items due by this gate: N. Approve is refused until they are resolved.\" or \"none due at this gate\". Approvers block; mandatory checks line. Shared card states GT-*.",
+      "actions": "Approve (after checks), Request revision, Reject draft"
+    },
+    {
+      "id": "ST-PLN-04",
+      "phase": "PH-PLN",
+      "name": "Project plan revision requested",
+      "kind": "op",
+      "sees": "Closed card \"Closed. Revision requested by @X: “…”\" and \"Revision requested: Project plan (pull request #N). The agent is revising it.\" The revision goes to the step's agent; a new commit on the same pull request; a new card.",
+      "actions": "None"
+    },
+    {
+      "id": "ST-PLN-05",
+      "phase": "PH-PLN",
+      "name": "Project plan approved, recording",
+      "kind": "op",
+      "sees": "\"✅ Approved by @X.\"; \"Approved: Project plan (pull request #N). Recording it as the new baseline. Requirements (SRS) starts next.\" The approved PDF: \"Approved: <title>. This is the version recorded as the baseline.\" Channel line: \"Project plan approved · the next step is starting.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-PLN-06",
+      "phase": "PH-PLN",
+      "name": "Project plan recording blocked",
+      "kind": "op",
+      "sees": "\"recording PR #N not merged: CI <state>\" or \"Gate could not finish the recording.\"; nothing starts.",
+      "actions": "None (no retry offered)"
+    },
+    {
+      "id": "ST-SRS-01",
+      "phase": "PH-SRS",
+      "name": "Requirements (SRS) running",
+      "kind": "op",
+      "sees": "\"<Step> running · stage k of n…\" with a bar and time; the shared agent-run states AR-02 to AR-08 apply (question, may have stopped, failed with Try again, workflow unknown).",
+      "actions": "Answer a question; Check now; Try again; reply in the thread"
+    },
+    {
+      "id": "ST-SRS-02",
+      "phase": "PH-SRS",
+      "name": "Requirements (SRS) refused (no card)",
+      "kind": "op",
+      "sees": "The agent's reply says why no pull request was opened: \"The unit fails without opening a pull request; the agent says why\". Status: \"✅ Requirements (SRS): done. The reply is below.\"",
+      "actions": "Reply in the thread with what is missing"
+    },
+    {
+      "id": "ST-SRS-03",
+      "phase": "PH-SRS",
+      "name": "Requirements (SRS) card",
+      "kind": "op",
+      "sees": "\"Requirements (SRS): ready for your decision\". Facts: Sections n/16, Validation, acceptance criteria the workflow cannot check itself, IS coverage, \"Independent verification after N round(s): a/b criteria at 8 or more\", Below 8, \"Approve passes the gate; Request revision runs up to three more rounds.\" Open-items section: \"Open items due by this gate: N. Approve is refused until they are resolved.\" or \"none due at this gate\". Approvers block; mandatory checks line. Shared card states GT-*.",
+      "actions": "Approve (after checks), Request revision, Reject"
+    },
+    {
+      "id": "ST-SRS-04",
+      "phase": "PH-SRS",
+      "name": "Requirements (SRS) revision requested",
+      "kind": "op",
+      "sees": "Closed card \"Closed. Revision requested by @X: “…”\" and \"Revision requested: Requirements (SRS) (pull request #N). The agent is revising it.\" The revision goes to the step's agent; a new commit on the same pull request; a new card.",
+      "actions": "None"
+    },
+    {
+      "id": "ST-SRS-05",
+      "phase": "PH-SRS",
+      "name": "Requirements (SRS) approved, recording",
+      "kind": "op",
+      "sees": "\"✅ Approved by @X.\"; \"Approved: Requirements (SRS) (pull request #N). Recording it as the new baseline. Architecture starts next.\" The approved PDF: \"Approved: <title>. This is the version recorded as the baseline.\" Channel line: \"Requirements (SRS) approved · the next step is starting.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-SRS-06",
+      "phase": "PH-SRS",
+      "name": "Requirements (SRS) recording blocked",
+      "kind": "op",
+      "sees": "\"recording PR #N not merged: CI <state>\" or \"Gate could not finish the recording.\"; nothing starts.",
+      "actions": "None (no retry offered)"
+    },
+    {
+      "id": "ST-SRS-07",
+      "phase": "PH-SRS",
+      "name": "Requirements (SRS) rejected",
+      "kind": "op",
+      "sees": "\"Closed. Rejected by @X: “…” Nothing was merged.\" and \"Rejected: Requirements (SRS) (pull request #N). Nothing was merged.\" Channel line: \"Requirements (SRS) rejected.\" / \"nobody; the project stops here unless it is started again.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-ARC-01",
+      "phase": "PH-ARC",
+      "name": "Architecture running",
+      "kind": "op",
+      "sees": "\"<Step> running · stage k of n…\" with a bar and time; the shared agent-run states AR-02 to AR-08 apply (question, may have stopped, failed with Try again, workflow unknown).",
+      "actions": "Answer a question; Check now; Try again; reply in the thread"
+    },
+    {
+      "id": "ST-ARC-02",
+      "phase": "PH-ARC",
+      "name": "Architecture refused (no card)",
+      "kind": "op",
+      "sees": "The agent's reply says why no pull request was opened: \"Refusing to open the architecture pull request: …\". Status: \"✅ Architecture: done. The reply is below.\"",
+      "actions": "Reply in the thread with what is missing"
+    },
+    {
+      "id": "ST-ARC-03",
+      "phase": "PH-ARC",
+      "name": "Architecture card",
+      "kind": "op",
+      "sees": "\"Architecture: ready for your decision\". Facts: Validation, Components, Requirements cited by a component x/y, Design decisions compared, proof evidence pending or linked, independent verification lines. Nine open items are due here (runtime, storage, sign-in, UAT and release hosting, UAT sign-in, account provisioning, framework, design system). Open-items section: \"Open items due by this gate: N. Approve is refused until they are resolved.\" or \"none due at this gate\". Approvers block; mandatory checks line. Shared card states GT-*.",
+      "actions": "Approve (after checks), Request revision, Reject"
+    },
+    {
+      "id": "ST-ARC-04",
+      "phase": "PH-ARC",
+      "name": "Architecture revision requested",
+      "kind": "op",
+      "sees": "Closed card \"Closed. Revision requested by @X: “…”\" and \"Revision requested: Architecture (pull request #N). The agent is revising it.\" The revision goes to the step's agent; a new commit on the same pull request; a new card.",
+      "actions": "None"
+    },
+    {
+      "id": "ST-ARC-05",
+      "phase": "PH-ARC",
+      "name": "Architecture approved, recording",
+      "kind": "op",
+      "sees": "\"✅ Approved by @X.\"; \"Approved: Architecture (pull request #N). Recording it as the new baseline. Feature-issue plan starts next.\" The approved PDF: \"Approved: <title>. This is the version recorded as the baseline.\" Channel line: \"Architecture approved · the next step is starting.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-ARC-06",
+      "phase": "PH-ARC",
+      "name": "Architecture recording blocked",
+      "kind": "op",
+      "sees": "\"recording PR #N not merged: CI <state>\" or \"Gate could not finish the recording.\"; nothing starts.",
+      "actions": "None (no retry offered)"
+    },
+    {
+      "id": "ST-ARC-07",
+      "phase": "PH-ARC",
+      "name": "Architecture rejected",
+      "kind": "op",
+      "sees": "\"Closed. Rejected by @X: “…” Nothing was merged.\" and \"Rejected: Architecture (pull request #N). Nothing was merged.\" Channel line: \"Architecture rejected.\" / \"nobody; the project stops here unless it is started again.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-ISS-01",
+      "phase": "PH-ISS",
+      "name": "Feature-issue plan running",
+      "kind": "op",
+      "sees": "\"<Step> running · stage k of n…\" with a bar and time; the shared agent-run states AR-02 to AR-08 apply (question, may have stopped, failed with Try again, workflow unknown).",
+      "actions": "Answer a question; Check now; Try again; reply in the thread"
+    },
+    {
+      "id": "ST-ISS-02",
+      "phase": "PH-ISS",
+      "name": "Feature-issue plan refused (no card)",
+      "kind": "op",
+      "sees": "The agent's reply says why no pull request was opened: \"Refusing to open a feature-issue plan pull request while validation fails: …\". Status: \"✅ Feature-issue plan: done. The reply is below.\"",
+      "actions": "Reply in the thread with what is missing"
+    },
+    {
+      "id": "ST-ISS-03",
+      "phase": "PH-ISS",
+      "name": "Feature-issue plan card",
+      "kind": "op",
+      "sees": "\"Feature-issue plan: ready for your decision\". Facts: Validation, Feature issues n, Components with an issue x/y, Build order ISS-001 → … Open-items section: \"Open items due by this gate: N. Approve is refused until they are resolved.\" or \"none due at this gate\". Approvers block; mandatory checks line. Shared card states GT-*.",
+      "actions": "Approve (after checks), Request revision, Reject"
+    },
+    {
+      "id": "ST-ISS-04",
+      "phase": "PH-ISS",
+      "name": "Feature-issue plan revision requested",
+      "kind": "op",
+      "sees": "Closed card \"Closed. Revision requested by @X: “…”\" and \"Revision requested: Feature-issue plan (pull request #N). The agent is revising it.\" The revision goes to the step's agent; a new commit on the same pull request; a new card.",
+      "actions": "None"
+    },
+    {
+      "id": "ST-ISS-05",
+      "phase": "PH-ISS",
+      "name": "Feature-issue plan approved, recording",
+      "kind": "op",
+      "sees": "\"✅ Approved by @X.\"; \"Approved: Feature-issue plan (pull request #N). Recording it as the new baseline. Build starts next.\" The approved PDF: \"Approved: <title>. This is the version recorded as the baseline.\" Channel line: \"Feature-issue plan approved · the next step is starting.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-ISS-06",
+      "phase": "PH-ISS",
+      "name": "Feature-issue plan recording blocked",
+      "kind": "op",
+      "sees": "\"recording PR #N not merged: CI <state>\" or \"Gate could not finish the recording.\"; nothing starts.",
+      "actions": "None (no retry offered)"
+    },
+    {
+      "id": "ST-ISS-07",
+      "phase": "PH-ISS",
+      "name": "Feature-issue plan rejected",
+      "kind": "op",
+      "sees": "\"Closed. Rejected by @X: “…” Nothing was merged.\" and \"Rejected: Feature-issue plan (pull request #N). Nothing was merged.\" Channel line: \"Feature-issue plan rejected.\" / \"nobody; the project stops here unless it is started again.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-BLD-01",
+      "phase": "PH-BLD",
+      "name": "Build running",
+      "kind": "op",
+      "sees": "\"<Step> running · stage k of n…\" with a bar and time; the shared agent-run states AR-02 to AR-08 apply (question, may have stopped, failed with Try again, workflow unknown).",
+      "actions": "Answer a question; Check now; Try again; reply in the thread"
+    },
+    {
+      "id": "ST-BLD-02",
+      "phase": "PH-BLD",
+      "name": "Build refused (no card)",
+      "kind": "op",
+      "sees": "The agent's reply says why no pull request was opened: \"Refusing to open the build pull request while tests fail / before every issue is built: …\". Status: \"✅ Build: done. The reply is below.\"",
+      "actions": "Reply in the thread with what is missing"
+    },
+    {
+      "id": "ST-BLD-03",
+      "phase": "PH-BLD",
+      "name": "Build card",
+      "kind": "op",
+      "sees": "\"Build: ready for your decision\". Facts: Feature issues built n/m, Build order, Tests: pass (<cmd>), Packages added or changed, \"Independent review: a met, b partly met, c not met…\" (or \"not available … Check the pull request yourself\"). Preview link. Mandatory checks: Project build and tests, Browser verification, plus Proof checks and Vercel preview when present. Open-items section: \"Open items due by this gate: N. Approve is refused until they are resolved.\" or \"none due at this gate\". Approvers block; mandatory checks line. Shared card states GT-*.",
+      "actions": "Approve (after checks), Request revision, Reject"
+    },
+    {
+      "id": "ST-BLD-04",
+      "phase": "PH-BLD",
+      "name": "Build revision requested",
+      "kind": "op",
+      "sees": "Closed card \"Closed. Revision requested by @X: “…”\" and \"Revision requested: Build (pull request #N). The agent is revising it.\" The revision goes to the step's agent; a new commit on the same pull request; a new card.",
+      "actions": "None"
+    },
+    {
+      "id": "ST-BLD-05",
+      "phase": "PH-BLD",
+      "name": "Build approved, recording",
+      "kind": "op",
+      "sees": "\"✅ Approved by @X.\"; \"Approved: Build (pull request #N). Recording it as the new baseline. Testing starts next.\" The approved PDF: \"Approved: <title>. This is the version recorded as the baseline.\" Channel line: \"Build approved · the next step is starting.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-BLD-06",
+      "phase": "PH-BLD",
+      "name": "Build recording blocked",
+      "kind": "op",
+      "sees": "\"recording PR #N not merged: CI <state>\" or \"Gate could not finish the recording.\"; nothing starts.",
+      "actions": "None (no retry offered)"
+    },
+    {
+      "id": "ST-BLD-07",
+      "phase": "PH-BLD",
+      "name": "Build rejected",
+      "kind": "op",
+      "sees": "\"Closed. Rejected by @X: “…” Nothing was merged.\" and \"Rejected: Build (pull request #N). Nothing was merged.\" Channel line: \"Build rejected.\" / \"nobody; the project stops here unless it is started again.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-TST-01",
+      "phase": "PH-TST",
+      "name": "Testing running",
+      "kind": "op",
+      "sees": "\"<Step> running · stage k of n…\" with a bar and time; the shared agent-run states AR-02 to AR-08 apply (question, may have stopped, failed with Try again, workflow unknown).",
+      "actions": "Answer a question; Check now; Try again; reply in the thread"
+    },
+    {
+      "id": "ST-TST-02",
+      "phase": "PH-TST",
+      "name": "Testing refused (no card)",
+      "kind": "op",
+      "sees": "The agent's reply says why no pull request was opened: \"Refusing to open the test pull request: … (an open Critical defect, an uncovered requirement, failing tests)\". Status: \"✅ Testing: done. The reply is below.\"",
+      "actions": "Reply in the thread with what is missing"
+    },
+    {
+      "id": "ST-TST-03",
+      "phase": "PH-TST",
+      "name": "Testing card",
+      "kind": "op",
+      "sees": "\"Testing: ready for your decision\". Facts: Validation, Test cases, Requirements covered x/y, Project tests, System tests, Open defects by severity, \"Verification on GitHub: <status>, x of y scenario runs passed\", videos. Link View results. Preview link. Open-items section: \"Open items due by this gate: N. Approve is refused until they are resolved.\" or \"none due at this gate\". Approvers block; mandatory checks line. Shared card states GT-*.",
+      "actions": "Approve (after checks), Request revision, Reject"
+    },
+    {
+      "id": "ST-TST-04",
+      "phase": "PH-TST",
+      "name": "Testing revision requested",
+      "kind": "op",
+      "sees": "Closed card \"Closed. Revision requested by @X: “…”\" and \"Revision requested: Testing (pull request #N). The agent is revising it.\" The revision goes to the step's agent; a new commit on the same pull request; a new card.",
+      "actions": "None"
+    },
+    {
+      "id": "ST-TST-05",
+      "phase": "PH-TST",
+      "name": "Testing approved, recording",
+      "kind": "op",
+      "sees": "\"✅ Approved by @X.\"; \"Approved: Testing (pull request #N). Recording it as the new baseline. User acceptance (UAT) starts next.\" The approved PDF: \"Approved: <title>. This is the version recorded as the baseline.\" Channel line: \"Testing approved · the next step is starting.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-TST-06",
+      "phase": "PH-TST",
+      "name": "Testing recording blocked",
+      "kind": "op",
+      "sees": "\"recording PR #N not merged: CI <state>\" or \"Gate could not finish the recording.\"; nothing starts.",
+      "actions": "None (no retry offered)"
+    },
+    {
+      "id": "ST-TST-07",
+      "phase": "PH-TST",
+      "name": "Testing rejected",
+      "kind": "op",
+      "sees": "\"Closed. Rejected by @X: “…” Nothing was merged.\" and \"Rejected: Testing (pull request #N). Nothing was merged.\" Channel line: \"Testing rejected.\" / \"nobody; the project stops here unless it is started again.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-UAT-01",
+      "phase": "PH-UAT",
+      "name": "User acceptance (UAT) running",
+      "kind": "op",
+      "sees": "\"<Step> running · stage k of n…\" with a bar and time; the shared agent-run states AR-02 to AR-08 apply (question, may have stopped, failed with Try again, workflow unknown).",
+      "actions": "Answer a question; Check now; Try again; reply in the thread"
+    },
+    {
+      "id": "ST-UAT-02",
+      "phase": "PH-UAT",
+      "name": "User acceptance (UAT) refused (no card)",
+      "kind": "op",
+      "sees": "The agent's reply says why no pull request was opened: \"Refusing to open the UAT pull request: … (for example an open Critical defect)\". Status: \"✅ User acceptance (UAT): done. The reply is below.\"",
+      "actions": "Reply in the thread with what is missing"
+    },
+    {
+      "id": "ST-UAT-03",
+      "phase": "PH-UAT",
+      "name": "User acceptance (UAT) card",
+      "kind": "op",
+      "sees": "\"User acceptance (UAT): ready for your decision\". \"You are approving the User Acceptance Test Report…\" Facts: TOR in-scope items met x/y, SRS acceptance criteria met x/y, not fully met (now, by a decision, until a later gate), client feedback entries. Link View results. Preview link. Open-items section: \"Open items due by this gate: N. Approve is refused until they are resolved.\" or \"none due at this gate\". Approvers block; mandatory checks line. Shared card states GT-*.",
+      "actions": "Approve (after checks), Request revision, Reject"
+    },
+    {
+      "id": "ST-UAT-04",
+      "phase": "PH-UAT",
+      "name": "User acceptance (UAT) revision requested",
+      "kind": "op",
+      "sees": "Closed card \"Closed. Revision requested by @X: “…”\" and \"Revision requested: User acceptance (UAT) (pull request #N). The agent is revising it.\" The revision goes to the step's agent; a new commit on the same pull request; a new card.",
+      "actions": "None"
+    },
+    {
+      "id": "ST-UAT-05",
+      "phase": "PH-UAT",
+      "name": "User acceptance (UAT) approved, recording",
+      "kind": "op",
+      "sees": "\"✅ Approved by @X.\"; \"Approved: User acceptance (UAT) (pull request #N). Recording it as the new baseline. Release starts next.\" The approved PDF: \"Approved: <title>. This is the version recorded as the baseline.\" Channel line: \"User acceptance (UAT) approved · the next step is starting.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-UAT-06",
+      "phase": "PH-UAT",
+      "name": "User acceptance (UAT) recording blocked",
+      "kind": "op",
+      "sees": "\"recording PR #N not merged: CI <state>\" or \"Gate could not finish the recording.\"; nothing starts.",
+      "actions": "None (no retry offered)"
+    },
+    {
+      "id": "ST-UAT-07",
+      "phase": "PH-UAT",
+      "name": "User acceptance (UAT) rejected",
+      "kind": "op",
+      "sees": "\"Closed. Rejected by @X: “…” Nothing was merged.\" and \"Rejected: User acceptance (UAT) (pull request #N). Nothing was merged.\" Channel line: \"User acceptance (UAT) rejected.\" / \"nobody; the project stops here unless it is started again.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-REL-01",
+      "phase": "PH-REL",
+      "name": "Release running",
+      "kind": "op",
+      "sees": "\"<Step> running · stage k of n…\" with a bar and time; the shared agent-run states AR-02 to AR-08 apply (question, may have stopped, failed with Try again, workflow unknown).",
+      "actions": "Answer a question; Check now; Try again; reply in the thread"
+    },
+    {
+      "id": "ST-REL-02",
+      "phase": "PH-REL",
+      "name": "Release refused (no card)",
+      "kind": "op",
+      "sees": "The agent's reply says why no pull request was opened: \"Refusing to open the delivery pull request: … (a baseline not approved or not matching, missing notes, unnamed limitations, an open Critical defect, failing tests)\". Status: \"✅ Release: done. The reply is below.\"",
+      "actions": "Reply in the thread with what is missing"
+    },
+    {
+      "id": "ST-REL-03",
+      "phase": "PH-REL",
+      "name": "Release card",
+      "kind": "op",
+      "sees": "\"Release: ready for your decision\". Facts: \"Delivery: source and docs only. Deployment: not executed\", Approved baselines verified x/y, Files in the package, Known limitations. Open-items section: \"Open items due by this gate: N. Approve is refused until they are resolved.\" or \"none due at this gate\". Approvers block; mandatory checks line. Shared card states GT-*.",
+      "actions": "Approve (after checks), Request revision, Reject"
+    },
+    {
+      "id": "ST-REL-04",
+      "phase": "PH-REL",
+      "name": "Release revision requested",
+      "kind": "op",
+      "sees": "Closed card \"Closed. Revision requested by @X: “…”\" and \"Revision requested: Release (pull request #N). The agent is revising it.\" The revision goes to the step's agent; a new commit on the same pull request; a new card.",
+      "actions": "None"
+    },
+    {
+      "id": "ST-REL-05",
+      "phase": "PH-REL",
+      "name": "Release approved, recording",
+      "kind": "op",
+      "sees": "\"✅ Approved by @X.\"; \"Approved: Release (pull request #N). Recording it as the new baseline. Closure starts next.\" The approved PDF: \"Approved: <title>. This is the version recorded as the baseline.\" Channel line: \"Release approved · the next step is starting.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-REL-06",
+      "phase": "PH-REL",
+      "name": "Release recording blocked",
+      "kind": "op",
+      "sees": "\"recording PR #N not merged: CI <state>\" or \"Gate could not finish the recording.\"; nothing starts.",
+      "actions": "None (no retry offered)"
+    },
+    {
+      "id": "ST-REL-07",
+      "phase": "PH-REL",
+      "name": "Release rejected",
+      "kind": "op",
+      "sees": "\"Closed. Rejected by @X: “…” Nothing was merged.\" and \"Rejected: Release (pull request #N). Nothing was merged.\" Channel line: \"Release rejected.\" / \"nobody; the project stops here unless it is started again.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-CLS-01",
+      "phase": "PH-CLS",
+      "name": "Closure running",
+      "kind": "op",
+      "sees": "\"<Step> running · stage k of n…\" with a bar and time; the shared agent-run states AR-02 to AR-08 apply (question, may have stopped, failed with Try again, workflow unknown).",
+      "actions": "Answer a question; Check now; Try again; reply in the thread"
+    },
+    {
+      "id": "ST-CLS-02",
+      "phase": "PH-CLS",
+      "name": "Closure refused (no card)",
+      "kind": "op",
+      "sees": "The agent's reply says why no pull request was opened: \"Refusing to open the closure pull request: … (a hand-over without an owner, findings not cited)\". Status: \"✅ Closure: done. The reply is below.\"",
+      "actions": "Reply in the thread with what is missing"
+    },
+    {
+      "id": "ST-CLS-03",
+      "phase": "PH-CLS",
+      "name": "Closure card",
+      "kind": "op",
+      "sees": "\"Closure: ready for your decision\". Facts: Approved baselines verified x/y, handed-over items each with an owner, findings cited as lessons, \"Approve closes the project.\" Open-items section: \"Open items due by this gate: N. Approve is refused until they are resolved.\" or \"none due at this gate\". Approvers block; mandatory checks line. Shared card states GT-*.",
+      "actions": "Approve (after checks), Request revision, Reject"
+    },
+    {
+      "id": "ST-CLS-04",
+      "phase": "PH-CLS",
+      "name": "Closure revision requested",
+      "kind": "op",
+      "sees": "Closed card \"Closed. Revision requested by @X: “…”\" and \"Revision requested: Closure (pull request #N). The agent is revising it.\" The revision goes to the step's agent; a new commit on the same pull request; a new card.",
+      "actions": "None"
+    },
+    {
+      "id": "ST-CLS-05",
+      "phase": "PH-CLS",
+      "name": "Closure approved, recording",
+      "kind": "op",
+      "sees": "\"✅ Approved by @X.\"; \"Approved: Closure (pull request #N). Recording it as the new baseline.\" The approved PDF: \"Approved: <title>. This is the version recorded as the baseline.\" Channel line: \"Closure approved · every step of this project is approved.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-CLS-06",
+      "phase": "PH-CLS",
+      "name": "Closure recording blocked",
+      "kind": "op",
+      "sees": "\"recording PR #N not merged: CI <state>\" or \"Gate could not finish the recording.\"; nothing starts.",
+      "actions": "None (no retry offered)"
+    },
+    {
+      "id": "ST-CLS-07",
+      "phase": "PH-CLS",
+      "name": "Closure rejected",
+      "kind": "op",
+      "sees": "\"Closed. Rejected by @X: “…” Nothing was merged.\" and \"Rejected: Closure (pull request #N). Nothing was merged.\" Channel line: \"Closure rejected.\" / \"nobody; the project stops here unless it is started again.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-TOR-08",
+      "phase": "PH-TOR",
+      "name": "TOR did not start",
+      "kind": "op",
+      "sees": "\"The project was created, but its first step (TOR) did not start: <error>. Mention the app in this thread to start it.\"",
+      "actions": "Mention @karant.ai in the thread"
+    },
+    {
+      "id": "ST-TOR-09",
+      "phase": "PH-TOR",
+      "name": "TOR interview",
+      "kind": "op",
+      "sees": "Question cards for fields that are missing or draft; early on one delivery-context question listing every company default, with \"Accept all defaults (Recommended)\" and \"Change some\". Each answer is logged as a decision.",
+      "actions": "Press an option, or type the answer"
+    },
+    {
+      "id": "ST-PLN-07",
+      "phase": "PH-PLN",
+      "name": "Asking for final figures",
+      "kind": "op",
+      "sees": "The planner asks for the final person-day figures; suggestions are labelled. A final figure only counts when the platform's pinned approver answers it; anyone else's answer is input.",
+      "actions": "Answer the question"
+    },
+    {
+      "id": "ST-PLN-08",
+      "phase": "PH-PLN",
+      "name": "Plan draft rejected",
+      "kind": "op",
+      "sees": "The decision comment is written and the pull request closed. Nothing is posted in Slack (suspected gap).",
+      "actions": "None"
+    },
+    {
+      "id": "ST-ISS-08",
+      "phase": "PH-ISS",
+      "name": "Build set-up after approval",
+      "kind": "op",
+      "sees": "After Approve: one GitHub issue per feature issue (\"The build's GitHub issues were not created: …\" on failure); a hosting line \"Hosting for `id`: UAT: <choice>…; release: …\"; a storage line; when storage is Neon and UAT is on Vercel, \"A Neon database was created in <region>, with a production branch for production and a preview branch for the previews.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-BLD-08",
+      "phase": "PH-BLD",
+      "name": "Fallback review",
+      "kind": "op",
+      "sees": "When the card has no review line: \"The Reviewer Agent is reviewing build #N…\", then \"Review of build #N: … The full review is on the pull request.\" (or \"…could not review build #N. The gate card is unchanged.\")",
+      "actions": "Wait, or decide on the card"
+    },
+    {
+      "id": "ST-BLD-09",
+      "phase": "PH-BLD",
+      "name": "Defect-fix build",
+      "kind": "op",
+      "sees": "Started by a Testing approval with open code defects: \"Testing found N open defect(s)… A new build run starts…\". The build fixes them; Testing runs again after its approval.",
+      "actions": "As ST-BLD-01"
+    },
+    {
+      "id": "ST-TST-08",
+      "phase": "PH-TST",
+      "name": "Waiting for browser verification",
+      "kind": "op",
+      "sees": "Status: \"waiting for browser verification, minute N of up to 30\".",
+      "actions": "None"
+    },
+    {
+      "id": "ST-TST-09",
+      "phase": "PH-TST",
+      "name": "Approved with code defects",
+      "kind": "op",
+      "sees": "\"Approved: Testing… The report has open defects that need a code fix (D-…), so a build run fixes them next; testing runs again after that build is approved.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-UAT-08",
+      "phase": "PH-UAT",
+      "name": "Asking for the walkthrough link and sign-in",
+      "kind": "op",
+      "sees": "The acceptance agent asks for the preview walkthrough link and sign-in details when the open item for them is due.",
+      "actions": "Answer the question"
+    },
+    {
+      "id": "ST-REL-08",
+      "phase": "PH-REL",
+      "name": "Production deployment",
+      "kind": "op",
+      "sees": "After Approve, one of: \"Production deployment started for <id>: https://iso-<id>.vercel.app goes live when the build finishes.\" / \"Release hosting is Vercel, but <id> has no Vercel project, so nothing was deployed.\" / \"Vercel is not connected to karant.ai (no token)…\" / \"The Vercel step after this approval did not finish: <error>. Nothing else is affected.\"",
+      "actions": "None"
+    },
+    {
+      "id": "ST-CLS-08",
+      "phase": "PH-CLS",
+      "name": "Asking for the production link",
+      "kind": "op",
+      "sees": "The closure agent asks for the production link when it is not recorded.",
+      "actions": "Answer the question"
+    },
+    {
+      "id": "ST-REV-01",
+      "phase": "shared",
+      "name": "Revision not delivered",
+      "kind": "op",
+      "sees": "\"Gate recorded the revision, but could not reach the agent. karant.ai tries again in a few minutes.\" or \"No agent session is bound to this thread. <instruction>\"",
+      "actions": "None"
+    },
+    {
+      "id": "PH-5",
+      "phase": "PH-5",
+      "name": "Complete",
+      "kind": "terminal",
+      "sees": "\"Approved: Closure (pull request #N). Recording it as the new baseline.\", then \"iteration complete\". Channel line: \"Closure approved · every step of this project is approved.\" Help: \"ISO workflow. Every step is approved; the project is complete. Nothing waits for anyone.\""
+    }
+  ],
+  "transitions": [
+    {
+      "id": "TR-L0-01",
+      "from": "PH-0",
+      "to": "PH-1",
+      "kind": "valid",
+      "trigger": "A person asks for a project (a top-level mention that asks for one, or Start a project on the menu)",
+      "actor": "Member with project.create"
+    },
+    {
+      "id": "TR-L0-02",
+      "from": "PH-1",
+      "to": "PH-TOR",
+      "kind": "valid",
+      "trigger": "Create project on ISO succeeds: TOR starts",
+      "actor": "Setup"
+    },
+    {
+      "id": "TR-L0-03",
+      "from": "PH-TOR",
+      "to": "PH-PLN",
+      "kind": "valid",
+      "trigger": "TOR approved and recorded: Project plan starts",
+      "actor": "Approver of TOR"
+    },
+    {
+      "id": "TR-L0-04",
+      "from": "PH-PLN",
+      "to": "PH-SRS",
+      "kind": "valid",
+      "trigger": "Project plan approved and recorded: Requirements (SRS) starts",
+      "actor": "Approver of Project plan"
+    },
+    {
+      "id": "TR-L0-05",
+      "from": "PH-SRS",
+      "to": "PH-ARC",
+      "kind": "valid",
+      "trigger": "Requirements (SRS) approved and recorded: Architecture starts",
+      "actor": "Approver of Requirements (SRS)"
+    },
+    {
+      "id": "TR-L0-06",
+      "from": "PH-ARC",
+      "to": "PH-ISS",
+      "kind": "valid",
+      "trigger": "Architecture approved and recorded: Feature-issue plan starts",
+      "actor": "Approver of Architecture"
+    },
+    {
+      "id": "TR-L0-07",
+      "from": "PH-ISS",
+      "to": "PH-BLD",
+      "kind": "valid",
+      "trigger": "Feature-issue plan approved and recorded: Build starts",
+      "actor": "Approver of Feature-issue plan"
+    },
+    {
+      "id": "TR-L0-08",
+      "from": "PH-BLD",
+      "to": "PH-TST",
+      "kind": "valid",
+      "trigger": "Build approved and recorded: Testing starts",
+      "actor": "Approver of Build"
+    },
+    {
+      "id": "TR-L0-09",
+      "from": "PH-TST",
+      "to": "PH-UAT",
+      "kind": "valid",
+      "trigger": "Testing approved and recorded: User acceptance (UAT) starts",
+      "actor": "Approver of Testing"
+    },
+    {
+      "id": "TR-L0-10",
+      "from": "PH-UAT",
+      "to": "PH-REL",
+      "kind": "valid",
+      "trigger": "User acceptance (UAT) approved and recorded: Release starts",
+      "actor": "Approver of User acceptance (UAT)"
+    },
+    {
+      "id": "TR-L0-11",
+      "from": "PH-REL",
+      "to": "PH-CLS",
+      "kind": "valid",
+      "trigger": "Release approved and recorded: Closure starts",
+      "actor": "Approver of Release"
+    },
+    {
+      "id": "TR-L0-12",
+      "from": "PH-CLS",
+      "to": "PH-5",
+      "kind": "valid",
+      "trigger": "Closure approved and recorded",
+      "actor": "Approver of Closure (PM only)"
+    },
+    {
+      "id": "TR-L0-13",
+      "from": "PH-TST",
+      "to": "PH-BLD",
+      "kind": "valid",
+      "trigger": "Testing approved with open code defects: a defect-fix build, then Testing again",
+      "actor": "Approver of Testing"
+    },
+    {
+      "id": "TR-L0-14",
+      "from": "PH-1",
+      "to": "PH-X",
+      "kind": "valid",
+      "trigger": "Cancel setup",
+      "actor": "Member with project.create"
+    },
+    {
+      "id": "TR-L0-R01",
+      "from": "PH-TOR",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the TOR card",
+      "actor": "Approver of TOR"
+    },
+    {
+      "id": "TR-L0-R02",
+      "from": "PH-SRS",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Requirements (SRS) card",
+      "actor": "Approver of Requirements (SRS)"
+    },
+    {
+      "id": "TR-L0-R03",
+      "from": "PH-ARC",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Architecture card",
+      "actor": "Approver of Architecture"
+    },
+    {
+      "id": "TR-L0-R04",
+      "from": "PH-ISS",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Feature-issue plan card",
+      "actor": "Approver of Feature-issue plan"
+    },
+    {
+      "id": "TR-L0-R05",
+      "from": "PH-BLD",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Build card",
+      "actor": "Approver of Build"
+    },
+    {
+      "id": "TR-L0-R06",
+      "from": "PH-TST",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Testing card",
+      "actor": "Approver of Testing"
+    },
+    {
+      "id": "TR-L0-R07",
+      "from": "PH-UAT",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the User acceptance (UAT) card",
+      "actor": "Approver of User acceptance (UAT)"
+    },
+    {
+      "id": "TR-L0-R08",
+      "from": "PH-REL",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Release card",
+      "actor": "Approver of Release"
+    },
+    {
+      "id": "TR-L0-R09",
+      "from": "PH-CLS",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Closure card",
+      "actor": "Approver of Closure"
+    },
+    {
+      "id": "TR-SU-01",
+      "from": "PH-0",
+      "to": "SU-01",
+      "kind": "valid",
+      "trigger": "Top-level mention of @karant.ai that asks for a project: it names a workflow, carries a file, says project, terms of reference or terms of reference, or asks for something to be built (#407)",
+      "actor": "Member with project.create (PM by default)",
+      "pre": "No project or setup bound to the message; the specification agent's config is approved",
+      "guards": "isNewProjectRequest; mayAct project.create; setupByRequest dedupe",
+      "fail": "SU-00",
+      "recovery": "\"The setup could not be started: <msg>. Nothing was created.\"",
+      "note": "A question (\"what can you do?\") or anything else starts nothing: see TR-HP-06.",
+      "effects": "Project message posted at top level; project_setups row created (status open, step connections, request_ts, workflow proposed uiux); Pointer posted under the request: \"This request became a project…\"; Connections checked (Slack, GitHub org, knowledge)"
+    },
+    {
+      "id": "TR-SU-02",
+      "from": "PH-0",
+      "to": "SU-00",
+      "kind": "valid",
+      "trigger": "Bare mention @karant.ai at top level",
+      "actor": "Member",
+      "effects": "Menu card posted (only the asker may use it)"
+    },
+    {
+      "id": "TR-SU-03",
+      "from": "SU-00",
+      "to": "SU-01",
+      "kind": "valid",
+      "trigger": "Start a project on the menu",
+      "actor": "The asker, with project.create",
+      "guards": "asker === clicker; mayAct project.create",
+      "fail": "SU-00",
+      "recovery": "\"That did not work: …\"",
+      "effects": "Menu message becomes the project message; setup row opened; Connections checked"
+    },
+    {
+      "id": "TR-SU-04",
+      "from": "SU-01",
+      "to": "SU-03",
+      "kind": "valid",
+      "trigger": "All required connections work",
+      "actor": "System",
+      "effects": "Step 1 record, then the workflow card; step = workflow"
+    },
+    {
+      "id": "TR-SU-05",
+      "from": "SU-01",
+      "to": "SU-02",
+      "kind": "failure",
+      "trigger": "A required connection fails (Slack, GitHub or knowledge)",
+      "actor": "System",
+      "effects": "Connections card names the failure and the fix; Root line waits for an admin"
+    },
+    {
+      "id": "TR-SU-06",
+      "from": "SU-02",
+      "to": "SU-01",
+      "kind": "valid",
+      "trigger": "Check again",
+      "actor": "Member with project.create",
+      "effects": "Connections checked again"
+    },
+    {
+      "id": "TR-SU-07",
+      "from": "SU-03",
+      "to": "SU-03",
+      "kind": "valid",
+      "trigger": "Choose another workflow in the select",
+      "actor": "Member with project.create",
+      "effects": "Card redrawn with the selection"
+    },
+    {
+      "id": "TR-SU-08",
+      "from": "SU-03",
+      "to": "SU-05",
+      "kind": "valid",
+      "trigger": "Continue with ISO selected",
+      "actor": "Member with project.create",
+      "guards": "ISO offered; setup open",
+      "note": "Goes to SU-04 instead when the request message had no terms of reference text.",
+      "effects": "Card closed: \"Step 2 · Workflow: *ISO*, chosen by @X. It has 10 approval steps.\"; the step-3 terms-of-reference card follows"
+    },
+    {
+      "id": "TR-SU-09",
+      "from": "SU-04",
+      "to": "SU-05",
+      "kind": "valid",
+      "trigger": "Reply in the thread with the terms of reference (text or one .md/.txt file)",
+      "actor": "Starter, or member with project.create",
+      "effects": "Terms of reference card redrawn: \"Received from…\""
+    },
+    {
+      "id": "TR-SU-10",
+      "from": "SU-04",
+      "to": "SU-06",
+      "kind": "failure",
+      "trigger": "Reply with a refused file (none .md/.txt, several, over 1 MB)",
+      "actor": "Member",
+      "effects": "Card shows the problem, no Use button"
+    },
+    {
+      "id": "TR-SU-11",
+      "from": "SU-05",
+      "to": "SU-04",
+      "kind": "valid",
+      "trigger": "Clear what I received",
+      "actor": "Member with project.create",
+      "effects": "tor_after = latest message ts; Card back to waiting"
+    },
+    {
+      "id": "TR-SU-12",
+      "from": "SU-05",
+      "to": "SU-07",
+      "kind": "valid",
+      "trigger": "Use this text / Use this file",
+      "actor": "Member with project.create",
+      "effects": "Terms of reference read again (file downloaded if any); step = team, project_title from the terms of reference; Step 3 record and the team card"
+    },
+    {
+      "id": "TR-SU-13",
+      "from": "SU-07",
+      "to": "SU-08",
+      "kind": "valid",
+      "trigger": "Choose a person",
+      "actor": "Member with project.create",
+      "effects": "Member card with role-limited ticks"
+    },
+    {
+      "id": "TR-SU-14",
+      "from": "SU-08",
+      "to": "SU-08",
+      "kind": "valid",
+      "trigger": "Tick or untick Allow approval",
+      "actor": "Member with project.create",
+      "effects": "Card redrawn (nothing stored yet)"
+    },
+    {
+      "id": "TR-SU-15",
+      "from": "SU-08",
+      "to": "SU-07",
+      "kind": "valid",
+      "trigger": "Save / Add to project",
+      "actor": "Member with project.create",
+      "guards": "Role eligibility per step (Closure PM only)",
+      "effects": "team JSON written with the ticked stages; Team card lists the person and what they approve"
+    },
+    {
+      "id": "TR-SU-16",
+      "from": "SU-08",
+      "to": "SU-07",
+      "kind": "valid",
+      "trigger": "Remove from project, or Back",
+      "actor": "Member with project.create",
+      "guards": "The starter cannot be removed",
+      "effects": "team JSON without the person"
+    },
+    {
+      "id": "TR-SU-17",
+      "from": "SU-07",
+      "to": "SU-09",
+      "kind": "valid",
+      "trigger": "Done",
+      "actor": "Member with project.create",
+      "guards": "setupBlocker: someone may approve TOR",
+      "effects": "Name suggested (taken names get a number); step = create; Step 4 record and the Create card"
+    },
+    {
+      "id": "TR-SU-18",
+      "from": "SU-09",
+      "to": "SU-10",
+      "kind": "valid",
+      "trigger": "Change name",
+      "actor": "Member with project.create",
+      "effects": "Rename card"
+    },
+    {
+      "id": "TR-SU-19",
+      "from": "SU-10",
+      "to": "SU-09",
+      "kind": "valid",
+      "trigger": "A valid name (Enter), or Back",
+      "actor": "Member with project.create",
+      "effects": "project_name stored; Create card with the name"
+    },
+    {
+      "id": "TR-SU-20",
+      "from": "SU-10",
+      "to": "SU-10",
+      "kind": "failure",
+      "trigger": "An invalid name",
+      "actor": "Member",
+      "effects": "Rename card with the problem"
+    },
+    {
+      "id": "TR-SU-21",
+      "from": "SU-09",
+      "to": "SU-11",
+      "kind": "valid",
+      "trigger": "Create project",
+      "actor": "Member with project.create",
+      "guards": "setupBlocker; the name is still free; atomic move create → creating",
+      "effects": "Setup moved to creating (once); Create card becomes the step 5 record; channel line: being created"
+    },
+    {
+      "id": "TR-SU-22",
+      "from": "SU-11",
+      "to": "SU-13",
+      "kind": "valid",
+      "trigger": "Repository and first files made, team applied",
+      "actor": "System (the person who pressed Create)",
+      "fail": "SU-12",
+      "recovery": "Try again on the failed card",
+      "note": "Verified for the starter pressing Create (before #383). If someone else presses Create, the team is not applied.",
+      "effects": "Repository made; project.yaml (workflowDefinition iso), intake/tor-source.md (the TOR unchanged) and the open-items register seeded with the company defaults committed; project recorded; team and approvers applied; setup closed"
+    },
+    {
+      "id": "TR-SU-23",
+      "from": "SU-11",
+      "to": "SU-12",
+      "kind": "failure",
+      "trigger": "Repository or files cannot be made",
+      "actor": "System",
+      "effects": "step = failed (status stays creating); Failed card with Try again"
+    },
+    {
+      "id": "TR-SU-24",
+      "from": "SU-12",
+      "to": "SU-11",
+      "kind": "valid",
+      "trigger": "Try again",
+      "actor": "Member with project.create",
+      "guards": "Atomic move failed → creating; same name",
+      "effects": "Same creation, idempotent (existing project.yaml kept)"
+    },
+    {
+      "id": "TR-SU-25",
+      "from": "SU-02",
+      "to": "PH-X",
+      "kind": "valid",
+      "trigger": "Cancel setup (on every setup card from step 1 to step 5)",
+      "actor": "Member with project.create",
+      "guards": "status open",
+      "note": "Also from SU-04 to SU-09. Not offered on SU-03 or SU-12.",
+      "effects": "status = cancelled; Card and channel line say cancelled"
+    },
+    {
+      "id": "TR-SU-26",
+      "from": "SU-09",
+      "to": "SU-09",
+      "kind": "failure",
+      "trigger": "Create project when the name was taken meanwhile",
+      "actor": "Member",
+      "effects": "Card redrawn with a new name; nothing created"
+    },
+    {
+      "id": "TR-SU-27",
+      "from": "SU-11",
+      "to": "SU-13",
+      "kind": "valid",
+      "trigger": "Create project pressed by someone other than the starter (allowed since #383)",
+      "actor": "Member with project.create who did not start the setup",
+      "effects": "The setup's team and approvers are applied to the project; Setup claimed (status done)",
+      "note": "The setup's own team and approvers are applied whoever presses Create; the channel message still names the person who started the setup (#390, verified 9 Dec)."
+    },
+    {
+      "id": "TR-AR-01",
+      "from": "AR-01",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "The agent's stream shows activity",
+      "actor": "Agent",
+      "effects": "Status edited with stage and time"
+    },
+    {
+      "id": "TR-AR-02",
+      "from": "AR-02",
+      "to": "AR-03",
+      "kind": "valid",
+      "trigger": "The agent asks a question",
+      "actor": "Agent",
+      "effects": "Question card; status waiting; channel line names who must answer"
+    },
+    {
+      "id": "TR-AR-03",
+      "from": "AR-03",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "An option button is pressed",
+      "actor": "Project member",
+      "effects": "Answer logged; session continued"
+    },
+    {
+      "id": "TR-AR-04",
+      "from": "AR-03",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "A typed answer in the thread",
+      "actor": "Project member",
+      "effects": "Answer passed to the session"
+    },
+    {
+      "id": "TR-AR-05",
+      "from": "AR-02",
+      "to": "AR-04",
+      "kind": "failure",
+      "trigger": "10 minutes without stream activity",
+      "actor": "Phase watch",
+      "effects": "Status: may have stopped, with Check now"
+    },
+    {
+      "id": "TR-AR-06",
+      "from": "AR-04",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Check now, or the watch finds activity",
+      "actor": "Project member / phase watch",
+      "effects": "Status: running again since…"
+    },
+    {
+      "id": "TR-AR-07",
+      "from": "AR-02",
+      "to": "AR-05",
+      "kind": "failure",
+      "trigger": "The agent's turn fails",
+      "actor": "Agent",
+      "effects": "Status: stopped with an error"
+    },
+    {
+      "id": "TR-AR-08",
+      "from": "AR-05",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Try again on the failed status (#408), or reply \"continue\"",
+      "actor": "Project member (thread.reply)",
+      "effects": "Acknowledged and logged as a decision (\"continue (Try again)\"); a new status message; the agent continues"
+    },
+    {
+      "id": "TR-AR-09",
+      "from": "AR-02",
+      "to": "AR-06",
+      "kind": "valid",
+      "trigger": "The agent replies without a card",
+      "actor": "Agent",
+      "effects": "Reply posted; status done"
+    },
+    {
+      "id": "TR-AR-10",
+      "from": "AR-02",
+      "to": "AR-07",
+      "kind": "valid",
+      "trigger": "The agent's tool posts the card",
+      "actor": "Agent",
+      "effects": "Card and next-step line"
+    },
+    {
+      "id": "TR-AR-11",
+      "from": "AR-06",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Reply with an instruction (as the next-step line advises)",
+      "actor": "Project member",
+      "effects": "Session continued"
+    },
+    {
+      "id": "TR-GT-01",
+      "from": "GT-01",
+      "to": "GT-02",
+      "kind": "valid",
+      "trigger": "Mandatory checks pass",
+      "actor": "Phase watch",
+      "effects": "Card redrawn with Approve"
+    },
+    {
+      "id": "TR-GT-02",
+      "from": "GT-01",
+      "to": "GT-03",
+      "kind": "failure",
+      "trigger": "A mandatory check fails",
+      "actor": "Phase watch",
+      "effects": "Checks failed button"
+    },
+    {
+      "id": "TR-GT-03",
+      "from": "GT-02",
+      "to": "GT-04",
+      "kind": "valid",
+      "trigger": "Request revision or Reject",
+      "actor": "Approver",
+      "note": "Failed live on the design card (TR-DS-25).",
+      "effects": "Reason field"
+    },
+    {
+      "id": "TR-GT-04",
+      "from": "GT-04",
+      "to": "GT-02",
+      "kind": "valid",
+      "trigger": "Cancel",
+      "actor": "Approver",
+      "effects": "Buttons back"
+    },
+    {
+      "id": "TR-GT-05",
+      "from": "GT-02",
+      "to": "GT-06",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver",
+      "effects": "Card closed \"✅ Approved by @X.\"; pull request merged; baseline recorded; next step starts; channel line \"<step> approved · the next step is starting\""
+    },
+    {
+      "id": "TR-GT-06",
+      "from": "GT-02",
+      "to": "GT-05",
+      "kind": "valid",
+      "trigger": "Approve, not the last of several required",
+      "actor": "Approver",
+      "effects": "Approval comment only"
+    },
+    {
+      "id": "TR-GT-07",
+      "from": "GT-04",
+      "to": "GT-07",
+      "kind": "valid",
+      "trigger": "Enter a revision reason",
+      "actor": "Approver",
+      "effects": "Card closed: \"↩️ Closed. Revision requested by @X: “note” A new card follows when the agent has revised it.\"; decision recorded in gate_cards and on the pull request; channel line \"sent back for revision\""
+    },
+    {
+      "id": "TR-GT-08",
+      "from": "GT-04",
+      "to": "GT-08",
+      "kind": "valid",
+      "trigger": "Enter a reject reason",
+      "actor": "Approver",
+      "effects": "PR closed"
+    },
+    {
+      "id": "TR-GT-09",
+      "from": "GT-02",
+      "to": "GT-09",
+      "kind": "valid",
+      "trigger": "Click on a card whose PR head moved",
+      "actor": "Approver",
+      "effects": "A new card replaces it; nothing decided"
+    },
+    {
+      "id": "TR-HP-01",
+      "from": "PH-0",
+      "to": "PH-0",
+      "kind": "valid",
+      "trigger": "@karant.ai /help at the top level",
+      "actor": "Member",
+      "effects": "Private answer: organization, role, workflows, how to start"
+    },
+    {
+      "id": "TR-HP-02",
+      "from": "SU-03",
+      "to": "SU-03",
+      "kind": "valid",
+      "trigger": "@karant.ai /help in a setup thread",
+      "actor": "Member",
+      "effects": "Private answer naming the step and who may continue"
+    },
+    {
+      "id": "TR-X-01",
+      "from": "SU-03",
+      "to": "SU-03",
+      "kind": "prohibited",
+      "trigger": "A member whose role lacks project.create presses a setup card",
+      "actor": "Member without project.create",
+      "note": "Refusal seen before #383 (then: starter-only); the current role check is untested live.",
+      "effects": "Refused privately; nothing changes"
+    },
+    {
+      "id": "TR-X-02",
+      "from": "SU-00",
+      "to": "SU-00",
+      "kind": "prohibited",
+      "trigger": "Someone presses another person's menu card",
+      "actor": "Any other member",
+      "effects": "\"Only @X can answer this card…\""
+    },
+    {
+      "id": "TR-X-03",
+      "from": "SU-11",
+      "to": "SU-11",
+      "kind": "prohibited",
+      "trigger": "A second click on Create project",
+      "actor": "Anyone",
+      "note": "Store-level test only.",
+      "effects": "\"already being created\"; one repository"
+    },
+    {
+      "id": "TR-X-04",
+      "from": "SU-07",
+      "to": "SU-07",
+      "kind": "prohibited",
+      "trigger": "Done or Create while nobody may approve TOR",
+      "actor": "Member",
+      "effects": "Refused privately: \"Nobody is allowed to approve TOR, the first step. Allow it for someone on the team first: without it the project stops at its first approval.\""
+    },
+    {
+      "id": "TR-X-05",
+      "from": "SU-08",
+      "to": "SU-08",
+      "kind": "prohibited",
+      "trigger": "Allow Closure for a non-PM",
+      "actor": "Member",
+      "effects": "No tick offered (🔒 PM only); stored stages refused"
+    },
+    {
+      "id": "TR-X-06",
+      "from": "GT-02",
+      "to": "GT-02",
+      "kind": "prohibited",
+      "trigger": "Approve before the checks pass",
+      "actor": "Approver",
+      "note": "The disabled button was seen live; a forced Approve is untested.",
+      "effects": "Only the explaining button; the server also refuses"
+    },
+    {
+      "id": "TR-X-07",
+      "from": "GT-02",
+      "to": "GT-02",
+      "kind": "prohibited",
+      "trigger": "Someone who is not an approver presses a decision",
+      "actor": "Member not named for the step",
+      "effects": "Refused privately; nothing recorded"
+    },
+    {
+      "id": "TR-X-08",
+      "from": "GT-02",
+      "to": "GT-02",
+      "kind": "prohibited",
+      "trigger": "The same decision clicked twice",
+      "actor": "Approver",
+      "effects": "Replay: one decision, one notice"
+    },
+    {
+      "id": "TR-X-14",
+      "from": "ST-CLS-03",
+      "to": "ST-CLS-03",
+      "kind": "prohibited",
+      "trigger": "Approve on the Closure card by a non-PM",
+      "actor": "SA, AE or Dev",
+      "effects": "Refused privately"
+    },
+    {
+      "id": "TR-SU-28",
+      "from": "SU-03",
+      "to": "PH-X",
+      "kind": "valid",
+      "trigger": "Cancel setup on the step-2 workflow card",
+      "actor": "Member with project.create",
+      "effects": "Setup row cancelled; card replaced by \"Setup cancelled by @X. Nothing was created.\"; channel message says the setup was cancelled",
+      "note": "#402"
+    },
+    {
+      "id": "TR-AR-12",
+      "from": "AR-02",
+      "to": "AR-08",
+      "kind": "failure",
+      "trigger": "The run's session cannot tell which project and workflow it is for",
+      "actor": "Agent harness",
+      "recovery": "Try again, or reply \"continue\""
+    },
+    {
+      "id": "TR-AR-13",
+      "from": "AR-08",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Try again, or reply \"continue\"",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-X-16",
+      "from": "GT-06",
+      "to": "GT-10",
+      "kind": "prohibited",
+      "trigger": "A decision pressed on a card that was decided or replaced",
+      "actor": "Anyone",
+      "effects": "Refused privately; nothing recorded (#394)"
+    },
+    {
+      "id": "TR-X-17",
+      "from": "GT-02",
+      "to": "GT-10",
+      "kind": "prohibited",
+      "trigger": "A decision pressed on a card with no karant.ai record (posted before 9 Dec)",
+      "actor": "Anyone",
+      "effects": "Refused privately; nothing recorded (#394)"
+    },
+    {
+      "id": "TR-X-18",
+      "from": "GT-02",
+      "to": "GT-02",
+      "kind": "prohibited",
+      "trigger": "A typed message in the thread while an approval card waits",
+      "actor": "Anyone",
+      "effects": "Held; told privately: \"This step is waiting for your decision on pull request #N, so this message was not passed to the agent and changed nothing. Use the buttons on its card…\" (#395)"
+    },
+    {
+      "id": "TR-TOR-01",
+      "from": "SU-13",
+      "to": "ST-TOR-01",
+      "kind": "valid",
+      "trigger": "Project created on ISO: the TOR step starts at once",
+      "actor": "System",
+      "guards": "Input kind TOR; the TOR agent always starts",
+      "effects": "The tor agent's session starts; a run status message; binding record",
+      "fail": "ST-TOR-08"
+    },
+    {
+      "id": "TR-TOR-02",
+      "from": "ST-TOR-01",
+      "to": "ST-TOR-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "recovery": "Reply in the thread with what is missing; the agent tries again"
+    },
+    {
+      "id": "TR-TOR-03",
+      "from": "ST-TOR-02",
+      "to": "ST-TOR-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-TOR-04",
+      "from": "ST-TOR-01",
+      "to": "ST-TOR-03",
+      "kind": "valid",
+      "trigger": "The agent calls create_tor_pull_request and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\""
+    },
+    {
+      "id": "TR-TOR-05",
+      "from": "ST-TOR-03",
+      "to": "ST-TOR-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of TOR",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01"
+    },
+    {
+      "id": "TR-TOR-06",
+      "from": "ST-TOR-04",
+      "to": "ST-TOR-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-TOR-07",
+      "from": "ST-TOR-03",
+      "to": "ST-TOR-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of TOR (PM, SA or AE)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the tor baseline in project.yaml; Project plan starts",
+      "fail": "ST-TOR-06"
+    },
+    {
+      "id": "TR-TOR-08",
+      "from": "ST-TOR-05",
+      "to": "ST-TOR-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "recovery": "None offered"
+    },
+    {
+      "id": "TR-TOR-09",
+      "from": "ST-TOR-03",
+      "to": "ST-TOR-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of TOR",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops"
+    },
+    {
+      "id": "TR-PLN-01",
+      "from": "ST-TOR-05",
+      "to": "ST-PLN-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the TOR baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The project-planner agent's session starts; a run status message; binding record",
+      "fail": "ST-TOR-06"
+    },
+    {
+      "id": "TR-PLN-02",
+      "from": "ST-PLN-01",
+      "to": "ST-PLN-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "recovery": "Reply in the thread with what is missing; the agent tries again"
+    },
+    {
+      "id": "TR-PLN-03",
+      "from": "ST-PLN-02",
+      "to": "ST-PLN-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-PLN-04",
+      "from": "ST-PLN-01",
+      "to": "ST-PLN-03",
+      "kind": "valid",
+      "trigger": "The agent calls create_project_plan_pull_request and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\""
+    },
+    {
+      "id": "TR-PLN-05",
+      "from": "ST-PLN-03",
+      "to": "ST-PLN-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Project plan",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01"
+    },
+    {
+      "id": "TR-PLN-06",
+      "from": "ST-PLN-04",
+      "to": "ST-PLN-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-PLN-07",
+      "from": "ST-PLN-03",
+      "to": "ST-PLN-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Project plan (PM, SA or AE)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the pln baseline in project.yaml; Requirements (SRS) starts",
+      "fail": "ST-PLN-06"
+    },
+    {
+      "id": "TR-PLN-08",
+      "from": "ST-PLN-05",
+      "to": "ST-PLN-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "recovery": "None offered"
+    },
+    {
+      "id": "TR-SRS-01",
+      "from": "ST-PLN-05",
+      "to": "ST-SRS-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the Project plan baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The specification agent's session starts; a run status message; binding record",
+      "fail": "ST-PLN-06"
+    },
+    {
+      "id": "TR-SRS-02",
+      "from": "ST-SRS-01",
+      "to": "ST-SRS-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "recovery": "Reply in the thread with what is missing; the agent tries again"
+    },
+    {
+      "id": "TR-SRS-03",
+      "from": "ST-SRS-02",
+      "to": "ST-SRS-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-SRS-04",
+      "from": "ST-SRS-01",
+      "to": "ST-SRS-03",
+      "kind": "valid",
+      "trigger": "The agent calls run_srs_unit and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\""
+    },
+    {
+      "id": "TR-SRS-05",
+      "from": "ST-SRS-03",
+      "to": "ST-SRS-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Requirements (SRS)",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01"
+    },
+    {
+      "id": "TR-SRS-06",
+      "from": "ST-SRS-04",
+      "to": "ST-SRS-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-SRS-07",
+      "from": "ST-SRS-03",
+      "to": "ST-SRS-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Requirements (SRS) (PM, SA or AE (never Dev))",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the srs baseline in project.yaml; Architecture starts",
+      "fail": "ST-SRS-06"
+    },
+    {
+      "id": "TR-SRS-08",
+      "from": "ST-SRS-05",
+      "to": "ST-SRS-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "recovery": "None offered"
+    },
+    {
+      "id": "TR-SRS-09",
+      "from": "ST-SRS-03",
+      "to": "ST-SRS-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of Requirements (SRS)",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops"
+    },
+    {
+      "id": "TR-ARC-01",
+      "from": "ST-SRS-05",
+      "to": "ST-ARC-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the Requirements (SRS) baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The architecture agent's session starts; a run status message; binding record",
+      "fail": "ST-SRS-06"
+    },
+    {
+      "id": "TR-ARC-02",
+      "from": "ST-ARC-01",
+      "to": "ST-ARC-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "recovery": "Reply in the thread with what is missing; the agent tries again"
+    },
+    {
+      "id": "TR-ARC-03",
+      "from": "ST-ARC-02",
+      "to": "ST-ARC-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-ARC-04",
+      "from": "ST-ARC-01",
+      "to": "ST-ARC-03",
+      "kind": "valid",
+      "trigger": "The agent calls run_architecture_unit and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\""
+    },
+    {
+      "id": "TR-ARC-05",
+      "from": "ST-ARC-03",
+      "to": "ST-ARC-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Architecture",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01"
+    },
+    {
+      "id": "TR-ARC-06",
+      "from": "ST-ARC-04",
+      "to": "ST-ARC-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-ARC-07",
+      "from": "ST-ARC-03",
+      "to": "ST-ARC-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Architecture (PM or SA)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the arc baseline in project.yaml; Feature-issue plan starts",
+      "fail": "ST-ARC-06"
+    },
+    {
+      "id": "TR-ARC-08",
+      "from": "ST-ARC-05",
+      "to": "ST-ARC-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "recovery": "None offered"
+    },
+    {
+      "id": "TR-ARC-09",
+      "from": "ST-ARC-03",
+      "to": "ST-ARC-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of Architecture",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops"
+    },
+    {
+      "id": "TR-ISS-01",
+      "from": "ST-ARC-05",
+      "to": "ST-ISS-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the Architecture baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The planning agent's session starts; a run status message; binding record",
+      "fail": "ST-ARC-06"
+    },
+    {
+      "id": "TR-ISS-02",
+      "from": "ST-ISS-01",
+      "to": "ST-ISS-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "recovery": "Reply in the thread with what is missing; the agent tries again"
+    },
+    {
+      "id": "TR-ISS-03",
+      "from": "ST-ISS-02",
+      "to": "ST-ISS-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-ISS-04",
+      "from": "ST-ISS-01",
+      "to": "ST-ISS-03",
+      "kind": "valid",
+      "trigger": "The agent calls create_issue_plan_pull_request and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\""
+    },
+    {
+      "id": "TR-ISS-05",
+      "from": "ST-ISS-03",
+      "to": "ST-ISS-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Feature-issue plan",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01"
+    },
+    {
+      "id": "TR-ISS-06",
+      "from": "ST-ISS-04",
+      "to": "ST-ISS-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-ISS-07",
+      "from": "ST-ISS-03",
+      "to": "ST-ISS-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Feature-issue plan (PM or Dev)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the iss baseline in project.yaml; Build starts",
+      "fail": "ST-ISS-06"
+    },
+    {
+      "id": "TR-ISS-08",
+      "from": "ST-ISS-05",
+      "to": "ST-ISS-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "recovery": "None offered"
+    },
+    {
+      "id": "TR-ISS-09",
+      "from": "ST-ISS-03",
+      "to": "ST-ISS-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of Feature-issue plan",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops"
+    },
+    {
+      "id": "TR-BLD-01",
+      "from": "ST-ISS-08",
+      "to": "ST-BLD-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the Feature-issue plan baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The implementation agent's session starts; a run status message; binding record",
+      "fail": "ST-ISS-06"
+    },
+    {
+      "id": "TR-BLD-02",
+      "from": "ST-BLD-01",
+      "to": "ST-BLD-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "recovery": "Reply in the thread with what is missing; the agent tries again"
+    },
+    {
+      "id": "TR-BLD-03",
+      "from": "ST-BLD-02",
+      "to": "ST-BLD-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-BLD-04",
+      "from": "ST-BLD-01",
+      "to": "ST-BLD-03",
+      "kind": "valid",
+      "trigger": "The agent calls open_reviewed_build and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\""
+    },
+    {
+      "id": "TR-BLD-05",
+      "from": "ST-BLD-03",
+      "to": "ST-BLD-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Build",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01"
+    },
+    {
+      "id": "TR-BLD-06",
+      "from": "ST-BLD-04",
+      "to": "ST-BLD-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-BLD-07",
+      "from": "ST-BLD-03",
+      "to": "ST-BLD-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Build (PM or Dev)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the bld baseline in project.yaml; Testing starts",
+      "fail": "ST-BLD-06"
+    },
+    {
+      "id": "TR-BLD-08",
+      "from": "ST-BLD-05",
+      "to": "ST-BLD-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "recovery": "None offered"
+    },
+    {
+      "id": "TR-BLD-09",
+      "from": "ST-BLD-03",
+      "to": "ST-BLD-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of Build",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops"
+    },
+    {
+      "id": "TR-TST-01",
+      "from": "ST-BLD-05",
+      "to": "ST-TST-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the Build baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The tester agent's session starts; a run status message; binding record",
+      "fail": "ST-BLD-06"
+    },
+    {
+      "id": "TR-TST-02",
+      "from": "ST-TST-01",
+      "to": "ST-TST-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "recovery": "Reply in the thread with what is missing; the agent tries again"
+    },
+    {
+      "id": "TR-TST-03",
+      "from": "ST-TST-02",
+      "to": "ST-TST-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-TST-04",
+      "from": "ST-TST-01",
+      "to": "ST-TST-03",
+      "kind": "valid",
+      "trigger": "The agent calls open_verified_test_pull_request and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\""
+    },
+    {
+      "id": "TR-TST-05",
+      "from": "ST-TST-03",
+      "to": "ST-TST-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Testing",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01"
+    },
+    {
+      "id": "TR-TST-06",
+      "from": "ST-TST-04",
+      "to": "ST-TST-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-TST-07",
+      "from": "ST-TST-03",
+      "to": "ST-TST-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Testing (PM or Dev)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the tst baseline in project.yaml; User acceptance (UAT) starts",
+      "fail": "ST-TST-06"
+    },
+    {
+      "id": "TR-TST-08",
+      "from": "ST-TST-05",
+      "to": "ST-TST-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "recovery": "None offered"
+    },
+    {
+      "id": "TR-TST-09",
+      "from": "ST-TST-03",
+      "to": "ST-TST-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of Testing",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops"
+    },
+    {
+      "id": "TR-UAT-01",
+      "from": "ST-TST-05",
+      "to": "ST-UAT-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the Testing baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The acceptance agent's session starts; a run status message; binding record",
+      "fail": "ST-TST-06"
+    },
+    {
+      "id": "TR-UAT-02",
+      "from": "ST-UAT-01",
+      "to": "ST-UAT-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "recovery": "Reply in the thread with what is missing; the agent tries again"
+    },
+    {
+      "id": "TR-UAT-03",
+      "from": "ST-UAT-02",
+      "to": "ST-UAT-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-UAT-04",
+      "from": "ST-UAT-01",
+      "to": "ST-UAT-03",
+      "kind": "valid",
+      "trigger": "The agent calls create_uat_pull_request and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\""
+    },
+    {
+      "id": "TR-UAT-05",
+      "from": "ST-UAT-03",
+      "to": "ST-UAT-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of User acceptance (UAT)",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01"
+    },
+    {
+      "id": "TR-UAT-06",
+      "from": "ST-UAT-04",
+      "to": "ST-UAT-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-UAT-07",
+      "from": "ST-UAT-03",
+      "to": "ST-UAT-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of User acceptance (UAT) (any role)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the uat baseline in project.yaml; Release starts",
+      "fail": "ST-UAT-06"
+    },
+    {
+      "id": "TR-UAT-08",
+      "from": "ST-UAT-05",
+      "to": "ST-UAT-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "recovery": "None offered"
+    },
+    {
+      "id": "TR-UAT-09",
+      "from": "ST-UAT-03",
+      "to": "ST-UAT-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of User acceptance (UAT)",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops"
+    },
+    {
+      "id": "TR-REL-01",
+      "from": "ST-UAT-05",
+      "to": "ST-REL-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the User acceptance (UAT) baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The release agent's session starts; a run status message; binding record",
+      "fail": "ST-UAT-06"
+    },
+    {
+      "id": "TR-REL-02",
+      "from": "ST-REL-01",
+      "to": "ST-REL-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "recovery": "Reply in the thread with what is missing; the agent tries again"
+    },
+    {
+      "id": "TR-REL-03",
+      "from": "ST-REL-02",
+      "to": "ST-REL-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-REL-04",
+      "from": "ST-REL-01",
+      "to": "ST-REL-03",
+      "kind": "valid",
+      "trigger": "The agent calls create_release_pull_request and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\""
+    },
+    {
+      "id": "TR-REL-05",
+      "from": "ST-REL-03",
+      "to": "ST-REL-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Release",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01"
+    },
+    {
+      "id": "TR-REL-06",
+      "from": "ST-REL-04",
+      "to": "ST-REL-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-REL-07",
+      "from": "ST-REL-03",
+      "to": "ST-REL-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Release (PM, SA, AE or Dev)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the rel baseline in project.yaml; Closure starts",
+      "fail": "ST-REL-06"
+    },
+    {
+      "id": "TR-REL-08",
+      "from": "ST-REL-05",
+      "to": "ST-REL-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "recovery": "None offered"
+    },
+    {
+      "id": "TR-REL-09",
+      "from": "ST-REL-03",
+      "to": "ST-REL-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of Release",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops"
+    },
+    {
+      "id": "TR-CLS-01",
+      "from": "ST-REL-05",
+      "to": "ST-CLS-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the Release baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The closure agent's session starts; a run status message; binding record",
+      "fail": "ST-REL-06"
+    },
+    {
+      "id": "TR-CLS-02",
+      "from": "ST-CLS-01",
+      "to": "ST-CLS-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "recovery": "Reply in the thread with what is missing; the agent tries again"
+    },
+    {
+      "id": "TR-CLS-03",
+      "from": "ST-CLS-02",
+      "to": "ST-CLS-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-CLS-04",
+      "from": "ST-CLS-01",
+      "to": "ST-CLS-03",
+      "kind": "valid",
+      "trigger": "The agent calls create_closure_pull_request and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\""
+    },
+    {
+      "id": "TR-CLS-05",
+      "from": "ST-CLS-03",
+      "to": "ST-CLS-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Closure",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01"
+    },
+    {
+      "id": "TR-CLS-06",
+      "from": "ST-CLS-04",
+      "to": "ST-CLS-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-CLS-07",
+      "from": "ST-CLS-03",
+      "to": "ST-CLS-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Closure (PM only)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the cls baseline in project.yaml; no next step",
+      "fail": "ST-CLS-06"
+    },
+    {
+      "id": "TR-CLS-08",
+      "from": "ST-CLS-05",
+      "to": "ST-CLS-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "recovery": "None offered"
+    },
+    {
+      "id": "TR-CLS-09",
+      "from": "ST-CLS-03",
+      "to": "ST-CLS-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of Closure",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops"
+    },
+    {
+      "id": "TR-TOR-10",
+      "from": "SU-13",
+      "to": "ST-TOR-08",
+      "kind": "failure",
+      "trigger": "The TOR agent's session cannot be started",
+      "actor": "System",
+      "recovery": "Mention @karant.ai in the thread"
+    },
+    {
+      "id": "TR-TOR-11",
+      "from": "ST-TOR-08",
+      "to": "ST-TOR-01",
+      "kind": "valid",
+      "trigger": "A mention in the thread",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-TOR-12",
+      "from": "ST-TOR-01",
+      "to": "ST-TOR-09",
+      "kind": "valid",
+      "trigger": "The agent asks a question",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-TOR-13",
+      "from": "ST-TOR-09",
+      "to": "ST-TOR-01",
+      "kind": "valid",
+      "trigger": "An answer (button or typed)",
+      "actor": "Project member (thread.reply)",
+      "effects": "Decision log entry; TOR elicitation log entry; the open-items register resolved where it applies"
+    },
+    {
+      "id": "TR-PLN-10",
+      "from": "ST-PLN-01",
+      "to": "ST-PLN-07",
+      "kind": "valid",
+      "trigger": "The planner asks for final figures",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-PLN-11",
+      "from": "ST-PLN-07",
+      "to": "ST-PLN-01",
+      "kind": "valid",
+      "trigger": "The pinned approver answers",
+      "actor": "Platform's pinned approver"
+    },
+    {
+      "id": "TR-PLN-09",
+      "from": "ST-PLN-03",
+      "to": "ST-PLN-08",
+      "kind": "valid",
+      "trigger": "Reject draft with a reason",
+      "actor": "Approver of Project plan",
+      "effects": "Decision comment; pull request closed; the planner is expected to make a fresh attempt (not triggered: suspected gap)"
+    },
+    {
+      "id": "TR-ISS-10",
+      "from": "ST-ISS-05",
+      "to": "ST-ISS-08",
+      "kind": "valid",
+      "trigger": "Gate chain after the plan is recorded",
+      "actor": "System",
+      "effects": "GitHub issues ISS-nnn; Vercel project iso-<id> when UAT hosting is Vercel; Neon project with production and preview branches; DATABASE_URL set on Vercel",
+      "recovery": "A failed database is created later by the phase watch or at the next approval (3 attempts)"
+    },
+    {
+      "id": "TR-BLD-10",
+      "from": "ST-BLD-03",
+      "to": "ST-BLD-08",
+      "kind": "valid",
+      "trigger": "The card was posted without an independent review",
+      "actor": "Reviewer agent"
+    },
+    {
+      "id": "TR-BLD-11",
+      "from": "ST-BLD-09",
+      "to": "ST-BLD-03",
+      "kind": "valid",
+      "trigger": "The defect-fix build opens its pull request",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-TST-10",
+      "from": "ST-TST-01",
+      "to": "ST-TST-08",
+      "kind": "valid",
+      "trigger": "The tests are written and run; the pull request waits for browser verification",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-TST-11",
+      "from": "ST-TST-08",
+      "to": "ST-TST-03",
+      "kind": "valid",
+      "trigger": "Verification finishes or 30 minutes pass",
+      "actor": "Agent",
+      "effects": "The card shows the verification result, or that it was still running"
+    },
+    {
+      "id": "TR-TST-12",
+      "from": "ST-TST-03",
+      "to": "ST-TST-09",
+      "kind": "valid",
+      "trigger": "Approve while the report has open major or critical defects",
+      "actor": "Approver of Testing",
+      "effects": "Recording pull request marks Build and Testing as needs-review"
+    },
+    {
+      "id": "TR-TST-13",
+      "from": "ST-TST-09",
+      "to": "ST-BLD-09",
+      "kind": "valid",
+      "trigger": "Gate chain starts a defect-fix build",
+      "actor": "System"
+    },
+    {
+      "id": "TR-UAT-10",
+      "from": "ST-UAT-01",
+      "to": "ST-UAT-08",
+      "kind": "valid",
+      "trigger": "The agent asks for the walkthrough link and sign-in",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-UAT-11",
+      "from": "ST-UAT-08",
+      "to": "ST-UAT-01",
+      "kind": "valid",
+      "trigger": "An answer",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-REL-10",
+      "from": "ST-REL-05",
+      "to": "ST-REL-08",
+      "kind": "valid",
+      "trigger": "Release approved with release hosting on Vercel",
+      "actor": "System",
+      "effects": "ISO_RELEASED_SHA set; production deployment of the approved commit"
+    },
+    {
+      "id": "TR-CLS-10",
+      "from": "ST-CLS-01",
+      "to": "ST-CLS-08",
+      "kind": "valid",
+      "trigger": "The agent asks for the production link",
+      "actor": "Agent"
+    },
+    {
+      "id": "TR-CLS-11",
+      "from": "ST-CLS-08",
+      "to": "ST-CLS-01",
+      "kind": "valid",
+      "trigger": "An answer",
+      "actor": "Project member (thread.reply)"
+    },
+    {
+      "id": "TR-CLS-12",
+      "from": "ST-CLS-05",
+      "to": "PH-5",
+      "kind": "valid",
+      "trigger": "Gate chain after the closure baseline is recorded",
+      "actor": "System",
+      "effects": "No next step; completion notice"
+    },
+    {
+      "id": "TR-HP-03",
+      "from": "GT-02",
+      "to": "GT-02",
+      "kind": "valid",
+      "trigger": "@karant.ai /help while a card waits",
+      "actor": "Member",
+      "effects": "Private help: \"ISO workflow · step k of 10: <Step> · waiting for approval\", what the step makes, whether the person may approve (\"You are an approver of this step\" or \"Who can: @…\"), and what happens after Approve"
+    },
+    {
+      "id": "TR-HP-04",
+      "from": "AR-02",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "@karant.ai /help while an agent runs",
+      "actor": "Member",
+      "effects": "Private help: the step, \"karant.ai is working\" or \"the run may have stopped\", and what to do"
+    },
+    {
+      "id": "TR-HP-05",
+      "from": "PH-5",
+      "to": "PH-5",
+      "kind": "valid",
+      "trigger": "@karant.ai /help after completion",
+      "actor": "Member",
+      "effects": "\"ISO workflow. Every step is approved; the project is complete. Nothing waits for anyone.\""
+    },
+    {
+      "id": "TR-HP-06",
+      "from": "PH-0",
+      "to": "PH-0",
+      "kind": "valid",
+      "trigger": "A top-level mention that does not ask for a project",
+      "actor": "Member",
+      "effects": "Private top-level help, which says how to start a project; nothing starts"
+    },
+    {
+      "id": "TR-TM-01",
+      "from": "AR-02",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "A typed message in a project's thread",
+      "actor": "Project member",
+      "effects": "While an approval card waits: held, and told privately to use the card. While a step's agent runs: passed to that agent. Logged in the decision log."
+    },
+    {
+      "id": "TR-X-19",
+      "from": "ST-TOR-03",
+      "to": "ST-TOR-03",
+      "kind": "prohibited",
+      "trigger": "Approve while open items are due by this gate",
+      "actor": "Approver",
+      "effects": "Refused: \"Gate did not record the approval: open items due by the <stage> gate are not resolved: … Answer them in this thread…\""
+    },
+    {
+      "id": "TR-X-20",
+      "from": "ST-PLN-07",
+      "to": "ST-PLN-07",
+      "kind": "prohibited",
+      "trigger": "A final person-day figure answered by someone other than the pinned approver",
+      "actor": "Anyone else",
+      "effects": "Taken as input, not as a final figure"
+    }
+  ],
+  "groups": [
+    {
+      "title": "Lifecycle",
+      "intro": "The ten ISO steps in order, the Build ⇄ Testing loop, and the ends.",
+      "states": [
+        "PH-0",
+        "PH-1",
+        "PH-TOR",
+        "PH-PLN",
+        "PH-SRS",
+        "PH-ARC",
+        "PH-ISS",
+        "PH-BLD",
+        "PH-TST",
+        "PH-UAT",
+        "PH-REL",
+        "PH-CLS",
+        "PH-X",
+        "PH-R",
+        "PH-5"
+      ],
+      "transitions": [
+        "TR-L0-01",
+        "TR-L0-02",
+        "TR-L0-03",
+        "TR-L0-04",
+        "TR-L0-05",
+        "TR-L0-06",
+        "TR-L0-07",
+        "TR-L0-08",
+        "TR-L0-09",
+        "TR-L0-10",
+        "TR-L0-11",
+        "TR-L0-12",
+        "TR-L0-13",
+        "TR-L0-14",
+        "TR-L0-R01",
+        "TR-L0-R02",
+        "TR-L0-R03",
+        "TR-L0-R04",
+        "TR-L0-R05",
+        "TR-L0-R06",
+        "TR-L0-R07",
+        "TR-L0-R08",
+        "TR-L0-R09"
+      ]
+    },
+    {
+      "title": "Setup",
+      "states": [
+        "SU-00",
+        "SU-01",
+        "SU-02",
+        "SU-03",
+        "SU-04",
+        "SU-05",
+        "SU-06",
+        "SU-07",
+        "SU-08",
+        "SU-09",
+        "SU-10",
+        "SU-11",
+        "SU-12",
+        "SU-13",
+        "PH-0",
+        "PH-X"
+      ],
+      "transitions": [
+        "TR-SU-01",
+        "TR-SU-02",
+        "TR-SU-03",
+        "TR-SU-04",
+        "TR-SU-05",
+        "TR-SU-06",
+        "TR-SU-07",
+        "TR-SU-08",
+        "TR-SU-09",
+        "TR-SU-10",
+        "TR-SU-11",
+        "TR-SU-12",
+        "TR-SU-13",
+        "TR-SU-14",
+        "TR-SU-15",
+        "TR-SU-16",
+        "TR-SU-17",
+        "TR-SU-18",
+        "TR-SU-19",
+        "TR-SU-20",
+        "TR-SU-21",
+        "TR-SU-22",
+        "TR-SU-23",
+        "TR-SU-24",
+        "TR-SU-25",
+        "TR-SU-26",
+        "TR-SU-27",
+        "TR-SU-28"
+      ]
+    },
+    {
+      "title": "Step: TOR",
+      "states": [
+        "ST-TOR-01",
+        "ST-TOR-02",
+        "ST-TOR-03",
+        "ST-TOR-04",
+        "ST-TOR-05",
+        "ST-TOR-06",
+        "ST-TOR-07",
+        "ST-TOR-08",
+        "ST-TOR-09"
+      ],
+      "transitions": [
+        "TR-TOR-01",
+        "TR-TOR-02",
+        "TR-TOR-03",
+        "TR-TOR-04",
+        "TR-TOR-05",
+        "TR-TOR-06",
+        "TR-TOR-07",
+        "TR-TOR-08",
+        "TR-TOR-09",
+        "TR-TOR-10",
+        "TR-TOR-11",
+        "TR-TOR-12",
+        "TR-TOR-13"
+      ]
+    },
+    {
+      "title": "Step: Project plan",
+      "states": [
+        "ST-PLN-01",
+        "ST-PLN-02",
+        "ST-PLN-03",
+        "ST-PLN-04",
+        "ST-PLN-05",
+        "ST-PLN-06",
+        "ST-PLN-07",
+        "ST-PLN-08"
+      ],
+      "transitions": [
+        "TR-PLN-01",
+        "TR-PLN-02",
+        "TR-PLN-03",
+        "TR-PLN-04",
+        "TR-PLN-05",
+        "TR-PLN-06",
+        "TR-PLN-07",
+        "TR-PLN-08",
+        "TR-PLN-10",
+        "TR-PLN-11",
+        "TR-PLN-09"
+      ]
+    },
+    {
+      "title": "Step: Requirements (SRS)",
+      "states": [
+        "ST-SRS-01",
+        "ST-SRS-02",
+        "ST-SRS-03",
+        "ST-SRS-04",
+        "ST-SRS-05",
+        "ST-SRS-06",
+        "ST-SRS-07"
+      ],
+      "transitions": [
+        "TR-SRS-01",
+        "TR-SRS-02",
+        "TR-SRS-03",
+        "TR-SRS-04",
+        "TR-SRS-05",
+        "TR-SRS-06",
+        "TR-SRS-07",
+        "TR-SRS-08",
+        "TR-SRS-09"
+      ]
+    },
+    {
+      "title": "Step: Architecture",
+      "states": [
+        "ST-ARC-01",
+        "ST-ARC-02",
+        "ST-ARC-03",
+        "ST-ARC-04",
+        "ST-ARC-05",
+        "ST-ARC-06",
+        "ST-ARC-07"
+      ],
+      "transitions": [
+        "TR-ARC-01",
+        "TR-ARC-02",
+        "TR-ARC-03",
+        "TR-ARC-04",
+        "TR-ARC-05",
+        "TR-ARC-06",
+        "TR-ARC-07",
+        "TR-ARC-08",
+        "TR-ARC-09"
+      ]
+    },
+    {
+      "title": "Step: Feature-issue plan",
+      "states": [
+        "ST-ISS-01",
+        "ST-ISS-02",
+        "ST-ISS-03",
+        "ST-ISS-04",
+        "ST-ISS-05",
+        "ST-ISS-06",
+        "ST-ISS-07",
+        "ST-ISS-08"
+      ],
+      "transitions": [
+        "TR-ISS-01",
+        "TR-ISS-02",
+        "TR-ISS-03",
+        "TR-ISS-04",
+        "TR-ISS-05",
+        "TR-ISS-06",
+        "TR-ISS-07",
+        "TR-ISS-08",
+        "TR-ISS-09",
+        "TR-ISS-10"
+      ]
+    },
+    {
+      "title": "Step: Build",
+      "states": [
+        "ST-BLD-01",
+        "ST-BLD-02",
+        "ST-BLD-03",
+        "ST-BLD-04",
+        "ST-BLD-05",
+        "ST-BLD-06",
+        "ST-BLD-07",
+        "ST-BLD-08",
+        "ST-BLD-09"
+      ],
+      "transitions": [
+        "TR-BLD-01",
+        "TR-BLD-02",
+        "TR-BLD-03",
+        "TR-BLD-04",
+        "TR-BLD-05",
+        "TR-BLD-06",
+        "TR-BLD-07",
+        "TR-BLD-08",
+        "TR-BLD-09",
+        "TR-BLD-10",
+        "TR-BLD-11"
+      ]
+    },
+    {
+      "title": "Step: Testing",
+      "states": [
+        "ST-TST-01",
+        "ST-TST-02",
+        "ST-TST-03",
+        "ST-TST-04",
+        "ST-TST-05",
+        "ST-TST-06",
+        "ST-TST-07",
+        "ST-TST-08",
+        "ST-TST-09"
+      ],
+      "transitions": [
+        "TR-TST-01",
+        "TR-TST-02",
+        "TR-TST-03",
+        "TR-TST-04",
+        "TR-TST-05",
+        "TR-TST-06",
+        "TR-TST-07",
+        "TR-TST-08",
+        "TR-TST-09",
+        "TR-TST-10",
+        "TR-TST-11",
+        "TR-TST-12",
+        "TR-TST-13"
+      ]
+    },
+    {
+      "title": "Step: User acceptance (UAT)",
+      "states": [
+        "ST-UAT-01",
+        "ST-UAT-02",
+        "ST-UAT-03",
+        "ST-UAT-04",
+        "ST-UAT-05",
+        "ST-UAT-06",
+        "ST-UAT-07",
+        "ST-UAT-08"
+      ],
+      "transitions": [
+        "TR-UAT-01",
+        "TR-UAT-02",
+        "TR-UAT-03",
+        "TR-UAT-04",
+        "TR-UAT-05",
+        "TR-UAT-06",
+        "TR-UAT-07",
+        "TR-UAT-08",
+        "TR-UAT-09",
+        "TR-UAT-10",
+        "TR-UAT-11"
+      ]
+    },
+    {
+      "title": "Step: Release",
+      "states": [
+        "ST-REL-01",
+        "ST-REL-02",
+        "ST-REL-03",
+        "ST-REL-04",
+        "ST-REL-05",
+        "ST-REL-06",
+        "ST-REL-07",
+        "ST-REL-08"
+      ],
+      "transitions": [
+        "TR-REL-01",
+        "TR-REL-02",
+        "TR-REL-03",
+        "TR-REL-04",
+        "TR-REL-05",
+        "TR-REL-06",
+        "TR-REL-07",
+        "TR-REL-08",
+        "TR-REL-09",
+        "TR-REL-10"
+      ]
+    },
+    {
+      "title": "Step: Closure",
+      "states": [
+        "ST-CLS-01",
+        "ST-CLS-02",
+        "ST-CLS-03",
+        "ST-CLS-04",
+        "ST-CLS-05",
+        "ST-CLS-06",
+        "ST-CLS-07",
+        "ST-CLS-08",
+        "PH-5"
+      ],
+      "transitions": [
+        "TR-CLS-01",
+        "TR-CLS-02",
+        "TR-CLS-03",
+        "TR-CLS-04",
+        "TR-CLS-05",
+        "TR-CLS-06",
+        "TR-CLS-07",
+        "TR-CLS-08",
+        "TR-CLS-09",
+        "TR-CLS-10",
+        "TR-CLS-11",
+        "TR-CLS-12"
+      ]
+    },
+    {
+      "title": "Shared: an approval card",
+      "intro": "Every ISO step's card moves through these states.",
+      "states": [
+        "GT-01",
+        "GT-02",
+        "GT-03",
+        "GT-04",
+        "GT-05",
+        "GT-06",
+        "GT-07",
+        "GT-08",
+        "GT-09",
+        "GT-10",
+        "ST-REV-01"
+      ],
+      "transitions": [
+        "TR-GT-01",
+        "TR-GT-02",
+        "TR-GT-03",
+        "TR-GT-04",
+        "TR-GT-05",
+        "TR-GT-06",
+        "TR-GT-07",
+        "TR-GT-08",
+        "TR-GT-09"
+      ]
+    },
+    {
+      "title": "Shared: an agent run",
+      "intro": "Every ISO step is an agent run that moves through these states.",
+      "states": [
+        "AR-01",
+        "AR-02",
+        "AR-03",
+        "AR-04",
+        "AR-05",
+        "AR-06",
+        "AR-07",
+        "AR-08"
+      ],
+      "transitions": [
+        "TR-AR-01",
+        "TR-AR-02",
+        "TR-AR-03",
+        "TR-AR-04",
+        "TR-AR-05",
+        "TR-AR-06",
+        "TR-AR-07",
+        "TR-AR-08",
+        "TR-AR-09",
+        "TR-AR-10",
+        "TR-AR-11",
+        "TR-AR-12",
+        "TR-AR-13"
+      ]
+    },
+    {
+      "title": "Help and typed messages",
+      "states": [],
+      "transitions": [
+        "TR-HP-01",
+        "TR-HP-02",
+        "TR-HP-03",
+        "TR-HP-04",
+        "TR-HP-05",
+        "TR-HP-06",
+        "TR-TM-01"
+      ]
+    },
+    {
+      "title": "Refused actions",
+      "states": [],
+      "transitions": [
+        "TR-X-01",
+        "TR-X-02",
+        "TR-X-03",
+        "TR-X-04",
+        "TR-X-05",
+        "TR-X-06",
+        "TR-X-07",
+        "TR-X-08",
+        "TR-X-14",
+        "TR-X-16",
+        "TR-X-17",
+        "TR-X-18",
+        "TR-X-19",
+        "TR-X-20"
+      ]
+    }
+  ],
+  "gaps": [
+    "Suspected (from reading the code, to verify): Reject draft on the Project plan closes the pull request but posts nothing in Slack, leaves the card open and does not restart the planner.",
+    "Suspected: Reject closes the pull request but project.yaml is not marked rejected, so a later mention continues the same step; the Project plan has no Reject at all.",
+    "Suspected: Request revision on the SRS card sends the older create_srs_pull_request instruction instead of the verified unit, and writes no \"Revision sent\" record; the promised retry after an undelivered revision may never run.",
+    "Suspected: the Release card says \"Deployment: not executed\" while Approve then deploys production on Vercel.",
+    "Suspected: after Testing is approved with code defects, the channel line and help still say the next step is starting / UAT starts by itself.",
+    "Suspected: the TOR hash-mismatch alert in the Project plan step is never posted.",
+    "Known: setup only checks that TOR has an approver; later steps can be left with nobody, and their card then shows \"Blocked\".",
+    "Known: Project plan final figures can only be given by the platform's pinned approver, not the project's named approvers.",
+    "Known: the ISO summary on the workflow card omits the Project plan's position and Closure."
+  ]
+}
