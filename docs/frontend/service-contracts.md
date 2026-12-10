@@ -7,7 +7,7 @@ This is the integration specification for a backend implementer. The UI depends 
 - Every method is `async` except subscriptions and `SystemService.getConnectionState` / `LocalizationService`.
 - Failures are thrown as `ServiceError` (never returned). Subscriptions return an `Unsubscribe` function.
 - All timestamps are ISO-8601 strings (`ISODateString`).
-- **Identifiers are opaque strings.** The UI never parses them; it only compares and URL-encodes them (`encodeURIComponent` in links, `decodeURIComponent` in routes). Types: `OrganizationId`, `UserId`, `RoleId`, `ProjectId`, `MessageId`, `QuestionId`, `ReviewId`, `DocumentId`, `InputNodeId`, `PreviewBuildId`, `CredentialId`. (The mock happens to use prefixes such as `prj_`, `q_`, `rev_`, `in_` and `<projectId>__<key>` for documents; do not rely on that.)
+- **Identifiers are opaque strings.** The UI never parses them; it only compares and URL-encodes them (`encodeURIComponent` in links, `decodeURIComponent` in routes). Types: `OrganizationId`, `UserId`, `RoleId`, `ProjectId`, `MessageId`, `QuestionId`, `ReviewId`, `DocumentId`, `InputNodeId`, `PreviewBuildId`. (The mock happens to use prefixes such as `prj_`, `q_`, `rev_`, `in_` and `<projectId>__<key>` for documents; do not rely on that.)
 - IDs referenced from one entity must resolve through the corresponding service: `Message.questionIds` → `QuestionService`, `Message.reviewId` → `ApprovalService`, `Review.requiredDocumentIds` → `DocumentService.list`, `Answer.attachmentIds` → `ProjectInputService.list`.
 
 ## 2. Errors
@@ -34,7 +34,7 @@ class ServiceError extends Error {
 
 ```ts
 type Capability = "project.view" | "project.cancel" | "question.answer" | "stage.review"
-  | "document.edit" | "inputs.manage" | "design.instruct" | "credentials.manage" | "settings.view";
+  | "document.edit" | "inputs.manage" | "design.instruct" | "settings.view";
 interface ProjectAccess { projectId; userId; roleId; capabilities: Capability[] }
 ```
 
@@ -51,7 +51,6 @@ interface ProjectAccess { projectId; userId; roleId; capabilities: Capability[] 
 | `document.edit` | Document *Edit* (plus: stage active, not `lockedByAi`, project not completed/cancelled) |
 | `inputs.manage` | Upload, new folder, rename, move, delete, replace; backend also reflects it in `InputNode.editable` |
 | `design.instruct` | Stage 4 composer and preview component selection |
-| `credentials.manage` | Add / replace / delete credentials |
 | `settings.view` | Settings link in the project header |
 
 Other server-computed per-viewer flags: `ReviewerContext.canDecide`, `DocumentSummary.editable`, `InputNode.editable`, `Question.assigneeIds`, `Review.eligibleReviewerIds`, `ProjectSummary.pendingForMe`.
@@ -178,18 +177,6 @@ Server-side lifecycle the UI expects: questions of one batch become `locked` tog
 | `createRepository(name)` | `GitHubRepository` | `POST /integrations/github/repositories` `{ name, private: true }` | `validation` name `^[A-Za-z0-9._-]{1,100}$`, `conflict` if exists |
 | `validateRepository(repositoryId, role, applicationRepositoryName?)` | `RepositoryValidation` | `POST /integrations/github/repositories/validate` `{ repositoryId, role, applicationRepositoryName }` | Checks `accessible`, `private`, `empty`, and for `iso_deliverables` also `naming` |
 
-### CredentialService (write-only secrets)
-
-| Method | → | HTTP | Semantics |
-|---|---|---|---|
-| `list(projectId)` | `CredentialEntry[]` | `GET /projects/:id/credentials` | Never includes values; `hasValue`, per-target `status` |
-| `listRequirements(projectId)` | `CredentialRequirement[]` | `GET /projects/:id/credentials/requirements` | Names + purpose identified by the factory, `satisfied` if an entry with a value exists |
-| `create(projectId, { name, description?, value })` | `CredentialEntry` | `POST /projects/:id/credentials` | `credentials.manage`; name `^[A-Z][A-Z0-9_]{1,63}$` (`fieldErrors.name = "format"`), duplicate → `conflict` (`fieldErrors.name = "duplicate"`), empty value → `validation` |
-| `replaceValue(projectId, credentialId, value)` | `CredentialEntry` | `PUT /projects/:id/credentials/:cid/value` `{ value }` | Targets go back to `pending` until propagated |
-| `remove(projectId, credentialId)` | `void` | `DELETE /projects/:id/credentials/:cid` | |
-
-The secret value must never be returned, logged, or exposed to the AI.
-
 ### HandoffService
 
 | Method | → | HTTP |
@@ -226,7 +213,7 @@ type ConversationEvent =
   | { type: "review.updated"; projectId; reviewId }
   | { type: "stage.updated"; projectId; stage }
   | { type: "project.updated" | "documents.updated" | "inputs.updated" | "preview.updated"
-      | "code.updated" | "credentials.updated" | "handoff.updated"; projectId };
+      | "code.updated" | "handoff.updated"; projectId };
 ```
 
 **Events are invalidation signals.** The UI does not patch state from event payloads (it ignores `delta`); it re-runs the relevant `list`/`get` calls, coalescing bursts into one reload per microtask and discarding stale responses. Therefore every read endpoint must reflect the new state by the time the event is delivered.
@@ -237,12 +224,11 @@ type ConversationEvent =
 | Question created, answered, locked, closed | `question.updated` | Conversation, project context |
 | Review created, decision, opened-docs change, status change | `review.updated` | Conversation, review card, project context |
 | Stage started/completed | `stage.updated` | Project context, conversation, ISO tree, document viewer |
-| Project status/summary changed | `project.updated` | Project context, conversation, review card, viewers, credentials |
+| Project status/summary changed | `project.updated` | Project context, conversation, review card, viewers |
 | Document created/revised/locked/processing changed | `documents.updated` | ISO tree, review card, document viewer |
 | Input added/changed/processed | `inputs.updated` | Inputs manager, question attachments, input viewer, conversation |
 | New preview build or build-in-progress flag | `preview.updated` | Preview tab |
 | Generated code changed | `code.updated` | Code explorer |
-| Credential entries/targets/requirements changed | `credentials.updated` | Settings → Credentials |
 | Handoff record changed | `handoff.updated` | Finalization card |
 
 Project list and attention streams (`/events/projects`, `/events/attention`) carry no required payload; any message triggers a reload.
@@ -282,8 +268,6 @@ Project list and attention streams (`/events/projects`, `/events/attention`) car
 | PUT | `/projects/:id/inputs/:nid/content`, `/projects/:id/inputs/:nid/text` |
 | GET | `/projects/:id/previews/:target`, `/projects/:id/code/tree`, `/projects/:id/code/file?path=` |
 | GET / POST | `/integrations/github` (GET, `?await=true`), `/integrations/github/authorize` (POST), `/integrations/github/repositories` (GET, POST), `/integrations/github/repositories/validate` (POST) |
-| GET / POST | `/projects/:id/credentials`, `/projects/:id/credentials/requirements` (GET) |
-| PUT / DELETE | `/projects/:id/credentials/:cid/value` (PUT), `/projects/:id/credentials/:cid` (DELETE) |
 | GET | `/projects/:id/handoff` |
 | SSE | `/events/projects`, `/events/attention`, `/projects/:id/events` |
 
@@ -291,7 +275,7 @@ Project list and attention streams (`/events/projects`, `/events/attention`) car
 
 - **Stage progression** is entirely backend-driven. Approval of a stage review completes that stage, posts a `completion` message, activates the next stage, and emits `stage.updated` for both stages. Approval of the handoff review starts finalization instead.
 - **Statuses**: derive `running` / `waiting_for_human` (open question batch) / `in_review` (pending review); `finalizing`, `completed`, `failed`, `cancelled` are explicit.
-- **Message references** (`Reference`): `document` → DocumentId, `input` → InputNodeId, `preview` → screen id, `code` → file path, `external` → absolute URL or the token `settings:credentials`.
+- **Message references** (`Reference`): `document` → DocumentId, `input` → InputNodeId, `preview` → screen id, `code` → file path, `external` → absolute URL.
 - **Grouped questions** share `groupId`; the posting `question` message carries all `questionIds` and may carry the group title in `content` (also `Question.groupTitle`).
 - **Discrepancy questions** carry `comparison` with `prototype.{screenId, componentId, label, excerpt}` and `specification.{documentId, section, excerpt}`.
 - **Re-review**: new `Review` with `round + 1`, `changesSinceLastRound`, `changedDocumentIds`; documents changed carry `changedInRound`.
@@ -336,10 +320,9 @@ Selectable elements in a real preview should expose stable component ids that ma
 7. Implement the question batch lock (answers + attachments Ready + grace period), review policy and opened-document tracking server-side.
 8. Serve previews from an isolated origin implementing §8; return `PreviewInfo.url` with an existing query string and `origin`.
 9. Implement GitHub App authorization (`authorize` + long-poll `?await=true`), repository validation, and publication at handoff; never publish before handoff approval.
-10. Store credential values only in client-owned targets; never return them.
-11. Provide `GET /health`.
-12. Close the gaps the current contract leaves open:
+10. Provide `GET /health`.
+11. Close the gaps the current contract leaves open:
     - **Binary uploads**: `UploadInputFile` has no byte payload; add multipart (`FormData`) or a pre-signed upload step for binaries (the HTTP adapter already passes `FormData` through unchanged).
     - **SSE reconnect**: decide on replay (`Last-Event-ID`) or a resync event.
     - **Escalation visibility**: `InputNode` has no field for "processing failed / escalated"; add one if the UI should show it (an `inputs.escalated` string already exists in the dictionaries).
-13. Note that `src/services/index.ts` imports both adapter families statically, so the mock code is still bundled in an `http` build (it is just never initialized). Switch to a dynamic import or a build-time alias if the bundle should exclude it.
+12. Note that `src/services/index.ts` imports both adapter families statically, so the mock code is still bundled in an `http` build (it is just never initialized). Switch to a dynamic import or a build-time alias if the bundle should exclude it.

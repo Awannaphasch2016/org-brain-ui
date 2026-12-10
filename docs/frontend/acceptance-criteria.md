@@ -52,7 +52,6 @@ Checklist of the product acceptance criteria as implemented by this frontend. "V
 
 ## 5. Handoff
 
-- [ ] **Credentials are write-only**, named requirements shown, values never displayed, target status visible (simulated in mock). *Verify:* Settings → Credentials; add the three entries; only "•••••••• Value set" is shown.
 - [ ] **Nothing is published before final approval.** *Verify:* Stage 9 message and Settings → Repositories note.
 - [ ] **Finalizing Handoff → Completed** with repository links, commit SHA and CI link; mock states that no repositories were modified. *Verify:* approve the handoff.
 - [ ] **Finalizing → Fail** shows the failure card and failed status. *Verify:* `__wewebplus.failNextFinalization("prj_riverside")` before approving.

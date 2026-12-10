@@ -41,7 +41,7 @@ export function ReferenceChip({ reference }: { reference: Reference }) {
         </button>
       );
     case "external": {
-      const href = reference.targetId === "settings:credentials" ? `/projects/${ws.projectId}/settings?section=credentials` : reference.targetId;
+      const href = reference.targetId;
       const internal = href.startsWith("/");
       return (
         <Link href={href} className={CHIP} target={internal ? undefined : "_blank"} rel={internal ? undefined : "noreferrer"}>

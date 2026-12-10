@@ -12,7 +12,6 @@ import {
   type CodeTreeNode,
   type ConnectionState,
   type ConversationEvent,
-  type CredentialEntry,
   type DeliverableFolder,
   type DocumentContent,
   type DocumentSummary,
@@ -33,7 +32,7 @@ import {
 import type { Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError } from "../errors";
 import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode, type MockMessage, type MockQuestion } from "./db";
-import { applyDecision, haltProject, validateAnswer } from "./engine";
+import { applyDecision, haltProject } from "./engine";
 import { L, currentLang, localizeDeep, tx } from "./l10n";
 import { instantiateProject } from "./seed";
 
@@ -440,8 +439,6 @@ export function createMockServices(): WeWebPlusServices {
         if (v.type === "single_choice" && !q.options?.some((o) => o.id === v.optionId)) throw new ServiceError("validation", "Choose an option", { fieldErrors: { answer: "required" } });
         if (v.type === "multi_choice" && !v.optionIds.length) throw new ServiceError("validation", "Choose at least one option", { fieldErrors: { answer: "min_one" } });
         for (const a of input.attachmentIds) if (!db.inputs[a]) throw new ServiceError("validation", "Attachment not found");
-        const invalid = validateAnswer(db, q, v);
-        if (invalid) throw new ServiceError("validation", tx(invalid, currentLang()), { fieldErrors: { answer: "invalid" } });
         q.answer = { value: v, attachmentIds: input.attachmentIds, answeredBy: me(db), answeredAt: nowIso() };
         q.status = "answered";
         q.updatedAt = nowIso();
@@ -861,73 +858,7 @@ export function createMockServices(): WeWebPlusServices {
       },
     },
 
-    credentials: {
-      async list(pid) {
-        const db = getDb();
-        project(db, pid);
-        const now = Date.now();
-        const list: CredentialEntry[] = Object.values(db.credentials)
-          .filter((c) => c.projectId === pid)
-          .map(({ projectId: _p, configureAt, ...c }) => ({
-            ...c,
-            targets: c.targets.map((t) => ({ ...t, status: t.status === "pending" && configureAt && configureAt <= now ? "configured" : t.status })),
-          }));
-        return latency(list.sort((a, b) => a.name.localeCompare(b.name)), 0);
-      },
-      async listRequirements(pid) {
-        const db = getDb();
-        project(db, pid);
-        const present = new Set(Object.values(db.credentials).filter((c) => c.projectId === pid && c.hasValue).map((c) => c.name));
-        return latency((db.credentialRequirements[pid] ?? []).map((r) => ({ ...r, satisfied: present.has(r.name) })), 0);
-      },
-      async create(pid, input) {
-        const db = getDb();
-        require(db, pid, "credentials.manage");
-        const name = input.name.trim();
-        if (!/^[A-Z][A-Z0-9_]{1,63}$/.test(name)) throw new ServiceError("validation", "Use UPPER_SNAKE_CASE", { fieldErrors: { name: "format" } });
-        if (Object.values(db.credentials).some((c) => c.projectId === pid && c.name === name)) throw new ServiceError("conflict", "A credential with this name exists", { fieldErrors: { name: "duplicate" } });
-        if (!input.value) throw new ServiceError("validation", "A value is required", { fieldErrors: { value: "required" } });
-        // The secret value is intentionally discarded: mock mode never persists raw secrets.
-        const entry = {
-          id: nextId("cred"),
-          projectId: pid,
-          name,
-          description: input.description?.trim() || undefined,
-          hasValue: true,
-          targets: [
-            { system: "github_actions" as const, status: "pending" as const },
-            { system: "aws_secrets_manager" as const, status: "pending" as const },
-          ],
-          updatedAt: nowIso(),
-          configureAt: Date.now() + 1500,
-        };
-        db.credentials[entry.id] = entry;
-        commit({ type: "credentials.updated", projectId: pid });
-        const { projectId: _p, configureAt: _c, ...out } = entry;
-        return latency(out);
-      },
-      async replaceValue(pid, cid, value) {
-        const db = getDb();
-        require(db, pid, "credentials.manage");
-        const c = db.credentials[cid];
-        if (!c || c.projectId !== pid) throw new ServiceError("not_found", "Credential not found");
-        if (!value) throw new ServiceError("validation", "A value is required", { fieldErrors: { value: "required" } });
-        c.hasValue = true;
-        c.updatedAt = nowIso();
-        c.targets = c.targets.map((t) => ({ ...t, status: "pending" }));
-        c.configureAt = Date.now() + 1500;
-        commit({ type: "credentials.updated", projectId: pid });
-        const { projectId: _p, configureAt: _c, ...out } = c;
-        return latency(out);
-      },
-      async remove(pid, cid) {
-        const db = getDb();
-        require(db, pid, "credentials.manage");
-        delete db.credentials[cid];
-        commit({ type: "credentials.updated", projectId: pid });
-        await latency(null);
-      },
-    },
+
 
     handoff: {
       async get(pid) {

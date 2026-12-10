@@ -17,8 +17,6 @@ import type {
   ConnectionState,
   ConversationEvent,
   CreateProjectInput,
-  CredentialEntry,
-  CredentialRequirement,
   CurrentSession,
   DeliverableStructure,
   DesignInstructionInput,
@@ -174,16 +172,6 @@ export interface GitHubIntegrationService {
   ): Promise<RepositoryValidation>;
 }
 
-export interface CredentialService {
-  list(projectId: ProjectId): Promise<CredentialEntry[]>;
-  /** Credentials identified as needed by the factory (names only). */
-  listRequirements(projectId: ProjectId): Promise<CredentialRequirement[]>;
-  create(projectId: ProjectId, input: { name: string; description?: string; value: string }): Promise<CredentialEntry>;
-  /** Write-only: replaces the secret value. Values are never returned. */
-  replaceValue(projectId: ProjectId, credentialId: string, value: string): Promise<CredentialEntry>;
-  remove(projectId: ProjectId, credentialId: string): Promise<void>;
-}
-
 export interface HandoffService {
   get(projectId: ProjectId): Promise<HandoffRecord>;
 }
@@ -219,7 +207,6 @@ export interface WeWebPlusServices {
   previews: PreviewService;
   code: CodeService;
   github: GitHubIntegrationService;
-  credentials: CredentialService;
   handoff: HandoffService;
   attention: AttentionService;
   system: SystemService;

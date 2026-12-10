@@ -1,0 +1,5023 @@
+{
+  "meta": {
+    "title": "Org Brain UI and the Slack app: the ISO workflow",
+    "source": "docs/reference/iso-slack-state-transitions.json (org-brain 6c31db7, via #17)",
+    "issue": "#15",
+    "statuses": {
+      "mapped": "Org Brain UI has an element with the same logic today (mock).",
+      "partial": "An element exists but the logic or feedback differs; see its discrepancy.",
+      "missing": "Nothing on the web yet; the reason says why.",
+      "server-only": "Enforced inside Org Brain; nothing for the web to show."
+    },
+    "counts": {
+      "states": {
+        "mapped": 13,
+        "partial": 55,
+        "missing": 61
+      },
+      "transitions": {
+        "partial": 40,
+        "mapped": 46,
+        "missing": 115,
+        "server-only": 2
+      }
+    }
+  },
+  "discrepancies": [
+    {
+      "id": "D1",
+      "title": "Three decisions, not two",
+      "ids": [
+        "GT-04",
+        "GT-07",
+        "GT-08",
+        "TR-GT-03",
+        "TR-GT-07",
+        "TR-GT-08",
+        "PH-R",
+        "ST-*-07",
+        "TR-*-09",
+        "ST-PLN-08",
+        "TR-L0-R01…R09"
+      ],
+      "slack": "Approve; Request revision (reason; the agent revises the same pull request and a new card follows); Reject (reason; the pull request is closed and the project stops at PH-R, with no way back). On the Project plan, Reject draft closes the pull request without stopping the project (ST-PLN-08).",
+      "web": "Approve and Reject only. The web's Reject (reason required) means \"send back\": the AI revises and a new review round starts. There is no terminal reject and no PH-R state.",
+      "proposal": "Rename the web's Reject to Request revision, keeping its behaviour. Add a separate Reject that ends the project, behind a confirmation dialog that says nothing will be merged and there is no way back. Contract: ApprovalService.requestRevision(reviewId, reason) and reject(reviewId, reason); ReviewStatus gains revision_requested; ProjectStatus gains rejected.",
+      "action": "Raise as its own UI/UX issue (UI, contract and Figma change)."
+    },
+    {
+      "id": "D2",
+      "title": "What gates Approve",
+      "ids": [
+        "GT-01",
+        "GT-03",
+        "TR-GT-01",
+        "TR-GT-02",
+        "TR-X-06",
+        "TR-X-19"
+      ],
+      "slack": "Approve is disabled while the mandatory checks run (\"Checks running x of y\") and absent when one fails. A failed check sends the card back to the agent automatically, at most twice. The server refuses a forced Approve, and refuses Approve while open items are due by the gate (TR-X-19).",
+      "web": "Verification results are shown, but they don't gate Approve. Approve is gated on something Slack doesn't have: every required document has been opened.",
+      "proposal": "Gate Approve on the checks and on open items, as Slack does, through a server-computed ReviewerContext.approveBlockedBy (checks_running | checks_failed | open_items, each with details); today's Review.unresolvedIssues becomes the open-items list. Keep the document-opened rule only if the owner wants it on both channels; otherwise drop it, since parity means the same guards.",
+      "action": "Owner decided (10 Dec): drop the document-opened rule. Gate Approve on checks and open items."
+    },
+    {
+      "id": "D3",
+      "title": "Agent runs have no stalled, failed or retry states",
+      "ids": [
+        "AR-04",
+        "AR-05",
+        "AR-08",
+        "TR-AR-05",
+        "TR-AR-06",
+        "TR-AR-07",
+        "TR-AR-08",
+        "TR-AR-12",
+        "TR-AR-13"
+      ],
+      "slack": "A run with no activity for 10 minutes shows \"may have stopped\" with Check now; a failed turn shows the error with Try again; a run that can't tell its project stops before doing anything, with Try again.",
+      "web": "Only a project-wide status (running or failed). No per-run status, no Check now, no Try again.",
+      "proposal": "An AgentRun status line in the conversation, with the same states (starting, running with stage k of n and elapsed time, waiting for an answer, may have stopped, failed, stopped before starting) and Check now / Try again buttons gated by a thread.reply-equivalent capability (run.continue). Contract: AgentRun type, a run.updated event, and RunService.checkNow / retry.",
+      "action": "Fix in the UI once the contract is agreed in #16; the mock can simulate it before then."
+    },
+    {
+      "id": "D4",
+      "title": "No way to reply to the agent",
+      "ids": [
+        "AR-06",
+        "TR-AR-04",
+        "TR-AR-11",
+        "TR-TM-01",
+        "TR-X-18"
+      ],
+      "slack": "Members reply in the thread: a typed answer to a question, an instruction after a reply without a card, \"continue\". While an approval card waits, a typed message is held and the person is told privately to use the card.",
+      "web": "Members can only answer structured question cards. The only free-text composer is the Stage 4 design-instruction composer.",
+      "proposal": "A conversation composer, gated by run.reply, that is enabled while an agent run is waiting or has replied without a card. While an approval card waits, the composer is disabled with the reason shown, instead of accepting a message and then holding it. That's the same rule, enforced before the person types rather than after.",
+      "action": "Fix in the UI once the contract is agreed in #16."
+    },
+    {
+      "id": "D5",
+      "title": "Setup is a different process",
+      "ids": [
+        "SU-00",
+        "SU-01",
+        "SU-02",
+        "SU-03",
+        "SU-04",
+        "SU-05",
+        "SU-06",
+        "SU-07",
+        "SU-08",
+        "SU-09",
+        "SU-10",
+        "SU-11",
+        "SU-12",
+        "SU-13"
+      ],
+      "slack": "Five persisted, shared steps: connections check, workflow choice, brief (text or one .md/.txt file of at most 1 MB), team with per-step approvers limited by role, then name and Create. Org Brain creates one repository. Anyone with project.create can continue someone else's setup.",
+      "web": "A five-step wizard that only exists in one browser until Create: details, members with a role, two repositories chosen by the person (application and ISO deliverables), an input file tree, then AI organization of the files. No connections check, no workflow choice, no per-step approvers.",
+      "proposal": "Rebuild the web wizard on Slack's steps once the owner decides the model: Connections (read-only check), Workflow, Brief, Team and approvals, Create. Keep it client-side until Create unless the owner wants a setup that several people continue (TR-SU-27). In that case setups need the persisted project_setups row through the API.",
+      "action": "Owner decided (10 Dec): follow Org Brain's setup, with one repository (ISO-3) and one TOR (ISO-4)."
+    },
+    {
+      "id": "D6",
+      "title": "Approvers are per project, not per step",
+      "ids": [
+        "SU-07",
+        "SU-08",
+        "TR-SU-15",
+        "TR-X-04",
+        "TR-X-05",
+        "TR-X-07",
+        "TR-X-14"
+      ],
+      "slack": "Each step has named approvers. The organization limits roles per step (Closure: PM only; Requirements (SRS): not Dev). Setup refuses Done while nobody may approve the first step.",
+      "web": "One approval policy (all or any) per project, and a project-wide stage.review capability.",
+      "proposal": "Review.eligibleReviewerIds and ReviewerContext.canDecide already let the server decide per step, so the card needs no change. Setup and Settings need a per-step approvers editor with role-locked ticks, and the policy moves per step.",
+      "action": "Contract change; follows D5."
+    },
+    {
+      "id": "D7",
+      "title": "No project.create permission",
+      "ids": [
+        "TR-SU-01",
+        "TR-SU-03",
+        "TR-X-01"
+      ],
+      "slack": "Only roles the organization allows (PM by default) may start or continue a setup.",
+      "web": "Everyone sees New project.",
+      "proposal": "An organization-level capability list on CurrentSession (project.create, org.manage) so New project is hidden or explained, with the server still refusing.",
+      "action": "Small contract and UI change; can be done now in the mock."
+    },
+    {
+      "id": "D8",
+      "title": "Stale and closed cards",
+      "ids": [
+        "GT-09",
+        "GT-10",
+        "TR-GT-09",
+        "TR-X-16",
+        "TR-X-17",
+        "TR-X-08"
+      ],
+      "slack": "A press on a card whose pull request moved replaces the card. A press on a decided, replaced or unknown card is refused with \"This card is no longer open… Use the newest card\". A repeated decision is recorded once.",
+      "web": "A superseded review shows as superseded. A decision on a closed review fails with the generic conflict toast \"This conflicts with the current state\". Repeats aren't de-duplicated by key.",
+      "proposal": "A conflict reason code (card_closed | card_replaced) with Slack's wording, a link that scrolls to the newest card, and an idempotency key on every decision.",
+      "action": "Fix in the UI with the contract work."
+    },
+    {
+      "id": "D9",
+      "title": "Steps the web has no stage for (see ISO-1)",
+      "ids": [
+        "PH-ISS",
+        "PH-REL",
+        "PH-CLS",
+        "ST-ISS-*",
+        "ST-REL-*",
+        "ST-CLS-*"
+      ],
+      "slack": "Feature-issue plan (GitHub issues, then hosting and database set up), Release (release notes, then the production deployment) and Closure (PM only, closes the project) are steps with their own cards.",
+      "web": "The nine stages have no Feature-issue plan, Release or Closure. CI/CD and Developer Handoff do something different (credentials, publication), and the web's scope statement says it never makes a production release.",
+      "proposal": "Follows ISO-1. The shared card and agent-run components would render these steps once they exist.",
+      "action": "Owner decided (10 Dec): follow Org Brain's ten steps (ISO-1)."
+    },
+    {
+      "id": "D10",
+      "title": "Help is private messages in Slack",
+      "ids": [
+        "TR-HP-01",
+        "TR-HP-02",
+        "TR-HP-03",
+        "TR-HP-04",
+        "TR-HP-05",
+        "TR-HP-06"
+      ],
+      "slack": "/help answers privately with the step, who may continue or approve, and what happens next.",
+      "web": "No help command. Screens show the stage and the reviewers, but not \"You cannot approve this step. Who can: …\".",
+      "proposal": "No help command on the web. Put the same facts where they apply: a line on every card saying whether you can act and who can; and a \"nothing waits for anyone\" line on a completed project.",
+      "action": "Fix in the UI (copy and one line per card)."
+    },
+    {
+      "id": "D11",
+      "title": "No recording step after Approve",
+      "ids": [
+        "ST-*-05",
+        "ST-*-06",
+        "TR-*-08"
+      ],
+      "slack": "After Approve, Org Brain merges the step's pull request, then a recording pull request marks the step approved in project.yaml. The next step starts only when that merges. If its check fails within 5 minutes, the step shows \"recording blocked\" and nothing starts.",
+      "web": "Approve moves straight to the next stage. There is no \"approved, recording\" or \"recording blocked\" state.",
+      "proposal": "A stage substate recording | recording_blocked on StageView, shown on the approved card (\"Recording the baseline…\" / \"Recording blocked: CI <state>\"), with the stage tracker advancing only when recording completes.",
+      "action": "Contract and UI change once the API is agreed in #16."
+    },
+    {
+      "id": "D12",
+      "title": "No defect-fix loop from Testing back to Build",
+      "ids": [
+        "TR-L0-13",
+        "ST-TST-09",
+        "TR-TST-12",
+        "TR-TST-13",
+        "ST-BLD-09",
+        "TR-BLD-11"
+      ],
+      "slack": "Approving Testing while the report has open major or critical code defects records Build and Testing as needs-review and starts a defect-fix build; Testing runs again after it.",
+      "web": "Stages only move forward. A completed stage never becomes active again.",
+      "proposal": "Allow a completed stage to re-open as a new round (StageView.round, with the earlier rounds kept read-only), and show the loop on the stage tracker (Implementation → Testing again).",
+      "action": "Contract and UI change; needs a Figma update for the stage tracker."
+    },
+    {
+      "id": "ISO-1",
+      "title": "Steps",
+      "ids": [],
+      "slack": "Ten steps, each an agent run ending in an approval card: TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing, UAT, Release, Closure.",
+      "web": "Nine stages: Intake, Planning, Requirements, Design, Implementation, Testing, UAT, CI/CD, Handoff. Missing: Feature-issue plan, Release, Closure. Web-only: CI/CD.",
+      "proposal": "Follow Org Brain.",
+      "action": "Owner decided (10 Dec): follow Org Brain."
+    },
+    {
+      "id": "ISO-2",
+      "title": "Design step",
+      "ids": [],
+      "slack": "Architecture is a document; a change is Request revision on its card.",
+      "web": "Design is a prototype with a preview; people give instructions on selected components.",
+      "proposal": "Follow Org Brain.",
+      "action": "Owner decided (10 Dec): follow Org Brain."
+    },
+    {
+      "id": "ISO-3",
+      "title": "Repositories",
+      "ids": [],
+      "slack": "One repository per project, created by Org Brain through its GitHub App.",
+      "web": "Two repositories chosen by the person: the application and `<app>-iso-29110-deliverables`.",
+      "proposal": "Follow Org Brain.",
+      "action": "Owner decided (10 Dec): follow Org Brain."
+    },
+    {
+      "id": "ISO-4",
+      "title": "Input",
+      "ids": [],
+      "slack": "The terms of reference: text or one .md/.txt file.",
+      "web": "A folder tree of client files, organized by the AI.",
+      "proposal": "Follow Org Brain.",
+      "action": "Owner decided (10 Dec): follow Org Brain."
+    },
+    {
+      "id": "ISO-5",
+      "title": "Credentials",
+      "ids": [],
+      "slack": "No credentials store; hosting is connected by the organization.",
+      "web": "Stage 8 collects deployment credentials.",
+      "proposal": "Follow Org Brain.",
+      "action": "Owner decided (10 Dec): follow Org Brain."
+    },
+    {
+      "id": "ISO-6",
+      "title": "Previews",
+      "ids": [],
+      "slack": "A preview deployment per Build, used by the readiness checks and UAT.",
+      "web": "Previews in Design and Implementation.",
+      "proposal": "Follow Org Brain.",
+      "action": "Owner decided (10 Dec): follow Org Brain."
+    }
+  ],
+  "states": [
+    {
+      "id": "PH-0",
+      "name": "No project",
+      "web": {
+        "status": "mapped",
+        "element": "Home page",
+        "interaction": "—",
+        "feedback": "No projects yet; New project"
+      }
+    },
+    {
+      "id": "PH-1",
+      "name": "Setup",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "The wizard's steps",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "PH-TOR",
+      "name": "TOR",
+      "web": {
+        "status": "mapped",
+        "element": "Stage tracker → Intake",
+        "interaction": "—",
+        "feedback": "Active stage highlighted"
+      }
+    },
+    {
+      "id": "PH-PLN",
+      "name": "Project plan",
+      "web": {
+        "status": "mapped",
+        "element": "Stage tracker → Planning",
+        "interaction": "—",
+        "feedback": "Active stage highlighted"
+      }
+    },
+    {
+      "id": "PH-SRS",
+      "name": "Requirements (SRS)",
+      "web": {
+        "status": "mapped",
+        "element": "Stage tracker → Requirements",
+        "interaction": "—",
+        "feedback": "Active stage highlighted"
+      }
+    },
+    {
+      "id": "PH-ARC",
+      "name": "Architecture",
+      "web": {
+        "status": "partial",
+        "element": "Stage tracker → Design",
+        "interaction": "—",
+        "feedback": "Active stage highlighted",
+        "discrepancy": "ISO-2",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "PH-ISS",
+      "name": "Feature-issue plan",
+      "web": {
+        "status": "missing",
+        "element": "Stage tracker",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "PH-BLD",
+      "name": "Build",
+      "web": {
+        "status": "mapped",
+        "element": "Stage tracker → Implementation",
+        "interaction": "—",
+        "feedback": "Active stage highlighted"
+      }
+    },
+    {
+      "id": "PH-TST",
+      "name": "Testing",
+      "web": {
+        "status": "mapped",
+        "element": "Stage tracker → Testing",
+        "interaction": "—",
+        "feedback": "Active stage highlighted"
+      }
+    },
+    {
+      "id": "PH-UAT",
+      "name": "User acceptance (UAT)",
+      "web": {
+        "status": "mapped",
+        "element": "Stage tracker → UAT",
+        "interaction": "—",
+        "feedback": "Active stage highlighted"
+      }
+    },
+    {
+      "id": "PH-REL",
+      "name": "Release",
+      "web": {
+        "status": "missing",
+        "element": "Stage tracker",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "PH-CLS",
+      "name": "Closure",
+      "web": {
+        "status": "missing",
+        "element": "Stage tracker",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "PH-X",
+      "name": "Setup cancelled",
+      "web": {
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Cancel / leave",
+        "feedback": "Nothing is created"
+      }
+    },
+    {
+      "id": "PH-R",
+      "name": "Rejected at a gate",
+      "web": {
+        "status": "missing",
+        "element": "Project page",
+        "interaction": "—",
+        "feedback": "\"Rejected at <stage>. Nothing was merged.\" Project read-only",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "SU-00",
+      "name": "Menu shown",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-01",
+      "name": "Checking connections",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-02",
+      "name": "Connections blocked",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-03",
+      "name": "Choosing the workflow",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-04",
+      "name": "Waiting for the terms of reference",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-05",
+      "name": "Terms of reference received",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-06",
+      "name": "Terms of reference refused",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-07",
+      "name": "Team and approvals",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-08",
+      "name": "One member's approvals",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-09",
+      "name": "Ready to create",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx) → Details step",
+        "interaction": "Name field",
+        "feedback": "Inline name errors (required, format, duplicate)",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "SU-10",
+      "name": "Changing the name",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx) → Details step",
+        "interaction": "Edit the name",
+        "feedback": "Inline name error",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "SU-11",
+      "name": "Creating the project",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Create (button disabled while creating)",
+        "feedback": "Spinner on Create",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "SU-12",
+      "name": "Creation failed",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Create again",
+        "feedback": "Error toast; the wizard keeps its data",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "SU-13",
+      "name": "Project created",
+      "web": {
+        "status": "partial",
+        "element": "Project page",
+        "interaction": "—",
+        "feedback": "Redirect to the new project; stage 1 starts",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "GT-01",
+      "name": "Card: checks running",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Approve disabled with \"Checks running (x of y)\"",
+        "discrepancy": "D2",
+        "reason": "Checks don't gate Approve today"
+      }
+    },
+    {
+      "id": "GT-02",
+      "name": "Card: ready",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve, Request revision, Reject buttons",
+        "feedback": "Card with enabled Approve",
+        "discrepancy": "D1",
+        "reason": "Matches once D1 is implemented"
+      }
+    },
+    {
+      "id": "GT-03",
+      "name": "Card: checks failed",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "\"Checks failed\" in place of Approve",
+        "discrepancy": "D2",
+        "reason": "Failed checks don't block Approve today"
+      }
+    },
+    {
+      "id": "GT-04",
+      "name": "Card: writing a reason",
+      "web": {
+        "status": "partial",
+        "element": "Reject dialog (review-card.tsx RejectDialog)",
+        "interaction": "Dialog with a required reason; Cancel",
+        "feedback": "Inline error when the reason is empty",
+        "discrepancy": "D1",
+        "reason": "One dialog serves both revision and reject today"
+      }
+    },
+    {
+      "id": "GT-05",
+      "name": "Card: approvals partial",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve, Request revision, Reject",
+        "feedback": "Reviewer list with each decision; policy line \"all reviewers must approve\"",
+        "discrepancy": "D1",
+        "reason": "No \"Approvals: n of m\" count"
+      }
+    },
+    {
+      "id": "GT-06",
+      "name": "Card: approved",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Status badge Approved; reviewer list shows who approved; buttons removed"
+      }
+    },
+    {
+      "id": "GT-07",
+      "name": "Card: revision requested",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Status badge Rejected with the reason; a new round follows",
+        "discrepancy": "D1",
+        "reason": "Called Rejected on the web"
+      }
+    },
+    {
+      "id": "GT-08",
+      "name": "Card: rejected",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Closed card: rejected, nothing merged",
+        "discrepancy": "D1",
+        "reason": "No terminal reject on the web"
+      }
+    },
+    {
+      "id": "GT-09",
+      "name": "Card: replaced (stale)",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Superseded badge on the old card; a new round card below",
+        "discrepancy": "D8"
+      }
+    },
+    {
+      "id": "AR-01",
+      "name": "Agent starting",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "\"<Stage> started\" status message",
+        "discrepancy": "D3",
+        "reason": "No per-run record; the project status carries it"
+      }
+    },
+    {
+      "id": "AR-02",
+      "name": "Agent running",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "Streaming message and the project's Running status",
+        "discrepancy": "D3",
+        "reason": "No \"stage k of n\" or elapsed time"
+      }
+    },
+    {
+      "id": "AR-03",
+      "name": "Agent asked a question",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → question card (question-card.tsx)",
+        "interaction": "Choose an option or type the answer, then Submit",
+        "feedback": "Card shows Answered; Waiting on You lists it until answered"
+      }
+    },
+    {
+      "id": "AR-04",
+      "name": "Agent may have stopped",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Check now",
+        "feedback": "\"May have stopped\" line",
+        "discrepancy": "D3",
+        "reason": "No liveness state on the web"
+      }
+    },
+    {
+      "id": "AR-05",
+      "name": "Agent failed",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Try again",
+        "feedback": "Project status Failed",
+        "discrepancy": "D3",
+        "reason": "No per-run error or Try again"
+      }
+    },
+    {
+      "id": "AR-06",
+      "name": "Agent replied, no card",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → status message (message-item.tsx)",
+        "interaction": "Reply in the composer",
+        "feedback": "The agent's reply",
+        "discrepancy": "D4",
+        "reason": "No composer to reply with an instruction"
+      }
+    },
+    {
+      "id": "AR-07",
+      "name": "Agent posted its card",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "The card's buttons",
+        "feedback": "Review card appears; Waiting on You lists it for its reviewers"
+      }
+    },
+    {
+      "id": "AR-08",
+      "name": "Agent stopped: project or workflow unknown",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Try again",
+        "feedback": "\"Stopped before doing any work\"",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "GT-10",
+      "name": "Card no longer open",
+      "web": {
+        "status": "partial",
+        "element": "Toast (sonner)",
+        "interaction": "Any decision on a closed card",
+        "feedback": "Generic conflict toast",
+        "discrepancy": "D8",
+        "reason": "Needs Slack's wording and a link to the newest card"
+      }
+    },
+    {
+      "id": "ST-TOR-01",
+      "name": "TOR running",
+      "web": {
+        "status": "partial",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "Stage active; status message and streaming reply",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "ST-TOR-02",
+      "name": "TOR refused (no card)",
+      "web": {
+        "status": "partial",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "The agent's reply explaining why no card was opened",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "ST-TOR-03",
+      "name": "TOR card",
+      "web": {
+        "status": "partial",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve, Request revision, Reject",
+        "feedback": "Review card with the deliverable and verification",
+        "discrepancy": "D2"
+      }
+    },
+    {
+      "id": "ST-TOR-04",
+      "name": "TOR revision requested",
+      "web": {
+        "status": "partial",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card shows the reason; a new round follows",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "ST-TOR-05",
+      "name": "TOR approved, recording",
+      "web": {
+        "status": "partial",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card Approved; the stage tracker moves on at once",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "ST-TOR-06",
+      "name": "TOR recording blocked",
+      "web": {
+        "status": "missing",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "\"Recording blocked\" on the approved card",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "ST-TOR-07",
+      "name": "TOR rejected",
+      "web": {
+        "status": "missing",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Rejected, nothing merged; the project stops",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "ST-PLN-01",
+      "name": "Project plan running",
+      "web": {
+        "status": "partial",
+        "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "Stage active; status message and streaming reply",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "ST-PLN-02",
+      "name": "Project plan refused (no card)",
+      "web": {
+        "status": "partial",
+        "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "The agent's reply explaining why no card was opened",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "ST-PLN-03",
+      "name": "Project plan card",
+      "web": {
+        "status": "partial",
+        "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve, Request revision, Reject",
+        "feedback": "Review card with the deliverable and verification",
+        "discrepancy": "D2"
+      }
+    },
+    {
+      "id": "ST-PLN-04",
+      "name": "Project plan revision requested",
+      "web": {
+        "status": "partial",
+        "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card shows the reason; a new round follows",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "ST-PLN-05",
+      "name": "Project plan approved, recording",
+      "web": {
+        "status": "partial",
+        "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card Approved; the stage tracker moves on at once",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "ST-PLN-06",
+      "name": "Project plan recording blocked",
+      "web": {
+        "status": "missing",
+        "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "\"Recording blocked\" on the approved card",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "ST-SRS-01",
+      "name": "Requirements (SRS) running",
+      "web": {
+        "status": "partial",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "Stage active; status message and streaming reply",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "ST-SRS-02",
+      "name": "Requirements (SRS) refused (no card)",
+      "web": {
+        "status": "partial",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "The agent's reply explaining why no card was opened",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "ST-SRS-03",
+      "name": "Requirements (SRS) card",
+      "web": {
+        "status": "partial",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve, Request revision, Reject",
+        "feedback": "Review card with the deliverable and verification",
+        "discrepancy": "D2"
+      }
+    },
+    {
+      "id": "ST-SRS-04",
+      "name": "Requirements (SRS) revision requested",
+      "web": {
+        "status": "partial",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card shows the reason; a new round follows",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "ST-SRS-05",
+      "name": "Requirements (SRS) approved, recording",
+      "web": {
+        "status": "partial",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card Approved; the stage tracker moves on at once",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "ST-SRS-06",
+      "name": "Requirements (SRS) recording blocked",
+      "web": {
+        "status": "missing",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "\"Recording blocked\" on the approved card",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "ST-SRS-07",
+      "name": "Requirements (SRS) rejected",
+      "web": {
+        "status": "missing",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Rejected, nothing merged; the project stops",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "ST-ARC-01",
+      "name": "Architecture running",
+      "web": {
+        "status": "partial",
+        "element": "Stage Design (/projects/:id/stages/design) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "Stage active; status message and streaming reply",
+        "discrepancy": "D3",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "ST-ARC-02",
+      "name": "Architecture refused (no card)",
+      "web": {
+        "status": "partial",
+        "element": "Stage Design (/projects/:id/stages/design) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "The agent's reply explaining why no card was opened",
+        "discrepancy": "D4",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "ST-ARC-03",
+      "name": "Architecture card",
+      "web": {
+        "status": "partial",
+        "element": "Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve, Request revision, Reject",
+        "feedback": "Review card with the deliverable and verification",
+        "discrepancy": "D2",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "ST-ARC-04",
+      "name": "Architecture revision requested",
+      "web": {
+        "status": "partial",
+        "element": "Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card shows the reason; a new round follows",
+        "discrepancy": "D1",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "ST-ARC-05",
+      "name": "Architecture approved, recording",
+      "web": {
+        "status": "partial",
+        "element": "Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card Approved; the stage tracker moves on at once",
+        "discrepancy": "D11",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "ST-ARC-06",
+      "name": "Architecture recording blocked",
+      "web": {
+        "status": "missing",
+        "element": "Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "\"Recording blocked\" on the approved card",
+        "discrepancy": "D11",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "ST-ARC-07",
+      "name": "Architecture rejected",
+      "web": {
+        "status": "missing",
+        "element": "Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Rejected, nothing merged; the project stops",
+        "discrepancy": "D1",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "ST-ISS-01",
+      "name": "Feature-issue plan running",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-ISS-02",
+      "name": "Feature-issue plan refused (no card)",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-ISS-03",
+      "name": "Feature-issue plan card",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-ISS-04",
+      "name": "Feature-issue plan revision requested",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-ISS-05",
+      "name": "Feature-issue plan approved, recording",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-ISS-06",
+      "name": "Feature-issue plan recording blocked",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-ISS-07",
+      "name": "Feature-issue plan rejected",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-BLD-01",
+      "name": "Build running",
+      "web": {
+        "status": "partial",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "Stage active; status message and streaming reply",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "ST-BLD-02",
+      "name": "Build refused (no card)",
+      "web": {
+        "status": "partial",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "The agent's reply explaining why no card was opened",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "ST-BLD-03",
+      "name": "Build card",
+      "web": {
+        "status": "partial",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve, Request revision, Reject",
+        "feedback": "Review card with the deliverable and verification",
+        "discrepancy": "D2"
+      }
+    },
+    {
+      "id": "ST-BLD-04",
+      "name": "Build revision requested",
+      "web": {
+        "status": "partial",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card shows the reason; a new round follows",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "ST-BLD-05",
+      "name": "Build approved, recording",
+      "web": {
+        "status": "partial",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card Approved; the stage tracker moves on at once",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "ST-BLD-06",
+      "name": "Build recording blocked",
+      "web": {
+        "status": "missing",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "\"Recording blocked\" on the approved card",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "ST-BLD-07",
+      "name": "Build rejected",
+      "web": {
+        "status": "missing",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Rejected, nothing merged; the project stops",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "ST-TST-01",
+      "name": "Testing running",
+      "web": {
+        "status": "partial",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "Stage active; status message and streaming reply",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "ST-TST-02",
+      "name": "Testing refused (no card)",
+      "web": {
+        "status": "partial",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "The agent's reply explaining why no card was opened",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "ST-TST-03",
+      "name": "Testing card",
+      "web": {
+        "status": "partial",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve, Request revision, Reject",
+        "feedback": "Review card with the deliverable and verification",
+        "discrepancy": "D2"
+      }
+    },
+    {
+      "id": "ST-TST-04",
+      "name": "Testing revision requested",
+      "web": {
+        "status": "partial",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card shows the reason; a new round follows",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "ST-TST-05",
+      "name": "Testing approved, recording",
+      "web": {
+        "status": "partial",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card Approved; the stage tracker moves on at once",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "ST-TST-06",
+      "name": "Testing recording blocked",
+      "web": {
+        "status": "missing",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "\"Recording blocked\" on the approved card",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "ST-TST-07",
+      "name": "Testing rejected",
+      "web": {
+        "status": "missing",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Rejected, nothing merged; the project stops",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "ST-UAT-01",
+      "name": "User acceptance (UAT) running",
+      "web": {
+        "status": "partial",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "Stage active; status message and streaming reply",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "ST-UAT-02",
+      "name": "User acceptance (UAT) refused (no card)",
+      "web": {
+        "status": "partial",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "The agent's reply explaining why no card was opened",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "ST-UAT-03",
+      "name": "User acceptance (UAT) card",
+      "web": {
+        "status": "partial",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve, Request revision, Reject",
+        "feedback": "Review card with the deliverable and verification",
+        "discrepancy": "D2"
+      }
+    },
+    {
+      "id": "ST-UAT-04",
+      "name": "User acceptance (UAT) revision requested",
+      "web": {
+        "status": "partial",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card shows the reason; a new round follows",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "ST-UAT-05",
+      "name": "User acceptance (UAT) approved, recording",
+      "web": {
+        "status": "partial",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card Approved; the stage tracker moves on at once",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "ST-UAT-06",
+      "name": "User acceptance (UAT) recording blocked",
+      "web": {
+        "status": "missing",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "\"Recording blocked\" on the approved card",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "ST-UAT-07",
+      "name": "User acceptance (UAT) rejected",
+      "web": {
+        "status": "missing",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Rejected, nothing merged; the project stops",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "ST-REL-01",
+      "name": "Release running",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-REL-02",
+      "name": "Release refused (no card)",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-REL-03",
+      "name": "Release card",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-REL-04",
+      "name": "Release revision requested",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-REL-05",
+      "name": "Release approved, recording",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-REL-06",
+      "name": "Release recording blocked",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-REL-07",
+      "name": "Release rejected",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-CLS-01",
+      "name": "Closure running",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-CLS-02",
+      "name": "Closure refused (no card)",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-CLS-03",
+      "name": "Closure card",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-CLS-04",
+      "name": "Closure revision requested",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-CLS-05",
+      "name": "Closure approved, recording",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-CLS-06",
+      "name": "Closure recording blocked",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-CLS-07",
+      "name": "Closure rejected",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-TOR-08",
+      "name": "TOR did not start",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Try again",
+        "feedback": "\"The first step did not start\" with Try again",
+        "discrepancy": "D3",
+        "reason": "Slack recovers by a mention in the thread"
+      }
+    },
+    {
+      "id": "ST-TOR-09",
+      "name": "TOR interview",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → question card (question-card.tsx)",
+        "interaction": "Choose an option or type the answer; Submit",
+        "feedback": "Question cards, grouped; Waiting on You lists them"
+      }
+    },
+    {
+      "id": "ST-PLN-07",
+      "name": "Asking for final figures",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → question card (question-card.tsx)",
+        "interaction": "The assigned approver answers",
+        "feedback": "Question card assigned to one person",
+        "reason": "See TR-X-20 for answers from someone else"
+      }
+    },
+    {
+      "id": "ST-PLN-08",
+      "name": "Plan draft rejected",
+      "web": {
+        "status": "missing",
+        "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Reject draft with a reason",
+        "feedback": "Card closed; the planner makes a fresh draft",
+        "discrepancy": "D1",
+        "reason": "Slack posts nothing here (suspected gap on the Slack side)"
+      }
+    },
+    {
+      "id": "ST-ISS-08",
+      "name": "Build set-up after approval",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage: GitHub issues, hosting and database set up after the Feature-issue plan is approved"
+      }
+    },
+    {
+      "id": "ST-BLD-08",
+      "name": "Fallback review",
+      "web": {
+        "status": "partial",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Wait, or decide on the card",
+        "feedback": "Verification list on the card; no \"reviewing build #N\" line",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "ST-BLD-09",
+      "name": "Defect-fix build",
+      "web": {
+        "status": "missing",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → agent-run status line (new)",
+        "interaction": "—",
+        "feedback": "\"Defect-fix build\" round of Implementation",
+        "discrepancy": "D12"
+      }
+    },
+    {
+      "id": "ST-TST-08",
+      "name": "Waiting for browser verification",
+      "web": {
+        "status": "missing",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → agent-run status line (new)",
+        "interaction": "—",
+        "feedback": "\"Waiting for browser verification, minute N of up to 30\"",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "ST-TST-09",
+      "name": "Approved with code defects",
+      "web": {
+        "status": "missing",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "\"Approved with open defects; a fix build runs next\"",
+        "discrepancy": "D12"
+      }
+    },
+    {
+      "id": "ST-UAT-08",
+      "name": "Asking for the walkthrough link and sign-in",
+      "web": {
+        "status": "partial",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → question card (question-card.tsx)",
+        "interaction": "Type the walkthrough link and sign-in details",
+        "feedback": "Question card (free text)",
+        "reason": "Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field"
+      }
+    },
+    {
+      "id": "ST-REL-08",
+      "name": "Production deployment",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No Release stage; the web's scope statement also says it never deploys to production"
+      }
+    },
+    {
+      "id": "ST-CLS-08",
+      "name": "Asking for the production link",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "ST-REV-01",
+      "name": "Revision not delivered",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "PH-5",
+      "name": "Complete",
+      "web": {
+        "status": "partial",
+        "element": "Project page (completed)",
+        "interaction": "—",
+        "feedback": "Project Completed after Developer Handoff; Org Brain completes after Closure",
+        "discrepancy": "D9"
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "id": "TR-L0-01",
+      "from": "PH-0",
+      "to": "PH-1",
+      "kind": "valid",
+      "trigger": "A person asks for a project (a top-level mention that asks for one, or Start a project on the menu)",
+      "actor": "Member with project.create",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "New project",
+        "feedback": "Wizard opens",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "TR-L0-02",
+      "from": "PH-1",
+      "to": "PH-TOR",
+      "kind": "valid",
+      "trigger": "Create project on ISO succeeds: TOR starts",
+      "actor": "Setup",
+      "web": {
+        "status": "mapped",
+        "element": "Stage tracker",
+        "interaction": "Approve on the card",
+        "feedback": "The next stage becomes active"
+      }
+    },
+    {
+      "id": "TR-L0-03",
+      "from": "PH-TOR",
+      "to": "PH-PLN",
+      "kind": "valid",
+      "trigger": "TOR approved and recorded: Project plan starts",
+      "actor": "Approver of TOR",
+      "web": {
+        "status": "mapped",
+        "element": "Stage tracker",
+        "interaction": "Approve on the card",
+        "feedback": "The next stage becomes active"
+      }
+    },
+    {
+      "id": "TR-L0-04",
+      "from": "PH-PLN",
+      "to": "PH-SRS",
+      "kind": "valid",
+      "trigger": "Project plan approved and recorded: Requirements (SRS) starts",
+      "actor": "Approver of Project plan",
+      "web": {
+        "status": "mapped",
+        "element": "Stage tracker",
+        "interaction": "Approve on the card",
+        "feedback": "The next stage becomes active"
+      }
+    },
+    {
+      "id": "TR-L0-05",
+      "from": "PH-SRS",
+      "to": "PH-ARC",
+      "kind": "valid",
+      "trigger": "Requirements (SRS) approved and recorded: Architecture starts",
+      "actor": "Approver of Requirements (SRS)",
+      "web": {
+        "status": "mapped",
+        "element": "Stage tracker",
+        "interaction": "Approve on the card",
+        "feedback": "The next stage becomes active"
+      }
+    },
+    {
+      "id": "TR-L0-06",
+      "from": "PH-ARC",
+      "to": "PH-ISS",
+      "kind": "valid",
+      "trigger": "Architecture approved and recorded: Feature-issue plan starts",
+      "actor": "Approver of Architecture",
+      "web": {
+        "status": "missing",
+        "element": "Stage tracker",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "One end of this transition has no web stage (ISO-1)"
+      }
+    },
+    {
+      "id": "TR-L0-07",
+      "from": "PH-ISS",
+      "to": "PH-BLD",
+      "kind": "valid",
+      "trigger": "Feature-issue plan approved and recorded: Build starts",
+      "actor": "Approver of Feature-issue plan",
+      "web": {
+        "status": "missing",
+        "element": "Stage tracker",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "One end of this transition has no web stage (ISO-1)"
+      }
+    },
+    {
+      "id": "TR-L0-08",
+      "from": "PH-BLD",
+      "to": "PH-TST",
+      "kind": "valid",
+      "trigger": "Build approved and recorded: Testing starts",
+      "actor": "Approver of Build",
+      "web": {
+        "status": "mapped",
+        "element": "Stage tracker",
+        "interaction": "Approve on the card",
+        "feedback": "The next stage becomes active"
+      }
+    },
+    {
+      "id": "TR-L0-09",
+      "from": "PH-TST",
+      "to": "PH-UAT",
+      "kind": "valid",
+      "trigger": "Testing approved and recorded: User acceptance (UAT) starts",
+      "actor": "Approver of Testing",
+      "web": {
+        "status": "mapped",
+        "element": "Stage tracker",
+        "interaction": "Approve on the card",
+        "feedback": "The next stage becomes active"
+      }
+    },
+    {
+      "id": "TR-L0-10",
+      "from": "PH-UAT",
+      "to": "PH-REL",
+      "kind": "valid",
+      "trigger": "User acceptance (UAT) approved and recorded: Release starts",
+      "actor": "Approver of User acceptance (UAT)",
+      "web": {
+        "status": "missing",
+        "element": "Stage tracker",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "One end of this transition has no web stage (ISO-1)"
+      }
+    },
+    {
+      "id": "TR-L0-11",
+      "from": "PH-REL",
+      "to": "PH-CLS",
+      "kind": "valid",
+      "trigger": "Release approved and recorded: Closure starts",
+      "actor": "Approver of Release",
+      "web": {
+        "status": "missing",
+        "element": "Stage tracker",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "One end of this transition has no web stage (ISO-1)"
+      }
+    },
+    {
+      "id": "TR-L0-12",
+      "from": "PH-CLS",
+      "to": "PH-5",
+      "kind": "valid",
+      "trigger": "Closure approved and recorded",
+      "actor": "Approver of Closure (PM only)",
+      "web": {
+        "status": "missing",
+        "element": "Stage tracker",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "One end of this transition has no web stage (ISO-1)"
+      }
+    },
+    {
+      "id": "TR-L0-13",
+      "from": "PH-TST",
+      "to": "PH-BLD",
+      "kind": "valid",
+      "trigger": "Testing approved with open code defects: a defect-fix build, then Testing again",
+      "actor": "Approver of Testing",
+      "web": {
+        "status": "missing",
+        "element": "Stage tracker",
+        "interaction": "—",
+        "feedback": "Implementation active again for a fix round",
+        "discrepancy": "D12"
+      }
+    },
+    {
+      "id": "TR-L0-14",
+      "from": "PH-1",
+      "to": "PH-X",
+      "kind": "valid",
+      "trigger": "Cancel setup",
+      "actor": "Member with project.create",
+      "web": {
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Cancel / leave",
+        "feedback": "Nothing is created"
+      }
+    },
+    {
+      "id": "TR-L0-R01",
+      "from": "PH-TOR",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the TOR card",
+      "actor": "Approver of TOR",
+      "web": {
+        "status": "missing",
+        "element": "Reject dialog (new)",
+        "interaction": "Reject on the card",
+        "feedback": "Project stops",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-L0-R02",
+      "from": "PH-SRS",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Requirements (SRS) card",
+      "actor": "Approver of Requirements (SRS)",
+      "web": {
+        "status": "missing",
+        "element": "Reject dialog (new)",
+        "interaction": "Reject on the card",
+        "feedback": "Project stops",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-L0-R03",
+      "from": "PH-ARC",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Architecture card",
+      "actor": "Approver of Architecture",
+      "web": {
+        "status": "missing",
+        "element": "Reject dialog (new)",
+        "interaction": "Reject on the card",
+        "feedback": "Project stops",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-L0-R04",
+      "from": "PH-ISS",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Feature-issue plan card",
+      "actor": "Approver of Feature-issue plan",
+      "web": {
+        "status": "missing",
+        "element": "Reject dialog (new)",
+        "interaction": "Reject on the card",
+        "feedback": "Project stops",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-L0-R05",
+      "from": "PH-BLD",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Build card",
+      "actor": "Approver of Build",
+      "web": {
+        "status": "missing",
+        "element": "Reject dialog (new)",
+        "interaction": "Reject on the card",
+        "feedback": "Project stops",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-L0-R06",
+      "from": "PH-TST",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Testing card",
+      "actor": "Approver of Testing",
+      "web": {
+        "status": "missing",
+        "element": "Reject dialog (new)",
+        "interaction": "Reject on the card",
+        "feedback": "Project stops",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-L0-R07",
+      "from": "PH-UAT",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the User acceptance (UAT) card",
+      "actor": "Approver of User acceptance (UAT)",
+      "web": {
+        "status": "missing",
+        "element": "Reject dialog (new)",
+        "interaction": "Reject on the card",
+        "feedback": "Project stops",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-L0-R08",
+      "from": "PH-REL",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Release card",
+      "actor": "Approver of Release",
+      "web": {
+        "status": "missing",
+        "element": "Reject dialog (new)",
+        "interaction": "Reject on the card",
+        "feedback": "Project stops",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-L0-R09",
+      "from": "PH-CLS",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Closure card",
+      "actor": "Approver of Closure",
+      "web": {
+        "status": "missing",
+        "element": "Reject dialog (new)",
+        "interaction": "Reject on the card",
+        "feedback": "Project stops",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-SU-01",
+      "from": "PH-0",
+      "to": "SU-01",
+      "kind": "valid",
+      "trigger": "Top-level mention of @karant.ai that asks for a project: it names a workflow, carries a file, says project, terms of reference or terms of reference, or asks for something to be built (#407)",
+      "actor": "Member with project.create (PM by default)",
+      "guards": "isNewProjectRequest; mayAct project.create; setupByRequest dedupe",
+      "effects": "Project message posted at top level; project_setups row created (status open, step connections, request_ts, workflow proposed uiux); Pointer posted under the request: \"This request became a project…\"; Connections checked (Slack, GitHub org, knowledge)",
+      "fail": "SU-00",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-02",
+      "from": "PH-0",
+      "to": "SU-00",
+      "kind": "valid",
+      "trigger": "Bare mention @karant.ai at top level",
+      "actor": "Member",
+      "effects": "Menu card posted (only the asker may use it)",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-03",
+      "from": "SU-00",
+      "to": "SU-01",
+      "kind": "valid",
+      "trigger": "Start a project on the menu",
+      "actor": "The asker, with project.create",
+      "guards": "asker === clicker; mayAct project.create",
+      "effects": "Menu message becomes the project message; setup row opened; Connections checked",
+      "fail": "SU-00",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-04",
+      "from": "SU-01",
+      "to": "SU-03",
+      "kind": "valid",
+      "trigger": "All required connections work",
+      "actor": "System",
+      "effects": "Step 1 record, then the workflow card; step = workflow",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-05",
+      "from": "SU-01",
+      "to": "SU-02",
+      "kind": "failure",
+      "trigger": "A required connection fails (Slack, GitHub or knowledge)",
+      "actor": "System",
+      "effects": "Connections card names the failure and the fix; Root line waits for an admin",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-06",
+      "from": "SU-02",
+      "to": "SU-01",
+      "kind": "valid",
+      "trigger": "Check again",
+      "actor": "Member with project.create",
+      "effects": "Connections checked again",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-07",
+      "from": "SU-03",
+      "to": "SU-03",
+      "kind": "valid",
+      "trigger": "Choose another workflow in the select",
+      "actor": "Member with project.create",
+      "effects": "Card redrawn with the selection",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-08",
+      "from": "SU-03",
+      "to": "SU-05",
+      "kind": "valid",
+      "trigger": "Continue with ISO selected",
+      "actor": "Member with project.create",
+      "guards": "ISO offered; setup open",
+      "effects": "Card closed: \"Step 2 · Workflow: *ISO*, chosen by @X. It has 10 approval steps.\"; the step-3 terms-of-reference card follows",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-09",
+      "from": "SU-04",
+      "to": "SU-05",
+      "kind": "valid",
+      "trigger": "Reply in the thread with the terms of reference (text or one .md/.txt file)",
+      "actor": "Starter, or member with project.create",
+      "effects": "Terms of reference card redrawn: \"Received from…\"",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-10",
+      "from": "SU-04",
+      "to": "SU-06",
+      "kind": "failure",
+      "trigger": "Reply with a refused file (none .md/.txt, several, over 1 MB)",
+      "actor": "Member",
+      "effects": "Card shows the problem, no Use button",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-11",
+      "from": "SU-05",
+      "to": "SU-04",
+      "kind": "valid",
+      "trigger": "Clear what I received",
+      "actor": "Member with project.create",
+      "effects": "tor_after = latest message ts; Card back to waiting",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-12",
+      "from": "SU-05",
+      "to": "SU-07",
+      "kind": "valid",
+      "trigger": "Use this text / Use this file",
+      "actor": "Member with project.create",
+      "effects": "Terms of reference read again (file downloaded if any); step = team, project_title from the terms of reference; Step 3 record and the team card",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-13",
+      "from": "SU-07",
+      "to": "SU-08",
+      "kind": "valid",
+      "trigger": "Choose a person",
+      "actor": "Member with project.create",
+      "effects": "Member card with role-limited ticks",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-14",
+      "from": "SU-08",
+      "to": "SU-08",
+      "kind": "valid",
+      "trigger": "Tick or untick Allow approval",
+      "actor": "Member with project.create",
+      "effects": "Card redrawn (nothing stored yet)",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-15",
+      "from": "SU-08",
+      "to": "SU-07",
+      "kind": "valid",
+      "trigger": "Save / Add to project",
+      "actor": "Member with project.create",
+      "guards": "Role eligibility per step (Closure PM only)",
+      "effects": "team JSON written with the ticked stages; Team card lists the person and what they approve",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-16",
+      "from": "SU-08",
+      "to": "SU-07",
+      "kind": "valid",
+      "trigger": "Remove from project, or Back",
+      "actor": "Member with project.create",
+      "guards": "The starter cannot be removed",
+      "effects": "team JSON without the person",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-17",
+      "from": "SU-07",
+      "to": "SU-09",
+      "kind": "valid",
+      "trigger": "Done",
+      "actor": "Member with project.create",
+      "guards": "setupBlocker: someone may approve TOR",
+      "effects": "Name suggested (taken names get a number); step = create; Step 4 record and the Create card",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-18",
+      "from": "SU-09",
+      "to": "SU-10",
+      "kind": "valid",
+      "trigger": "Change name",
+      "actor": "Member with project.create",
+      "effects": "Rename card",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-19",
+      "from": "SU-10",
+      "to": "SU-09",
+      "kind": "valid",
+      "trigger": "A valid name (Enter), or Back",
+      "actor": "Member with project.create",
+      "effects": "project_name stored; Create card with the name",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-20",
+      "from": "SU-10",
+      "to": "SU-10",
+      "kind": "failure",
+      "trigger": "An invalid name",
+      "actor": "Member",
+      "effects": "Rename card with the problem",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Enter an invalid name",
+        "feedback": "Inline name error",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "TR-SU-21",
+      "from": "SU-09",
+      "to": "SU-11",
+      "kind": "valid",
+      "trigger": "Create project",
+      "actor": "Member with project.create",
+      "guards": "setupBlocker; the name is still free; atomic move create → creating",
+      "effects": "Setup moved to creating (once); Create card becomes the step 5 record; channel line: being created",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Create",
+        "feedback": "Create disabled while creating",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "TR-SU-22",
+      "from": "SU-11",
+      "to": "SU-13",
+      "kind": "valid",
+      "trigger": "Repository and first files made, team applied",
+      "actor": "System (the person who pressed Create)",
+      "effects": "Repository made; project.yaml (workflowDefinition iso), intake/tor-source.md (the TOR unchanged) and the open-items register seeded with the company defaults committed; project recorded; team and approvers applied; setup closed",
+      "fail": "SU-12",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-23",
+      "from": "SU-11",
+      "to": "SU-12",
+      "kind": "failure",
+      "trigger": "Repository or files cannot be made",
+      "actor": "System",
+      "effects": "step = failed (status stays creating); Failed card with Try again",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "Error toast",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "TR-SU-24",
+      "from": "SU-12",
+      "to": "SU-11",
+      "kind": "valid",
+      "trigger": "Try again",
+      "actor": "Member with project.create",
+      "guards": "Atomic move failed → creating; same name",
+      "effects": "Same creation, idempotent (existing project.yaml kept)",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-25",
+      "from": "SU-02",
+      "to": "PH-X",
+      "kind": "valid",
+      "trigger": "Cancel setup (on every setup card from step 1 to step 5)",
+      "actor": "Member with project.create",
+      "guards": "status open",
+      "effects": "status = cancelled; Card and channel line say cancelled",
+      "web": {
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Cancel / leave the wizard",
+        "feedback": "Nothing is created"
+      }
+    },
+    {
+      "id": "TR-SU-26",
+      "from": "SU-09",
+      "to": "SU-09",
+      "kind": "failure",
+      "trigger": "Create project when the name was taken meanwhile",
+      "actor": "Member",
+      "effects": "Card redrawn with a new name; nothing created",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Create with a taken name",
+        "feedback": "Inline \"duplicate\" name error (Slack suggests a new name instead)",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "TR-SU-27",
+      "from": "SU-11",
+      "to": "SU-13",
+      "kind": "valid",
+      "trigger": "Create project pressed by someone other than the starter (allowed since #383)",
+      "actor": "Member with project.create who did not start the setup",
+      "effects": "The setup's team and approvers are applied to the project; Setup claimed (status done)",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-AR-01",
+      "from": "AR-01",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "The agent's stream shows activity",
+      "actor": "Agent",
+      "effects": "Status edited with stage and time",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → status message (message-item.tsx)",
+        "interaction": "message.delta / run.updated event",
+        "feedback": "Status updates in place",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-AR-02",
+      "from": "AR-02",
+      "to": "AR-03",
+      "kind": "valid",
+      "trigger": "The agent asks a question",
+      "actor": "Agent",
+      "effects": "Question card; status waiting; channel line names who must answer",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → question card (question-card.tsx)",
+        "interaction": "question.updated event",
+        "feedback": "Question card appears; Waiting on You count rises"
+      }
+    },
+    {
+      "id": "TR-AR-03",
+      "from": "AR-03",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "An option button is pressed",
+      "actor": "Project member",
+      "effects": "Answer logged; session continued",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → question card (question-card.tsx)",
+        "interaction": "Choose an option, Submit",
+        "feedback": "Card shows the answer; the run continues"
+      }
+    },
+    {
+      "id": "TR-AR-04",
+      "from": "AR-03",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "A typed answer in the thread",
+      "actor": "Project member",
+      "effects": "Answer passed to the session",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → question card (question-card.tsx)",
+        "interaction": "Type in the card's answer field (free text or note), Submit",
+        "feedback": "Card shows the answer",
+        "reason": "The web takes typed answers in the card, not in a thread"
+      }
+    },
+    {
+      "id": "TR-AR-05",
+      "from": "AR-02",
+      "to": "AR-04",
+      "kind": "failure",
+      "trigger": "10 minutes without stream activity",
+      "actor": "Phase watch",
+      "effects": "Status: may have stopped, with Check now",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "run.updated event",
+        "feedback": "\"May have stopped\" with Check now",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-AR-06",
+      "from": "AR-04",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Check now, or the watch finds activity",
+      "actor": "Project member / phase watch",
+      "effects": "Status: running again since…",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Check now",
+        "feedback": "Status back to running",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-AR-07",
+      "from": "AR-02",
+      "to": "AR-05",
+      "kind": "failure",
+      "trigger": "The agent's turn fails",
+      "actor": "Agent",
+      "effects": "Status: stopped with an error",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "run.updated event",
+        "feedback": "Project status Failed",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-AR-08",
+      "from": "AR-05",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Try again on the failed status (#408), or reply \"continue\"",
+      "actor": "Project member (thread.reply)",
+      "effects": "Acknowledged and logged as a decision (\"continue (Try again)\"); a new status message; the agent continues",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Try again",
+        "feedback": "New status line; the run continues",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-AR-09",
+      "from": "AR-02",
+      "to": "AR-06",
+      "kind": "valid",
+      "trigger": "The agent replies without a card",
+      "actor": "Agent",
+      "effects": "Reply posted; status done",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → status message (message-item.tsx)",
+        "interaction": "message.created event",
+        "feedback": "The agent's reply in the timeline"
+      }
+    },
+    {
+      "id": "TR-AR-10",
+      "from": "AR-02",
+      "to": "AR-07",
+      "kind": "valid",
+      "trigger": "The agent's tool posts the card",
+      "actor": "Agent",
+      "effects": "Card and next-step line",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "Review card appears"
+      }
+    },
+    {
+      "id": "TR-AR-11",
+      "from": "AR-06",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Reply with an instruction (as the next-step line advises)",
+      "actor": "Project member",
+      "effects": "Session continued",
+      "web": {
+        "status": "missing",
+        "element": "Conversation composer (new)",
+        "interaction": "Send an instruction",
+        "feedback": "Message appears; the run continues",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-GT-01",
+      "from": "GT-01",
+      "to": "GT-02",
+      "kind": "valid",
+      "trigger": "Mandatory checks pass",
+      "actor": "Phase watch",
+      "effects": "Card redrawn with Approve",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "Approve becomes enabled",
+        "discrepancy": "D2"
+      }
+    },
+    {
+      "id": "TR-GT-02",
+      "from": "GT-01",
+      "to": "GT-03",
+      "kind": "failure",
+      "trigger": "A mandatory check fails",
+      "actor": "Phase watch",
+      "effects": "Checks failed button",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "\"Checks failed\"",
+        "discrepancy": "D2"
+      }
+    },
+    {
+      "id": "TR-GT-03",
+      "from": "GT-02",
+      "to": "GT-04",
+      "kind": "valid",
+      "trigger": "Request revision or Reject",
+      "actor": "Approver",
+      "effects": "Reason field",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Click Request revision or Reject",
+        "feedback": "Reason dialog opens",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-GT-04",
+      "from": "GT-04",
+      "to": "GT-02",
+      "kind": "valid",
+      "trigger": "Cancel",
+      "actor": "Approver",
+      "effects": "Buttons back",
+      "web": {
+        "status": "mapped",
+        "element": "Reason dialog",
+        "interaction": "Cancel",
+        "feedback": "Dialog closes; buttons unchanged"
+      }
+    },
+    {
+      "id": "TR-GT-05",
+      "from": "GT-02",
+      "to": "GT-06",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver",
+      "effects": "Card closed \"✅ Approved by @X.\"; pull request merged; baseline recorded; next step starts; channel line \"<step> approved · the next step is starting\"",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Click Approve",
+        "feedback": "Card shows Approved; the next stage starts and the stage tracker moves"
+      }
+    },
+    {
+      "id": "TR-GT-06",
+      "from": "GT-02",
+      "to": "GT-05",
+      "kind": "valid",
+      "trigger": "Approve, not the last of several required",
+      "actor": "Approver",
+      "effects": "Approval comment only",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Click Approve (policy all, not last)",
+        "feedback": "Your decision shown; others pending"
+      }
+    },
+    {
+      "id": "TR-GT-07",
+      "from": "GT-04",
+      "to": "GT-07",
+      "kind": "valid",
+      "trigger": "Enter a revision reason",
+      "actor": "Approver",
+      "effects": "Card closed: \"↩️ Closed. Revision requested by @X: “note” A new card follows when the agent has revised it.\"; decision recorded in gate_cards and on the pull request; channel line \"sent back for revision\"",
+      "web": {
+        "status": "partial",
+        "element": "Reason dialog",
+        "interaction": "Submit reason",
+        "feedback": "Card closed with the reason; a new round follows",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-GT-08",
+      "from": "GT-04",
+      "to": "GT-08",
+      "kind": "valid",
+      "trigger": "Enter a reject reason",
+      "actor": "Approver",
+      "effects": "PR closed",
+      "web": {
+        "status": "missing",
+        "element": "Reject dialog (new)",
+        "interaction": "Submit reason after confirming",
+        "feedback": "Project shows Rejected, nothing merged",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-GT-09",
+      "from": "GT-02",
+      "to": "GT-09",
+      "kind": "valid",
+      "trigger": "Click on a card whose PR head moved",
+      "actor": "Approver",
+      "effects": "A new card replaces it; nothing decided",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Click on a card whose pull request moved",
+        "feedback": "Card replaced by a new round",
+        "discrepancy": "D8"
+      }
+    },
+    {
+      "id": "TR-HP-01",
+      "from": "PH-0",
+      "to": "PH-0",
+      "kind": "valid",
+      "trigger": "@karant.ai /help at the top level",
+      "actor": "Member",
+      "effects": "Private answer: organization, role, workflows, how to start",
+      "web": {
+        "status": "partial",
+        "element": "Home page and Waiting on You",
+        "interaction": "Open the app",
+        "feedback": "Projects and what waits for you",
+        "discrepancy": "D10"
+      }
+    },
+    {
+      "id": "TR-HP-02",
+      "from": "SU-03",
+      "to": "SU-03",
+      "kind": "valid",
+      "trigger": "@karant.ai /help in a setup thread",
+      "actor": "Member",
+      "effects": "Private answer naming the step and who may continue",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "\"Who may continue\" line on the setup step",
+        "discrepancy": "D10"
+      }
+    },
+    {
+      "id": "TR-X-01",
+      "from": "SU-03",
+      "to": "SU-03",
+      "kind": "prohibited",
+      "trigger": "A member whose role lacks project.create presses a setup card",
+      "actor": "Member without project.create",
+      "effects": "Refused privately; nothing changes",
+      "web": {
+        "status": "missing",
+        "element": "New project button",
+        "interaction": "—",
+        "feedback": "Hidden, or disabled with the reason; the server refuses",
+        "discrepancy": "D7"
+      }
+    },
+    {
+      "id": "TR-X-02",
+      "from": "SU-00",
+      "to": "SU-00",
+      "kind": "prohibited",
+      "trigger": "Someone presses another person's menu card",
+      "actor": "Any other member",
+      "effects": "\"Only @X can answer this card…\"",
+      "web": {
+        "status": "server-only",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "No shared menu cards on the web: each person has their own screen"
+      }
+    },
+    {
+      "id": "TR-X-03",
+      "from": "SU-11",
+      "to": "SU-11",
+      "kind": "prohibited",
+      "trigger": "A second click on Create project",
+      "actor": "Anyone",
+      "effects": "\"already being created\"; one repository",
+      "web": {
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Second click on Create",
+        "feedback": "Create disabled while creating; the server refuses a duplicate",
+        "reason": "Server-side idempotency still needed"
+      }
+    },
+    {
+      "id": "TR-X-04",
+      "from": "SU-07",
+      "to": "SU-07",
+      "kind": "prohibited",
+      "trigger": "Done or Create while nobody may approve TOR",
+      "actor": "Member",
+      "effects": "Refused privately: \"Nobody is allowed to approve TOR, the first step. Allow it for someone on the team first: without it the project stops at its first approval.\"",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx) (Team step)",
+        "interaction": "Next",
+        "feedback": "Inline error: nobody may approve the first step",
+        "discrepancy": "D6"
+      }
+    },
+    {
+      "id": "TR-X-05",
+      "from": "SU-08",
+      "to": "SU-08",
+      "kind": "prohibited",
+      "trigger": "Allow Closure for a non-PM",
+      "actor": "Member",
+      "effects": "No tick offered (🔒 PM only); stored stages refused",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx) (Team step)",
+        "interaction": "—",
+        "feedback": "Locked tick with \"PM only\"",
+        "discrepancy": "D6"
+      }
+    },
+    {
+      "id": "TR-X-06",
+      "from": "GT-02",
+      "to": "GT-02",
+      "kind": "prohibited",
+      "trigger": "Approve before the checks pass",
+      "actor": "Approver",
+      "effects": "Only the explaining button; the server also refuses",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Approve not offered until checks pass; the server refuses",
+        "discrepancy": "D2"
+      }
+    },
+    {
+      "id": "TR-X-07",
+      "from": "GT-02",
+      "to": "GT-02",
+      "kind": "prohibited",
+      "trigger": "Someone who is not an approver presses a decision",
+      "actor": "Member not named for the step",
+      "effects": "Refused privately; nothing recorded",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Decision buttons not shown (canDecide false); the server refuses",
+        "discrepancy": "D6",
+        "reason": "Matches once D6 is implemented"
+      }
+    },
+    {
+      "id": "TR-X-08",
+      "from": "GT-02",
+      "to": "GT-02",
+      "kind": "prohibited",
+      "trigger": "The same decision clicked twice",
+      "actor": "Approver",
+      "effects": "Replay: one decision, one notice",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Double-click a decision",
+        "feedback": "Buttons disabled while sending; no idempotency key",
+        "discrepancy": "D8"
+      }
+    },
+    {
+      "id": "TR-X-14",
+      "from": "ST-CLS-03",
+      "to": "ST-CLS-03",
+      "kind": "prohibited",
+      "trigger": "Approve on the Closure card by a non-PM",
+      "actor": "SA, AE or Dev",
+      "effects": "Refused privately",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Decision buttons not shown for non-PMs (canDecide false)",
+        "discrepancy": "D6",
+        "reason": "Matches once D6 is implemented"
+      }
+    },
+    {
+      "id": "TR-SU-28",
+      "from": "SU-03",
+      "to": "PH-X",
+      "kind": "valid",
+      "trigger": "Cancel setup on the step-2 workflow card",
+      "actor": "Member with project.create",
+      "effects": "Setup row cancelled; card replaced by \"Setup cancelled by @X. Nothing was created.\"; channel message says the setup was cancelled",
+      "web": {
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Cancel / leave the wizard",
+        "feedback": "Nothing is created (the wizard stores nothing before Create)"
+      }
+    },
+    {
+      "id": "TR-AR-12",
+      "from": "AR-02",
+      "to": "AR-08",
+      "kind": "failure",
+      "trigger": "The run's session cannot tell which project and workflow it is for",
+      "actor": "Agent harness",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "run.updated event",
+        "feedback": "\"Stopped before doing any work\" with Try again",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-AR-13",
+      "from": "AR-08",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Try again, or reply \"continue\"",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Try again",
+        "feedback": "Run continues",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-X-16",
+      "from": "GT-06",
+      "to": "GT-10",
+      "kind": "prohibited",
+      "trigger": "A decision pressed on a card that was decided or replaced",
+      "actor": "Anyone",
+      "effects": "Refused privately; nothing recorded (#394)",
+      "web": {
+        "status": "partial",
+        "element": "Toast (sonner)",
+        "interaction": "Decision on a closed card",
+        "feedback": "Generic conflict toast",
+        "discrepancy": "D8"
+      }
+    },
+    {
+      "id": "TR-X-17",
+      "from": "GT-02",
+      "to": "GT-10",
+      "kind": "prohibited",
+      "trigger": "A decision pressed on a card with no karant.ai record (posted before 9 Dec)",
+      "actor": "Anyone",
+      "effects": "Refused privately; nothing recorded (#394)",
+      "web": {
+        "status": "server-only",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Cards from before 9 Dec exist only in Slack"
+      }
+    },
+    {
+      "id": "TR-X-18",
+      "from": "GT-02",
+      "to": "GT-02",
+      "kind": "prohibited",
+      "trigger": "A typed message in the thread while an approval card waits",
+      "actor": "Anyone",
+      "effects": "Held; told privately: \"This step is waiting for your decision on pull request #N, so this message was not passed to the agent and changed nothing. Use the buttons on its card…\" (#395)",
+      "web": {
+        "status": "missing",
+        "element": "Conversation composer (new)",
+        "interaction": "—",
+        "feedback": "Composer disabled while a card waits, with the reason",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-TOR-01",
+      "from": "SU-13",
+      "to": "ST-TOR-01",
+      "kind": "valid",
+      "trigger": "Project created on ISO: the TOR step starts at once",
+      "actor": "System",
+      "guards": "Input kind TOR; the TOR agent always starts",
+      "effects": "The tor agent's session starts; a run status message; binding record",
+      "fail": "ST-TOR-08",
+      "web": {
+        "status": "partial",
+        "element": "Stage Intake (/projects/:id/stages/intake) → stage tracker",
+        "interaction": "stage.updated event",
+        "feedback": "The stage becomes active and its run starts",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "TR-TOR-02",
+      "from": "ST-TOR-01",
+      "to": "ST-TOR-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "web": {
+        "status": "partial",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "message.created event",
+        "feedback": "The agent's reply",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-TOR-03",
+      "from": "ST-TOR-02",
+      "to": "ST-TOR-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Conversation composer (new)",
+        "interaction": "Reply to the agent",
+        "feedback": "The run continues",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-TOR-04",
+      "from": "ST-TOR-01",
+      "to": "ST-TOR-03",
+      "kind": "valid",
+      "trigger": "The agent calls create_tor_pull_request and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\"",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "Review card appears; Waiting on You lists it for reviewers"
+      }
+    },
+    {
+      "id": "TR-TOR-05",
+      "from": "ST-TOR-03",
+      "to": "ST-TOR-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of TOR",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01",
+      "web": {
+        "status": "partial",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Request revision (today: Reject) with a reason",
+        "feedback": "Card closed with the reason",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-TOR-06",
+      "from": "ST-TOR-04",
+      "to": "ST-TOR-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "A new round card, with changes since the last round highlighted"
+      }
+    },
+    {
+      "id": "TR-TOR-07",
+      "from": "ST-TOR-03",
+      "to": "ST-TOR-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of TOR (PM, SA or AE)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the tor baseline in project.yaml; Project plan starts",
+      "fail": "ST-TOR-06",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve",
+        "feedback": "Card Approved"
+      }
+    },
+    {
+      "id": "TR-TOR-08",
+      "from": "ST-TOR-05",
+      "to": "ST-TOR-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "stage.updated event",
+        "feedback": "\"Recording blocked\" on the card",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "TR-TOR-09",
+      "from": "ST-TOR-03",
+      "to": "ST-TOR-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of TOR",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops",
+      "web": {
+        "status": "missing",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Reject dialog (new)",
+        "interaction": "Reject with a reason, after confirming",
+        "feedback": "Project stops; nothing merged",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-PLN-01",
+      "from": "ST-TOR-05",
+      "to": "ST-PLN-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the TOR baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The project-planner agent's session starts; a run status message; binding record",
+      "fail": "ST-TOR-06",
+      "web": {
+        "status": "partial",
+        "element": "Stage Planning (/projects/:id/stages/planning) → stage tracker",
+        "interaction": "stage.updated event",
+        "feedback": "The stage becomes active and its run starts",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "TR-PLN-02",
+      "from": "ST-PLN-01",
+      "to": "ST-PLN-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "web": {
+        "status": "partial",
+        "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "message.created event",
+        "feedback": "The agent's reply",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-PLN-03",
+      "from": "ST-PLN-02",
+      "to": "ST-PLN-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "Stage Planning (/projects/:id/stages/planning) → Conversation composer (new)",
+        "interaction": "Reply to the agent",
+        "feedback": "The run continues",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-PLN-04",
+      "from": "ST-PLN-01",
+      "to": "ST-PLN-03",
+      "kind": "valid",
+      "trigger": "The agent calls create_project_plan_pull_request and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\"",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "Review card appears; Waiting on You lists it for reviewers"
+      }
+    },
+    {
+      "id": "TR-PLN-05",
+      "from": "ST-PLN-03",
+      "to": "ST-PLN-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Project plan",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01",
+      "web": {
+        "status": "partial",
+        "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Request revision (today: Reject) with a reason",
+        "feedback": "Card closed with the reason",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-PLN-06",
+      "from": "ST-PLN-04",
+      "to": "ST-PLN-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "A new round card, with changes since the last round highlighted"
+      }
+    },
+    {
+      "id": "TR-PLN-07",
+      "from": "ST-PLN-03",
+      "to": "ST-PLN-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Project plan (PM, SA or AE)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the pln baseline in project.yaml; Requirements (SRS) starts",
+      "fail": "ST-PLN-06",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve",
+        "feedback": "Card Approved"
+      }
+    },
+    {
+      "id": "TR-PLN-08",
+      "from": "ST-PLN-05",
+      "to": "ST-PLN-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "stage.updated event",
+        "feedback": "\"Recording blocked\" on the card",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "TR-SRS-01",
+      "from": "ST-PLN-05",
+      "to": "ST-SRS-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the Project plan baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The specification agent's session starts; a run status message; binding record",
+      "fail": "ST-PLN-06",
+      "web": {
+        "status": "partial",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → stage tracker",
+        "interaction": "stage.updated event",
+        "feedback": "The stage becomes active and its run starts",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "TR-SRS-02",
+      "from": "ST-SRS-01",
+      "to": "ST-SRS-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "web": {
+        "status": "partial",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "message.created event",
+        "feedback": "The agent's reply",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-SRS-03",
+      "from": "ST-SRS-02",
+      "to": "ST-SRS-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation composer (new)",
+        "interaction": "Reply to the agent",
+        "feedback": "The run continues",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-SRS-04",
+      "from": "ST-SRS-01",
+      "to": "ST-SRS-03",
+      "kind": "valid",
+      "trigger": "The agent calls run_srs_unit and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\"",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "Review card appears; Waiting on You lists it for reviewers"
+      }
+    },
+    {
+      "id": "TR-SRS-05",
+      "from": "ST-SRS-03",
+      "to": "ST-SRS-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Requirements (SRS)",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01",
+      "web": {
+        "status": "partial",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Request revision (today: Reject) with a reason",
+        "feedback": "Card closed with the reason",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-SRS-06",
+      "from": "ST-SRS-04",
+      "to": "ST-SRS-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "A new round card, with changes since the last round highlighted"
+      }
+    },
+    {
+      "id": "TR-SRS-07",
+      "from": "ST-SRS-03",
+      "to": "ST-SRS-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Requirements (SRS) (PM, SA or AE (never Dev))",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the srs baseline in project.yaml; Architecture starts",
+      "fail": "ST-SRS-06",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve",
+        "feedback": "Card Approved"
+      }
+    },
+    {
+      "id": "TR-SRS-08",
+      "from": "ST-SRS-05",
+      "to": "ST-SRS-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "stage.updated event",
+        "feedback": "\"Recording blocked\" on the card",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "TR-SRS-09",
+      "from": "ST-SRS-03",
+      "to": "ST-SRS-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of Requirements (SRS)",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops",
+      "web": {
+        "status": "missing",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Reject dialog (new)",
+        "interaction": "Reject with a reason, after confirming",
+        "feedback": "Project stops; nothing merged",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-ARC-01",
+      "from": "ST-SRS-05",
+      "to": "ST-ARC-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the Requirements (SRS) baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The architecture agent's session starts; a run status message; binding record",
+      "fail": "ST-SRS-06",
+      "web": {
+        "status": "partial",
+        "element": "Stage Design (/projects/:id/stages/design) → stage tracker",
+        "interaction": "stage.updated event",
+        "feedback": "The stage becomes active and its run starts",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "TR-ARC-02",
+      "from": "ST-ARC-01",
+      "to": "ST-ARC-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "web": {
+        "status": "partial",
+        "element": "Stage Design (/projects/:id/stages/design) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "message.created event",
+        "feedback": "The agent's reply",
+        "discrepancy": "D4",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "TR-ARC-03",
+      "from": "ST-ARC-02",
+      "to": "ST-ARC-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "Stage Design (/projects/:id/stages/design) → Conversation composer (new)",
+        "interaction": "Reply to the agent",
+        "feedback": "The run continues",
+        "discrepancy": "D4",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "TR-ARC-04",
+      "from": "ST-ARC-01",
+      "to": "ST-ARC-03",
+      "kind": "valid",
+      "trigger": "The agent calls run_architecture_unit and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\"",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "Review card appears; Waiting on You lists it for reviewers",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "TR-ARC-05",
+      "from": "ST-ARC-03",
+      "to": "ST-ARC-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Architecture",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01",
+      "web": {
+        "status": "partial",
+        "element": "Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Request revision (today: Reject) with a reason",
+        "feedback": "Card closed with the reason",
+        "discrepancy": "D1",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "TR-ARC-06",
+      "from": "ST-ARC-04",
+      "to": "ST-ARC-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "A new round card, with changes since the last round highlighted",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "TR-ARC-07",
+      "from": "ST-ARC-03",
+      "to": "ST-ARC-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Architecture (PM or SA)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the arc baseline in project.yaml; Feature-issue plan starts",
+      "fail": "ST-ARC-06",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve",
+        "feedback": "Card Approved",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "TR-ARC-08",
+      "from": "ST-ARC-05",
+      "to": "ST-ARC-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "Stage Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "stage.updated event",
+        "feedback": "\"Recording blocked\" on the card",
+        "discrepancy": "D11",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "TR-ARC-09",
+      "from": "ST-ARC-03",
+      "to": "ST-ARC-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of Architecture",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops",
+      "web": {
+        "status": "missing",
+        "element": "Stage Design (/projects/:id/stages/design) → Reject dialog (new)",
+        "interaction": "Reject with a reason, after confirming",
+        "feedback": "Project stops; nothing merged",
+        "discrepancy": "D1",
+        "reason": "the web's Design is a prototype, not an Architecture document (ISO-2)"
+      }
+    },
+    {
+      "id": "TR-ISS-01",
+      "from": "ST-ARC-05",
+      "to": "ST-ISS-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the Architecture baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The planning agent's session starts; a run status message; binding record",
+      "fail": "ST-ARC-06",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-ISS-02",
+      "from": "ST-ISS-01",
+      "to": "ST-ISS-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-ISS-03",
+      "from": "ST-ISS-02",
+      "to": "ST-ISS-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-ISS-04",
+      "from": "ST-ISS-01",
+      "to": "ST-ISS-03",
+      "kind": "valid",
+      "trigger": "The agent calls create_issue_plan_pull_request and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\"",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-ISS-05",
+      "from": "ST-ISS-03",
+      "to": "ST-ISS-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Feature-issue plan",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-ISS-06",
+      "from": "ST-ISS-04",
+      "to": "ST-ISS-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-ISS-07",
+      "from": "ST-ISS-03",
+      "to": "ST-ISS-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Feature-issue plan (PM or Dev)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the iss baseline in project.yaml; Build starts",
+      "fail": "ST-ISS-06",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-ISS-08",
+      "from": "ST-ISS-05",
+      "to": "ST-ISS-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-ISS-09",
+      "from": "ST-ISS-03",
+      "to": "ST-ISS-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of Feature-issue plan",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-BLD-01",
+      "from": "ST-ISS-08",
+      "to": "ST-BLD-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the Feature-issue plan baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The implementation agent's session starts; a run status message; binding record",
+      "fail": "ST-ISS-06",
+      "web": {
+        "status": "partial",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → stage tracker",
+        "interaction": "stage.updated event",
+        "feedback": "The stage becomes active and its run starts",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "TR-BLD-02",
+      "from": "ST-BLD-01",
+      "to": "ST-BLD-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "web": {
+        "status": "partial",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "message.created event",
+        "feedback": "The agent's reply",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-BLD-03",
+      "from": "ST-BLD-02",
+      "to": "ST-BLD-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation composer (new)",
+        "interaction": "Reply to the agent",
+        "feedback": "The run continues",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-BLD-04",
+      "from": "ST-BLD-01",
+      "to": "ST-BLD-03",
+      "kind": "valid",
+      "trigger": "The agent calls open_reviewed_build and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\"",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "Review card appears; Waiting on You lists it for reviewers"
+      }
+    },
+    {
+      "id": "TR-BLD-05",
+      "from": "ST-BLD-03",
+      "to": "ST-BLD-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Build",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01",
+      "web": {
+        "status": "partial",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Request revision (today: Reject) with a reason",
+        "feedback": "Card closed with the reason",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-BLD-06",
+      "from": "ST-BLD-04",
+      "to": "ST-BLD-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "A new round card, with changes since the last round highlighted"
+      }
+    },
+    {
+      "id": "TR-BLD-07",
+      "from": "ST-BLD-03",
+      "to": "ST-BLD-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Build (PM or Dev)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the bld baseline in project.yaml; Testing starts",
+      "fail": "ST-BLD-06",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve",
+        "feedback": "Card Approved"
+      }
+    },
+    {
+      "id": "TR-BLD-08",
+      "from": "ST-BLD-05",
+      "to": "ST-BLD-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "stage.updated event",
+        "feedback": "\"Recording blocked\" on the card",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "TR-BLD-09",
+      "from": "ST-BLD-03",
+      "to": "ST-BLD-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of Build",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops",
+      "web": {
+        "status": "missing",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Reject dialog (new)",
+        "interaction": "Reject with a reason, after confirming",
+        "feedback": "Project stops; nothing merged",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-TST-01",
+      "from": "ST-BLD-05",
+      "to": "ST-TST-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the Build baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The tester agent's session starts; a run status message; binding record",
+      "fail": "ST-BLD-06",
+      "web": {
+        "status": "partial",
+        "element": "Stage Testing (/projects/:id/stages/testing) → stage tracker",
+        "interaction": "stage.updated event",
+        "feedback": "The stage becomes active and its run starts",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "TR-TST-02",
+      "from": "ST-TST-01",
+      "to": "ST-TST-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "web": {
+        "status": "partial",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "message.created event",
+        "feedback": "The agent's reply",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-TST-03",
+      "from": "ST-TST-02",
+      "to": "ST-TST-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation composer (new)",
+        "interaction": "Reply to the agent",
+        "feedback": "The run continues",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-TST-04",
+      "from": "ST-TST-01",
+      "to": "ST-TST-03",
+      "kind": "valid",
+      "trigger": "The agent calls open_verified_test_pull_request and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\"",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "Review card appears; Waiting on You lists it for reviewers"
+      }
+    },
+    {
+      "id": "TR-TST-05",
+      "from": "ST-TST-03",
+      "to": "ST-TST-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Testing",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01",
+      "web": {
+        "status": "partial",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Request revision (today: Reject) with a reason",
+        "feedback": "Card closed with the reason",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-TST-06",
+      "from": "ST-TST-04",
+      "to": "ST-TST-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "A new round card, with changes since the last round highlighted"
+      }
+    },
+    {
+      "id": "TR-TST-07",
+      "from": "ST-TST-03",
+      "to": "ST-TST-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Testing (PM or Dev)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the tst baseline in project.yaml; User acceptance (UAT) starts",
+      "fail": "ST-TST-06",
+      "web": {
+        "status": "mapped",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve",
+        "feedback": "Card Approved"
+      }
+    },
+    {
+      "id": "TR-TST-08",
+      "from": "ST-TST-05",
+      "to": "ST-TST-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "stage.updated event",
+        "feedback": "\"Recording blocked\" on the card",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "TR-TST-09",
+      "from": "ST-TST-03",
+      "to": "ST-TST-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of Testing",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops",
+      "web": {
+        "status": "missing",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Reject dialog (new)",
+        "interaction": "Reject with a reason, after confirming",
+        "feedback": "Project stops; nothing merged",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-UAT-01",
+      "from": "ST-TST-05",
+      "to": "ST-UAT-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the Testing baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The acceptance agent's session starts; a run status message; binding record",
+      "fail": "ST-TST-06",
+      "web": {
+        "status": "partial",
+        "element": "Stage UAT (/projects/:id/stages/uat) → stage tracker",
+        "interaction": "stage.updated event",
+        "feedback": "The stage becomes active and its run starts",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "TR-UAT-02",
+      "from": "ST-UAT-01",
+      "to": "ST-UAT-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "web": {
+        "status": "partial",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → status message (message-item.tsx)",
+        "interaction": "message.created event",
+        "feedback": "The agent's reply",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-UAT-03",
+      "from": "ST-UAT-02",
+      "to": "ST-UAT-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Conversation composer (new)",
+        "interaction": "Reply to the agent",
+        "feedback": "The run continues",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-UAT-04",
+      "from": "ST-UAT-01",
+      "to": "ST-UAT-03",
+      "kind": "valid",
+      "trigger": "The agent calls create_uat_pull_request and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\"",
+      "web": {
+        "status": "mapped",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "Review card appears; Waiting on You lists it for reviewers"
+      }
+    },
+    {
+      "id": "TR-UAT-05",
+      "from": "ST-UAT-03",
+      "to": "ST-UAT-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of User acceptance (UAT)",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01",
+      "web": {
+        "status": "partial",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Request revision (today: Reject) with a reason",
+        "feedback": "Card closed with the reason",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-UAT-06",
+      "from": "ST-UAT-04",
+      "to": "ST-UAT-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent",
+      "web": {
+        "status": "mapped",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "A new round card, with changes since the last round highlighted"
+      }
+    },
+    {
+      "id": "TR-UAT-07",
+      "from": "ST-UAT-03",
+      "to": "ST-UAT-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of User acceptance (UAT) (any role)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the uat baseline in project.yaml; Release starts",
+      "fail": "ST-UAT-06",
+      "web": {
+        "status": "mapped",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve",
+        "feedback": "Card Approved"
+      }
+    },
+    {
+      "id": "TR-UAT-08",
+      "from": "ST-UAT-05",
+      "to": "ST-UAT-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "stage.updated event",
+        "feedback": "\"Recording blocked\" on the card",
+        "discrepancy": "D11"
+      }
+    },
+    {
+      "id": "TR-UAT-09",
+      "from": "ST-UAT-03",
+      "to": "ST-UAT-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of User acceptance (UAT)",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops",
+      "web": {
+        "status": "missing",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Reject dialog (new)",
+        "interaction": "Reject with a reason, after confirming",
+        "feedback": "Project stops; nothing merged",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-REL-01",
+      "from": "ST-UAT-05",
+      "to": "ST-REL-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the User acceptance (UAT) baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The release agent's session starts; a run status message; binding record",
+      "fail": "ST-UAT-06",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-REL-02",
+      "from": "ST-REL-01",
+      "to": "ST-REL-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-REL-03",
+      "from": "ST-REL-02",
+      "to": "ST-REL-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-REL-04",
+      "from": "ST-REL-01",
+      "to": "ST-REL-03",
+      "kind": "valid",
+      "trigger": "The agent calls create_release_pull_request and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\"",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-REL-05",
+      "from": "ST-REL-03",
+      "to": "ST-REL-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Release",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-REL-06",
+      "from": "ST-REL-04",
+      "to": "ST-REL-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-REL-07",
+      "from": "ST-REL-03",
+      "to": "ST-REL-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Release (PM, SA, AE or Dev)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the rel baseline in project.yaml; Closure starts",
+      "fail": "ST-REL-06",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-REL-08",
+      "from": "ST-REL-05",
+      "to": "ST-REL-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-REL-09",
+      "from": "ST-REL-03",
+      "to": "ST-REL-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of Release",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-CLS-01",
+      "from": "ST-REL-05",
+      "to": "ST-CLS-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the Release baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step in the ISO order is this one",
+      "effects": "The closure agent's session starts; a run status message; binding record",
+      "fail": "ST-REL-06",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-CLS-02",
+      "from": "ST-CLS-01",
+      "to": "ST-CLS-02",
+      "kind": "failure",
+      "trigger": "The step's tool refuses to open a pull request",
+      "actor": "Agent",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-CLS-03",
+      "from": "ST-CLS-02",
+      "to": "ST-CLS-01",
+      "kind": "valid",
+      "trigger": "A reply in the thread",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-CLS-04",
+      "from": "ST-CLS-01",
+      "to": "ST-CLS-03",
+      "kind": "valid",
+      "trigger": "The agent calls create_closure_pull_request and it passes",
+      "actor": "Agent",
+      "effects": "Step-run branch and pull request; gate brief; draft PDF posted (\"For your decision: <title> (draft PDF)\"); card posted and registered; channel line \"<Step> · waiting for approval. Next to act: @approvers.\"",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-CLS-05",
+      "from": "ST-CLS-03",
+      "to": "ST-CLS-04",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Closure",
+      "guards": "Card open and registered",
+      "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
+      "fail": "ST-REV-01",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-CLS-06",
+      "from": "ST-CLS-04",
+      "to": "ST-CLS-03",
+      "kind": "valid",
+      "trigger": "The agent revises: a new commit on the same pull request, then a new card",
+      "actor": "Agent",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-CLS-07",
+      "from": "ST-CLS-03",
+      "to": "ST-CLS-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Closure (PM only)",
+      "guards": "Mandatory checks passed; no open items due by this gate; card open and registered",
+      "effects": "Signed decision comment; pull request merged; recording pull request sets the cls baseline in project.yaml; no next step",
+      "fail": "ST-CLS-06",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-CLS-08",
+      "from": "ST-CLS-05",
+      "to": "ST-CLS-06",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-CLS-09",
+      "from": "ST-CLS-03",
+      "to": "ST-CLS-07",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver of Closure",
+      "effects": "Signed decision comment; pull request closed; nothing merged; the project stops",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-TOR-10",
+      "from": "SU-13",
+      "to": "ST-TOR-08",
+      "kind": "failure",
+      "trigger": "The TOR agent's session cannot be started",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "—",
+        "feedback": "\"The first step did not start\" with Try again",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-TOR-11",
+      "from": "ST-TOR-08",
+      "to": "ST-TOR-01",
+      "kind": "valid",
+      "trigger": "A mention in the thread",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Try again",
+        "feedback": "The run starts",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-TOR-12",
+      "from": "ST-TOR-01",
+      "to": "ST-TOR-09",
+      "kind": "valid",
+      "trigger": "The agent asks a question",
+      "actor": "Agent",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → question card (question-card.tsx)",
+        "interaction": "question.updated event",
+        "feedback": "Question card appears"
+      }
+    },
+    {
+      "id": "TR-TOR-13",
+      "from": "ST-TOR-09",
+      "to": "ST-TOR-01",
+      "kind": "valid",
+      "trigger": "An answer (button or typed)",
+      "actor": "Project member (thread.reply)",
+      "effects": "Decision log entry; TOR elicitation log entry; the open-items register resolved where it applies",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → question card (question-card.tsx)",
+        "interaction": "Choose an option or type the answer; Submit",
+        "feedback": "Card shows the answer; the run continues"
+      }
+    },
+    {
+      "id": "TR-PLN-10",
+      "from": "ST-PLN-01",
+      "to": "ST-PLN-07",
+      "kind": "valid",
+      "trigger": "The planner asks for final figures",
+      "actor": "Agent",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → question card (question-card.tsx)",
+        "interaction": "question.updated event",
+        "feedback": "Question card assigned to the pinned approver"
+      }
+    },
+    {
+      "id": "TR-PLN-11",
+      "from": "ST-PLN-07",
+      "to": "ST-PLN-01",
+      "kind": "valid",
+      "trigger": "The pinned approver answers",
+      "actor": "Platform's pinned approver",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → question card (question-card.tsx)",
+        "interaction": "The assigned approver submits",
+        "feedback": "Card shows the answer; the run continues"
+      }
+    },
+    {
+      "id": "TR-PLN-09",
+      "from": "ST-PLN-03",
+      "to": "ST-PLN-08",
+      "kind": "valid",
+      "trigger": "Reject draft with a reason",
+      "actor": "Approver of Project plan",
+      "effects": "Decision comment; pull request closed; the planner is expected to make a fresh attempt (not triggered: suspected gap)",
+      "web": {
+        "status": "missing",
+        "element": "Reject draft dialog (new)",
+        "interaction": "Reject draft with a reason",
+        "feedback": "Card closed; a new draft follows",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-ISS-10",
+      "from": "ST-ISS-05",
+      "to": "ST-ISS-08",
+      "kind": "valid",
+      "trigger": "Gate chain after the plan is recorded",
+      "actor": "System",
+      "effects": "GitHub issues ISS-nnn; Vercel project iso-<id> when UAT hosting is Vercel; Neon project with production and preview branches; DATABASE_URL set on Vercel",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-BLD-10",
+      "from": "ST-BLD-03",
+      "to": "ST-BLD-08",
+      "kind": "valid",
+      "trigger": "The card was posted without an independent review",
+      "actor": "Reviewer agent",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "Card without a review line; no follow-up review message",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-BLD-11",
+      "from": "ST-BLD-09",
+      "to": "ST-BLD-03",
+      "kind": "valid",
+      "trigger": "The defect-fix build opens its pull request",
+      "actor": "Agent",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "Card for the defect-fix round",
+        "discrepancy": "D12"
+      }
+    },
+    {
+      "id": "TR-TST-10",
+      "from": "ST-TST-01",
+      "to": "ST-TST-08",
+      "kind": "valid",
+      "trigger": "The tests are written and run; the pull request waits for browser verification",
+      "actor": "Agent",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "run.updated event",
+        "feedback": "\"Waiting for browser verification\"",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-TST-11",
+      "from": "ST-TST-08",
+      "to": "ST-TST-03",
+      "kind": "valid",
+      "trigger": "Verification finishes or 30 minutes pass",
+      "actor": "Agent",
+      "effects": "The card shows the verification result, or that it was still running",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "Card shows the verification result, or that it was still running",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-TST-12",
+      "from": "ST-TST-03",
+      "to": "ST-TST-09",
+      "kind": "valid",
+      "trigger": "Approve while the report has open major or critical defects",
+      "actor": "Approver of Testing",
+      "effects": "Recording pull request marks Build and Testing as needs-review",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve with open defects",
+        "feedback": "\"Approved with open defects; a fix build runs next\"",
+        "discrepancy": "D12"
+      }
+    },
+    {
+      "id": "TR-TST-13",
+      "from": "ST-TST-09",
+      "to": "ST-BLD-09",
+      "kind": "valid",
+      "trigger": "Gate chain starts a defect-fix build",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "Stage tracker",
+        "interaction": "stage.updated event",
+        "feedback": "Implementation active again for a fix round",
+        "discrepancy": "D12"
+      }
+    },
+    {
+      "id": "TR-UAT-10",
+      "from": "ST-UAT-01",
+      "to": "ST-UAT-08",
+      "kind": "valid",
+      "trigger": "The agent asks for the walkthrough link and sign-in",
+      "actor": "Agent",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → question card (question-card.tsx)",
+        "interaction": "question.updated event",
+        "feedback": "Question card asking for the walkthrough link and sign-in"
+      }
+    },
+    {
+      "id": "TR-UAT-11",
+      "from": "ST-UAT-08",
+      "to": "ST-UAT-01",
+      "kind": "valid",
+      "trigger": "An answer",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → question card (question-card.tsx)",
+        "interaction": "Submit the answer",
+        "feedback": "Card shows the answer; the run continues"
+      }
+    },
+    {
+      "id": "TR-REL-10",
+      "from": "ST-REL-05",
+      "to": "ST-REL-08",
+      "kind": "valid",
+      "trigger": "Release approved with release hosting on Vercel",
+      "actor": "System",
+      "effects": "ISO_RELEASED_SHA set; production deployment of the approved commit",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-CLS-10",
+      "from": "ST-CLS-01",
+      "to": "ST-CLS-08",
+      "kind": "valid",
+      "trigger": "The agent asks for the production link",
+      "actor": "Agent",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-CLS-11",
+      "from": "ST-CLS-08",
+      "to": "ST-CLS-01",
+      "kind": "valid",
+      "trigger": "An answer",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-CLS-12",
+      "from": "ST-CLS-05",
+      "to": "PH-5",
+      "kind": "valid",
+      "trigger": "Gate chain after the closure baseline is recorded",
+      "actor": "System",
+      "effects": "No next step; completion notice",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
+      }
+    },
+    {
+      "id": "TR-HP-03",
+      "from": "GT-02",
+      "to": "GT-02",
+      "kind": "valid",
+      "trigger": "@karant.ai /help while a card waits",
+      "actor": "Member",
+      "effects": "Private help: \"ISO workflow · step k of 10: <Step> · waiting for approval\", what the step makes, whether the person may approve (\"You are an approver of this step\" or \"Who can: @…\"), and what happens after Approve",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Reviewer list on the card; missing \"You cannot approve this step. Who can: …\"",
+        "discrepancy": "D10"
+      }
+    },
+    {
+      "id": "TR-HP-04",
+      "from": "AR-02",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "@karant.ai /help while an agent runs",
+      "actor": "Member",
+      "effects": "Private help: the step, \"karant.ai is working\" or \"the run may have stopped\", and what to do",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "—",
+        "feedback": "Stage tracker shows the step",
+        "discrepancy": "D10"
+      }
+    },
+    {
+      "id": "TR-HP-05",
+      "from": "PH-5",
+      "to": "PH-5",
+      "kind": "valid",
+      "trigger": "@karant.ai /help after completion",
+      "actor": "Member",
+      "effects": "\"ISO workflow. Every step is approved; the project is complete. Nothing waits for anyone.\"",
+      "web": {
+        "status": "missing",
+        "element": "Project page (completed)",
+        "interaction": "—",
+        "feedback": "\"Every step is approved; nothing waits for anyone\"",
+        "discrepancy": "D10"
+      }
+    },
+    {
+      "id": "TR-HP-06",
+      "from": "PH-0",
+      "to": "PH-0",
+      "kind": "valid",
+      "trigger": "A top-level mention that does not ask for a project",
+      "actor": "Member",
+      "effects": "Private top-level help, which says how to start a project; nothing starts",
+      "web": {
+        "status": "mapped",
+        "element": "Home page",
+        "interaction": "—",
+        "feedback": "Home explains how to start a project; nothing is created",
+        "reason": "No top-level mention on the web"
+      }
+    },
+    {
+      "id": "TR-TM-01",
+      "from": "AR-02",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "A typed message in a project's thread",
+      "actor": "Project member",
+      "effects": "While an approval card waits: held, and told privately to use the card. While a step's agent runs: passed to that agent. Logged in the decision log.",
+      "web": {
+        "status": "missing",
+        "element": "Conversation composer (new)",
+        "interaction": "Type a message",
+        "feedback": "While a card waits: composer disabled with the reason; while a run is active: sent to the agent",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-X-19",
+      "from": "ST-TOR-03",
+      "to": "ST-TOR-03",
+      "kind": "prohibited",
+      "trigger": "Approve while open items are due by this gate",
+      "actor": "Approver",
+      "effects": "Refused: \"Gate did not record the approval: open items due by the <stage> gate are not resolved: … Answer them in this thread…\"",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve",
+        "feedback": "Approve not offered while open items are due, with the items listed",
+        "discrepancy": "D2"
+      }
+    },
+    {
+      "id": "TR-X-20",
+      "from": "ST-PLN-07",
+      "to": "ST-PLN-07",
+      "kind": "prohibited",
+      "trigger": "A final person-day figure answered by someone other than the pinned approver",
+      "actor": "Anyone else",
+      "effects": "Taken as input, not as a final figure",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → question card (question-card.tsx)",
+        "interaction": "—",
+        "feedback": "Only the assigned person can answer (Question.assigneeIds); others can't submit",
+        "reason": "Slack takes another person's answer as input instead of refusing it. The assignee is the project's Project plan approver (agreed in #15)"
+      }
+    }
+  ]
+}

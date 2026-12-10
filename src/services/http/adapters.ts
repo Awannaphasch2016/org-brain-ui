@@ -173,13 +173,6 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       validateRepository: (repositoryId, role, applicationRepositoryName) =>
         call("POST", "/integrations/github/repositories/validate", { repositoryId, role, applicationRepositoryName }),
     },
-    credentials: {
-      list: (id) => call("GET", `/projects/${enc(id)}/credentials`),
-      listRequirements: (id) => call("GET", `/projects/${enc(id)}/credentials/requirements`),
-      create: (id, input) => call("POST", `/projects/${enc(id)}/credentials`, input),
-      replaceValue: (id, cid, value) => call("PUT", `/projects/${enc(id)}/credentials/${enc(cid)}/value`, { value }),
-      remove: (id, cid) => call("DELETE", `/projects/${enc(id)}/credentials/${enc(cid)}`),
-    },
     handoff: {
       get: (id) => call("GET", `/projects/${enc(id)}/handoff`),
     },

@@ -12,7 +12,6 @@
  */
 import {
   STAGE_KEYS,
-  type AnswerValue,
   type ConversationEvent,
   type Message,
   type ProjectId,
@@ -23,10 +22,10 @@ import {
   type UatScenario,
   type VerificationResult,
 } from "@/domain/types";
-import { emit, getDb, nextId, nowIso, persist, type MockDb, type MockDocument, type MockMessage, type MockQuestion } from "./db";
+import { emit, getDb, nextId, nowIso, persist, type MockDb, type MockDocument, type MockMessage } from "./db";
 import { createDesignModel, type DesignComponent, type DesignModel } from "./design-model";
 import type { EngineState, HandlerName, Step } from "./engine-types";
-import { DOCUMENTS, STAGE_DOCUMENTS, type DocContext } from "./scenario/documents";
+import { DOCUMENTS, STAGE_DOCUMENTS } from "./scenario/documents";
 import { QUESTIONS, REVIEWS } from "./scenario/script";
 import { applicationFiles, cicdFiles } from "./scenario/code";
 import { newEngineState } from "./seed";
@@ -55,18 +54,6 @@ function touchProject(db: MockDb, pid: ProjectId) {
   db.projects[pid].updatedAt = nowIso();
   emitP({ type: "project.updated", projectId: pid });
   emit({ type: "projects.changed" });
-}
-
-/** Required credential names not yet added in Project Settings → Credentials. */
-function missingCredentials(db: MockDb, pid: ProjectId) {
-  const present = new Set(Object.values(db.credentials).filter((c) => c.projectId === pid && c.hasValue).map((c) => c.name));
-  return (db.credentialRequirements[pid] ?? []).filter((r) => !present.has(r.name));
-}
-
-/** Project state the document templates read when a document is drafted. */
-function docContext(db: MockDb, pid: ProjectId): DocContext {
-  const missing = new Set(missingCredentials(db, pid).map((r) => r.name));
-  return { credentials: (db.credentialRequirements[pid] ?? []).map((r) => ({ name: r.name, purpose: r.purpose, added: !missing.has(r.name) })) };
 }
 
 function fill(db: MockDb, pid: ProjectId, text: string) {
@@ -173,7 +160,7 @@ function upsertDocument(db: MockDb, pid: ProjectId, key: string, opts: { locked:
         lockedByAi: opts.locked,
         editable: true,
         folderId: spec.folder,
-        content: fill(db, pid, typeof spec.content === "function" ? spec.content(docContext(db, pid)) : spec.content),
+        content: fill(db, pid, spec.content),
       };
   if (opts.round) doc.changedInRound = opts.round;
   db.documents[id] = doc;
@@ -228,23 +215,6 @@ function createQuestions(db: MockDb, pid: ProjectId, st: EngineState, keys: stri
     ids.push(id);
   });
   return ids;
-}
-
-/**
- * Backend-side validation of answers to scripted questions, applied when an
- * answer is submitted. Returns a bilingual error, or undefined when valid.
- */
-export function validateAnswer(db: MockDb, q: MockQuestion, value: AnswerValue): string | undefined {
-  if (q.specKey === "cicd.credentials" && value.type === "single_choice" && value.optionId === "added") {
-    const missing = missingCredentials(db, q.projectId).map((r) => r.name);
-    if (missing.length) {
-      return L(
-        `ยังไม่พบรายการเหล่านี้: ${missing.join(", ")} กรุณาเพิ่มในตั้งค่าโครงการ → ข้อมูลรับรอง หรือเลือกดำเนินการต่อโดยยังไม่มี`,
-        `These entries don't exist yet: ${missing.join(", ")}. Add them in Project Settings → Credentials, or choose to proceed without them.`,
-      );
-    }
-  }
-  return undefined;
 }
 
 /** Backend-side answer on behalf of a simulated co-member (flagged as simulated). */
@@ -303,13 +273,6 @@ function createReview(db: MockDb, pid: ProjectId, st: EngineState) {
     const evidence = uatScenarios.flatMap((s) => s.evidenceDocumentIds.map(docKeyOf));
     docs.push(...evidence);
     if (st.vars.uat07 !== "excluded") issues.push(L("UAT-07 ยังไม่ได้ทดสอบ (เว็บไซต์จำหน่ายตั๋วของบุคคลภายนอก)", "UAT-07 remains Not Tested (third-party ticketing site)."));
-  }
-  if (stage === "cicd") {
-    verification.push(
-      st.vars.credsDeferred
-        ? { id: "v6", label: L("ข้อมูลรับรองที่จำเป็น", "Required credentials"), outcome: "warning", detail: L("เลื่อนออกไป — ระบุเป็นเงื่อนไขก่อนส่งมอบ", "Deferred — listed as handoff prerequisites") }
-        : { id: "v6", label: L("ข้อมูลรับรองที่จำเป็น", "Required credentials"), outcome: "pass", detail: L("มีรายการครบตามชื่อ ไม่มีการอ่านค่าข้อมูลลับ", "All named entries exist; values not read") },
-    );
   }
 
   const review: Review = {
@@ -943,13 +906,7 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
   "code.cicd": (db, pid) => {
     const files = cicdFiles(db.projects[pid].repositories.application.name);
     files.forEach((f) => (db.code[pid][f.path] = f));
-    db.credentialRequirements[pid] = [
-      { name: "AWS_DEPLOY_ROLE_ARN", purpose: L("บทบาท OIDC ของ GitHub Actions สำหรับเวิร์กโฟลว์ Release", "GitHub Actions OIDC role used by the Release workflow") },
-      { name: "CMS_DATABASE_URL", purpose: L("การเชื่อมต่อฐานข้อมูลจริงของ CMS", "Production database connection for the CMS") },
-      { name: "CMS_SESSION_SECRET", purpose: L("ข้อมูลลับสำหรับลงนามเซสชันของ CMS", "Session signing secret for the CMS") },
-    ];
     emitP({ type: "code.updated", projectId: pid });
-    emitP({ type: "credentials.updated", projectId: pid });
     return [
       {
         t: "say",
@@ -1025,61 +982,17 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
     ];
   },
 
-  "cicd.afterCredentials": (db, pid, st, { questionIds }) => {
-    const a = answerOf(db, questionIds[0]);
-    const missing = missingCredentials(db, pid).map((r) => r.name);
-    const finish: Step[] = [
-      { t: "docs", keys: ["software-configuration", "infra-guide", "dev-setup", "release-prep"] },
-      {
-        t: "say",
-        text: L(
-          "การตรวจสอบ CI ในสภาพแวดล้อมของโรงงานผ่านแล้ว Terraform ผ่านการตรวจสอบแต่ยังไม่ได้ apply — การจัดเตรียมโครงสร้างพื้นฐานและการนำขึ้นใช้งานจริงจะทำหลังการส่งมอบโดยทีมของคุณ",
-          "CI verification in the factory environment passed. Terraform was validated but not applied — provisioning and production deployment happen after handoff under your team's ownership.",
-        ),
-      },
-      { t: "review", key: "cicd" },
-    ];
-    if (a?.type === "single_choice" && a.optionId === "later") {
-      st.vars.credsDeferred = true;
-      const list = missing.join(", ");
-      return [
-        {
-          t: "say",
-          text: L(
-            `ดำเนินการต่อ ${list || "ไม่มีข้อมูลรับรองที่ขาด"} จะถูกระบุเป็นเงื่อนไขก่อนส่งมอบ`,
-            `Proceeding. ${list || "No credentials"} will be listed as handoff prerequisites.`,
-          ),
-        },
-        ...finish,
-      ];
-    }
-    if (missing.length) {
-      const list = missing.join(", ");
-      return [
-        {
-          t: "say",
-          text: L(
-            `ยังไม่พบรายการตามชื่อต่อไปนี้: **${list}** กรุณาเพิ่มในตั้งค่าโครงการ → ข้อมูลรับรอง แล้วยืนยันอีกครั้ง`,
-            `I still cannot find these named entries: **${list}**. Add them in Project Settings → Credentials and confirm again.`,
-          ),
-          refs: [{ kind: "external", targetId: "settings:credentials", label: L("ตั้งค่าโครงการ → ข้อมูลรับรอง", "Project Settings → Credentials") }],
-        },
-        { t: "ask", questions: ["cicd.credentials"], then: "cicd.afterCredentials" },
-      ];
-    }
-    Object.values(db.credentials).filter((c) => c.projectId === pid).forEach((c) => {
-      c.targets = c.targets.map((t) => ({ ...t, status: "configured" }));
-    });
-    emitP({ type: "credentials.updated", projectId: pid });
-    return [
-      {
-        t: "say",
-        kind: "status",
-        text: L("มีข้อมูลรับรองที่จำเป็นครบแล้ว — อัปเดตปลายทางการกำหนดค่าแล้ว (จำลอง)", "All required credential entries exist — configuration targets updated (simulated)"),
-      },
-      ...finish,
-    ];
-  },
+  "cicd.finish": () => [
+    { t: "docs", keys: ["software-configuration", "infra-guide", "dev-setup", "release-prep"] },
+    {
+      t: "say",
+      text: L(
+        "การตรวจสอบ CI ในสภาพแวดล้อมของโรงงานผ่านแล้ว Terraform ผ่านการตรวจสอบแต่ยังไม่ได้ apply — การจัดเตรียมโครงสร้างพื้นฐานและการนำขึ้นใช้งานจริงจะทำหลังการส่งมอบโดยทีมของคุณ",
+        "CI verification in the factory environment passed. Terraform was validated but not applied — provisioning and production deployment happen after handoff under your team's ownership.",
+      ),
+    },
+    { t: "review", key: "cicd" },
+  ],
 
   "rejection.afterClarification": (db, _pid, st, { questionIds }) => {
     const a = answerOf(db, questionIds[0]);
@@ -1173,23 +1086,6 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
           "โหมดจำลอง: บทสนทนานี้เป็นตัวอย่างตามสคริปต์ของโครงการพิพิธภัณฑ์ริมน้ำ ไม่ได้อิงจากข้อมูลนำเข้าของคุณ",
           "Mock mode: this conversation replays the Riverside Museum sample script. It is not based on your inputs.",
         ),
-      },
-    ];
-  },
-
-  /** Names the credentials deferred at Stage 8, which the Handoff Record lists as prerequisites. */
-  "handoff.prerequisites": (db, pid) => {
-    const missing = missingCredentials(db, pid).map((r) => r.name);
-    if (!missing.length) return [];
-    const list = missing.join(", ");
-    return [
-      {
-        t: "say",
-        text: L(
-          `ข้อมูลรับรองที่เลื่อนไว้ในขั้นที่ 8 (**${list}**) ระบุไว้ในบันทึกการส่งมอบหัวข้อ "เงื่อนไขก่อนนำขึ้นใช้งาน" ทีมของคุณต้องเพิ่มรายการเหล่านี้ก่อนสั่งเวิร์กโฟลว์ Release`,
-          `The credentials deferred at Stage 8 (**${list}**) are listed in the Handoff Record under "Prerequisite before deployment". Your team must add them before triggering the Release workflow.`,
-        ),
-        refs: [docRef(pid, "handoff-record")],
       },
     ];
   },
