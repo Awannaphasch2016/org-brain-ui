@@ -50,6 +50,8 @@ Browser ──► Org Brain UI (Next.js) ──► Org Brain API ──► Postg
 
 ## 4. Proposed schema changes in Org Brain
 
+> **Updated by the backend plan in #16 (10 Dec).** Org Brain adds `agent_sessions` and `run_messages` only. The current state is derived from the `project.yaml` register, the open card in `gate_cards` and the latest agent session, not stored in `workflow_runs`. A decision names its card by pull request and head commit instead of `state_version`. History comes from `audit_events`, which gains the transition ID, instead of `run_transitions`. The request and response shapes the web expects are in [`web-api.md`](web-api.md). The table below is the earlier proposal, kept for the reasoning.
+
 | Change | Purpose |
 |---|---|
 | `workflow_runs` (`id`, `project_id`, `workflow`, `state_id`, `state_version`, `home_channel`, timestamps) | One row per run. `state_id` uses the IDs from the state file. `state_version` is bumped on every transition |
