@@ -1,0 +1,31 @@
+{
+  "$comment": "The Figma design this commit matches. CI (.github/workflows/design-checks.yml) verifies it; see docs/frontend/design-checks.md.",
+  "fileKey": "UnYm6jsECQ5dH90Oxy7REe",
+  "version": "2431242770474655286",
+  "tokens": {
+    "collection": "WeWebPlus Color",
+    "mode": "Light",
+    "variables": {
+      "background": { "id": "VariableID:2:5", "hex": "#ffffff" },
+      "surface": { "id": "VariableID:2:6", "hex": "#f9fafb" },
+      "foreground": { "id": "VariableID:2:7", "hex": "#131922" },
+      "primary": { "id": "VariableID:2:8", "hex": "#155ed0" },
+      "primary-foreground": { "id": "VariableID:2:9", "hex": "#fcfcfc" },
+      "muted": { "id": "VariableID:2:10", "hex": "#f2f4f6" },
+      "muted-foreground": { "id": "VariableID:2:11", "hex": "#545b66" },
+      "accent": { "id": "VariableID:2:12", "hex": "#e5f1ff" },
+      "accent-foreground": { "id": "VariableID:2:13", "hex": "#043b90" },
+      "border": { "id": "VariableID:2:14", "hex": "#dfe3e8" },
+      "input": { "id": "VariableID:2:15", "hex": "#d3d8de" },
+      "destructive": { "id": "VariableID:2:16", "hex": "#c90f1a" },
+      "danger-soft": { "id": "VariableID:2:17", "hex": "#ffedeb" },
+      "success": { "id": "VariableID:2:18", "hex": "#007840" },
+      "success-soft": { "id": "VariableID:2:19", "hex": "#defae6" },
+      "warning": { "id": "VariableID:2:20", "hex": "#975800" },
+      "warning-soft": { "id": "VariableID:2:21", "hex": "#fff3d0" },
+      "info-soft": { "id": "VariableID:2:22", "hex": "#e7f3ff" },
+      "amber-dot": { "id": "VariableID:2:23", "hex": "#fe9a00", "code": "tailwind:amber-500" }
+    },
+    "codeOnly": ["card", "card-foreground", "popover", "popover-foreground", "secondary", "secondary-foreground", "ring"]
+  }
+}
