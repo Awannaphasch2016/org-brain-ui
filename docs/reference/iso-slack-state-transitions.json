@@ -1099,7 +1099,7 @@
       "actions": "None"
     },
     {
-      "id": "ST-ISS-07",
+      "id": "ST-ISS-08",
       "phase": "PH-ISS",
       "name": "Build set-up after approval",
       "kind": "op",
@@ -2382,7 +2382,7 @@
     },
     {
       "id": "TR-BLD-01",
-      "from": "ST-ISS-07",
+      "from": "ST-ISS-08",
       "to": "ST-BLD-01",
       "kind": "valid",
       "trigger": "Gate chain after the Feature-issue plan baseline is recorded",
@@ -2867,7 +2867,7 @@
     {
       "id": "TR-ISS-10",
       "from": "ST-ISS-05",
-      "to": "ST-ISS-07",
+      "to": "ST-ISS-08",
       "kind": "valid",
       "trigger": "Gate chain after the plan is recorded",
       "actor": "System",
@@ -3247,7 +3247,7 @@
         "ST-ISS-05",
         "ST-ISS-06",
         "ST-ISS-07",
-        "ST-ISS-07"
+        "ST-ISS-08"
       ],
       "transitions": [
         "TR-ISS-01",

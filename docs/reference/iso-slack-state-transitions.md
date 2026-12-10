@@ -499,7 +499,7 @@ stateDiagram-v2
   state "ST-ISS-05 Feature-issue plan approved, recording" as ST_ISS_05
   state "ST-ISS-06 Feature-issue plan recording blocked" as ST_ISS_06
   state "ST-ISS-07 Feature-issue plan rejected" as ST_ISS_07
-  state "ST-ISS-07 Build set-up after approval" as ST_ISS_07
+  state "ST-ISS-08 Build set-up after approval" as ST_ISS_08
   ST_ARC_05 --> ST_ISS_01: TR-ISS-01
   ST_ISS_01 --> ST_ISS_02: TR-ISS-02 ✗
   ST_ISS_02 --> ST_ISS_01: TR-ISS-03
@@ -509,8 +509,8 @@ stateDiagram-v2
   ST_ISS_03 --> ST_ISS_05: TR-ISS-07
   ST_ISS_05 --> ST_ISS_06: TR-ISS-08 ✗
   ST_ISS_03 --> ST_ISS_07: TR-ISS-09
-  ST_ISS_07 --> ST_BLD_01: TR-BLD-01
-  ST_ISS_05 --> ST_ISS_07: TR-ISS-10
+  ST_ISS_08 --> ST_BLD_01: TR-BLD-01
+  ST_ISS_05 --> ST_ISS_08: TR-ISS-10
 ```
 
 ### States
@@ -524,7 +524,7 @@ stateDiagram-v2
 | ST-ISS-05 | Feature-issue plan approved, recording | all | "✅ Approved by @X."; "Approved: Feature-issue plan (pull request #N). Recording it as the new baseline. Build starts next." The approved PDF: "Approved: <title>. This is the version recorded as the baseline." Channel line: "Feature-issue plan approved · the next step is starting." | None |
 | ST-ISS-06 | Feature-issue plan recording blocked | all | "recording PR #N not merged: CI <state>" or "Gate could not finish the recording."; nothing starts. | None (no retry offered) |
 | ST-ISS-07 | Feature-issue plan rejected | all | "Closed. Rejected by @X: “…” Nothing was merged." and "Rejected: Feature-issue plan (pull request #N). Nothing was merged." Channel line: "Feature-issue plan rejected." / "nobody; the project stops here unless it is started again." | None |
-| ST-ISS-07 | Build set-up after approval | all | After Approve: one GitHub issue per feature issue ("The build's GitHub issues were not created: …" on failure); a hosting line "Hosting for `id`: UAT: <choice>…; release: …"; a storage line; when storage is Neon and UAT is on Vercel, "A Neon database was created in <region>, with a production branch for production and a preview branch for the previews." | None |
+| ST-ISS-08 | Build set-up after approval | all | After Approve: one GitHub issue per feature issue ("The build's GitHub issues were not created: …" on failure); a hosting line "Hosting for `id`: UAT: <choice>…; release: …"; a storage line; when storage is Neon and UAT is on Vercel, "A Neon database was created in <region>, with a production branch for production and a preview branch for the previews." | None |
 
 ### Transitions
 
@@ -538,8 +538,8 @@ stateDiagram-v2
 | TR-ISS-06 | ST-ISS-04 Feature-issue plan revision requested → ST-ISS-03 Feature-issue plan card | valid | The agent revises: a new commit on the same pull request, then a new card | Agent |  |  |  |
 | TR-ISS-07 | ST-ISS-03 Feature-issue plan card → ST-ISS-05 Feature-issue plan approved, recording | valid | Approve | Approver of Feature-issue plan (PM or Dev) | Mandatory checks passed; no open items due by this gate; card open and registered | Signed decision comment; pull request merged; recording pull request sets the iss baseline in project.yaml; Build starts | ST-ISS-06 Feature-issue plan recording blocked |
 | TR-ISS-08 | ST-ISS-05 Feature-issue plan approved, recording → ST-ISS-06 Feature-issue plan recording blocked | failure | The recording pull request's check does not pass in 5 minutes | System |  |  | None offered |
-| TR-ISS-09 | ST-ISS-03 Feature-issue plan card → ST-ISS-07 Build set-up after approval | valid | Reject with a reason | Approver of Feature-issue plan |  | Signed decision comment; pull request closed; nothing merged; the project stops |  |
-| TR-ISS-10 | ST-ISS-05 Feature-issue plan approved, recording → ST-ISS-07 Build set-up after approval | valid | Gate chain after the plan is recorded | System |  | GitHub issues ISS-nnn; Vercel project iso-<id> when UAT hosting is Vercel; Neon project with production and preview branches; DATABASE_URL set on Vercel | A failed database is created later by the phase watch or at the next approval (3 attempts) |
+| TR-ISS-09 | ST-ISS-03 Feature-issue plan card → ST-ISS-07 Feature-issue plan rejected | valid | Reject with a reason | Approver of Feature-issue plan |  | Signed decision comment; pull request closed; nothing merged; the project stops |  |
+| TR-ISS-10 | ST-ISS-05 Feature-issue plan approved, recording → ST-ISS-08 Build set-up after approval | valid | Gate chain after the plan is recorded | System |  | GitHub issues ISS-nnn; Vercel project iso-<id> when UAT hosting is Vercel; Neon project with production and preview branches; DATABASE_URL set on Vercel | A failed database is created later by the phase watch or at the next approval (3 attempts) |
 
 ## Step: Build
 
@@ -555,7 +555,7 @@ stateDiagram-v2
   state "ST-BLD-07 Build rejected" as ST_BLD_07
   state "ST-BLD-08 Fallback review" as ST_BLD_08
   state "ST-BLD-09 Defect-fix build" as ST_BLD_09
-  ST_ISS_07 --> ST_BLD_01: TR-BLD-01
+  ST_ISS_08 --> ST_BLD_01: TR-BLD-01
   ST_BLD_01 --> ST_BLD_02: TR-BLD-02 ✗
   ST_BLD_02 --> ST_BLD_01: TR-BLD-03
   ST_BLD_01 --> ST_BLD_03: TR-BLD-04
@@ -588,7 +588,7 @@ stateDiagram-v2
 
 | ID | From → To | Kind | Trigger | Who | Guards | Effects | On failure |
 |---|---|---|---|---|---|---|---|
-| TR-BLD-01 | ST-ISS-07 Build set-up after approval → ST-BLD-01 Build running | valid | Gate chain after the Feature-issue plan baseline is recorded | System | Recording pull request merged; the next step in the ISO order is this one | The implementation agent's session starts; a run status message; binding record | ST-ISS-06 Feature-issue plan recording blocked |
+| TR-BLD-01 | ST-ISS-08 Build set-up after approval → ST-BLD-01 Build running | valid | Gate chain after the Feature-issue plan baseline is recorded | System | Recording pull request merged; the next step in the ISO order is this one | The implementation agent's session starts; a run status message; binding record | ST-ISS-06 Feature-issue plan recording blocked |
 | TR-BLD-02 | ST-BLD-01 Build running → ST-BLD-02 Build refused (no card) | failure | The step's tool refuses to open a pull request | Agent |  |  | Reply in the thread with what is missing; the agent tries again |
 | TR-BLD-03 | ST-BLD-02 Build refused (no card) → ST-BLD-01 Build running | valid | A reply in the thread | Project member (thread.reply) |  |  |  |
 | TR-BLD-04 | ST-BLD-01 Build running → ST-BLD-03 Build card | valid | The agent calls open_reviewed_build and it passes | Agent |  | Step-run branch and pull request; gate brief; draft PDF posted ("For your decision: <title> (draft PDF)"); card posted and registered; channel line "<Step> · waiting for approval. Next to act: @approvers." |  |
