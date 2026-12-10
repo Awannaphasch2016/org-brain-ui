@@ -7,7 +7,7 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 | File | Role |
 |---|---|
 | `index.ts` | `initMockBackend()`: registers the seed, creates services, loads the DB, starts the engine, installs dev helpers |
-| `db.ts` | Single JSON document persisted in `localStorage["wewebplus.mock.v1"]` (schema `version: 4`; a stored DB with another version is replaced by a fresh seed); throttled save (250 ms, flushed on `beforeunload`); cross-tab sync via the `storage` event (`db.reloaded`); in-process event emitter |
+| `db.ts` | Single JSON document persisted in `localStorage["wewebplus.mock.v1"]` (schema `version: 6`, which added `decisionKeys`; a stored DB with another version is replaced by a fresh seed); throttled save (250 ms, flushed on `beforeunload`); cross-tab sync via the `storage` event (`db.reloaded`); in-process event emitter |
 | `seed.ts` | Organization, users, roles, role→capability table, GitHub fixtures, the single sample project at Stage 1 |
 | `adapters.ts` | Service implementations (validation, permissions, capabilities, attention items, `STAGE_TABS`) |
 | `engine.ts`, `engine-types.ts` | Simulation engine: persisted step queue, waits, streaming, handlers |
@@ -146,6 +146,13 @@ Installed on `window.__wewebplus` only when `NODE_ENV !== "production"` (i.e. `n
 | `__wewebplus.simulateFailure("prj_riverside")` | Exhausted-recovery failure: status `failed`, system message, questions closed, reviews superseded |
 | `__wewebplus.failNextFinalization("prj_riverside")` | Make the next handoff CI verification fail (call before approving the handoff) → Fail card + failure state |
 | `__wewebplus.simulateOutage(ms)` | Connection state `unavailable` for `ms` milliseconds → blocking connection screen; most service calls throw `unavailable` meanwhile |
+| `__wewebplus.replaceCard("prj_riverside")` | As when people add commits after a card was posted (Slack GT-09): the open card becomes *Superseded* with `replacedById`, and a new card for the same step (next round, checks running again, "This card replaces an earlier one: people added commits after it.") replaces it |
+| `__wewebplus.raceNextDecision("prj_riverside", kind)` | The next decision pressed on the project's open card arrives just after someone else changed it, and is refused. `"replaced"` (default): the card is replaced first → `conflict` `card_replaced` with `newestCardId`. `"decided"`: another eligible member decides it first (approves with policy `any`, otherwise requests a revision, flagged simulated) → `conflict` `card_closed` (with `newestCardId` only when another card is open). In a production build, set `engine.<projectId>.vars.raceNextDecision` in the stored DB instead |
+
+## Decisions: closed cards and idempotency (D8)
+
+- A decision on a card that is not `pending` is refused with `conflict`: reason `card_replaced` and `newestCardId` (the end of the `replacedById` chain) for a replaced card, otherwise `card_closed` with `newestCardId` set to the project's newest open card, if any.
+- Every decision records its idempotency key in `decisionKeys` with the result. A repeated key returns that result instead of deciding again; a key used for another card is refused with `validation`. Refused decisions record nothing.
 
 ## Multi-tab behaviour and caveats
 

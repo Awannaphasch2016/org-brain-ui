@@ -30,10 +30,10 @@ import {
   type UploadInputFile,
   type WorkspaceTab,
 } from "@/domain/types";
-import type { Locale, WeWebPlusServices } from "../contracts";
+import type { DecisionOptions, Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError } from "../errors";
 import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode, type MockMessage, type MockQuestion, type MockReview } from "./db";
-import { MAX_AUTO_FIXES, applyDecision, haltProject, rejectProject } from "./engine";
+import { MAX_AUTO_FIXES, applyDecision, decideElsewhere, haltProject, rejectProject, replaceCard } from "./engine";
 import { L, currentLang, localizeDeep, tx } from "./l10n";
 import { instantiateProject } from "./seed";
 
@@ -276,6 +276,28 @@ function commit(event?: ConversationEvent) {
 const repoNamePattern = /^[A-Za-z0-9._-]{1,100}$/;
 export const ISO_SUFFIX = "-iso-29110-deliverables";
 
+/** The open card that replaced this one, following the chain of replacements. */
+function newestReplacement(db: MockDb, r: MockReview): MockReview | undefined {
+  let next = r.replacedById ? db.reviews[r.replacedById] : undefined;
+  while (next?.replacedById && db.reviews[next.replacedById]) next = db.reviews[next.replacedById];
+  return next;
+}
+
+/**
+ * Refusal for a decision on a card that is no longer open (D8): card_replaced when
+ * a newer card replaced it, card_closed when it was decided or closed. newestCardId
+ * names the card to use instead, when there is one.
+ */
+function closedCardError(db: MockDb, r: MockReview) {
+  const replacement = newestReplacement(db, r);
+  if (replacement)
+    return new ServiceError("conflict", "This card is no longer open", { reason: "card_replaced", newestCardId: replacement.id });
+  const open = Object.values(db.reviews)
+    .filter((x) => x.projectId === r.projectId && x.status === "pending" && x.id !== r.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  return new ServiceError("conflict", "This card is no longer open", { reason: "card_closed", newestCardId: open?.id });
+}
+
 /** A pending review the signed-in user may decide on. */
 function decidable(rid: string): MockReview {
   const db = getDb();
@@ -283,8 +305,36 @@ function decidable(rid: string): MockReview {
   if (!r) throw new ServiceError("not_found", "Review not found");
   require(db, r.projectId, "stage.review");
   if (!r.eligibleReviewerIds.includes(me(db))) throw new ServiceError("permission", "You cannot decide on this review");
-  if (r.status !== "pending") throw new ServiceError("conflict", "This card is no longer open", { reason: "card_closed" });
+  // Development helper (raceNextDecision): someone else changes the card just before this press arrives.
+  const st = db.engine[r.projectId];
+  const race = st?.vars.raceNextDecision;
+  if (race && r.status === "pending") {
+    delete st.vars.raceNextDecision;
+    if (race === "decided") decideElsewhere(r.id);
+    else replaceCard(r.projectId);
+  }
+  if (r.status !== "pending") throw closedCardError(db, r);
   return r;
+}
+
+/**
+ * Idempotent decisions (D8): a repeated key returns the result recorded for it
+ * instead of deciding twice; a new key runs the decision and records its result.
+ */
+async function once(rid: string, options: DecisionOptions | undefined, decide: () => Review): Promise<Review> {
+  const db = getDb();
+  const key = options?.idempotencyKey;
+  const earlier = key ? db.decisionKeys[key] : undefined;
+  if (earlier) {
+    if (earlier.reviewId !== rid) throw new ServiceError("validation", "This idempotency key was used for another card");
+    return latency(earlier.result);
+  }
+  const result = decide();
+  if (key) {
+    db.decisionKeys[key] = { reviewId: rid, result: clone(result) };
+    persist();
+  }
+  return latency(result);
 }
 
 function requireReason(reason: string) {
@@ -563,28 +613,36 @@ export function createMockServices(): WeWebPlusServices {
           0,
         );
       },
-      async approve(rid) {
-        const r = decidable(rid);
-        if (!approveGate(r).canApprove) throw new ServiceError("conflict", "Checks have not passed or open items are due", { reason: "not_ready" });
-        return latency(toReview(applyDecision(rid, me(getDb()), "approved")));
+      approve(rid, options) {
+        return once(rid, options, () => {
+          const r = decidable(rid);
+          if (!approveGate(r).canApprove) throw new ServiceError("conflict", "Checks have not passed or open items are due", { reason: "not_ready" });
+          return toReview(applyDecision(rid, me(getDb()), "approved"));
+        });
       },
-      async requestRevision(rid, reason) {
-        decidable(rid);
-        requireReason(reason);
-        return latency(toReview(applyDecision(rid, me(getDb()), "revision_requested", reason.trim())));
+      requestRevision(rid, reason, options) {
+        return once(rid, options, () => {
+          decidable(rid);
+          requireReason(reason);
+          return toReview(applyDecision(rid, me(getDb()), "revision_requested", reason.trim()));
+        });
       },
-      async reject(rid, reason) {
-        const pending = decidable(rid);
-        if (pending.kind === "stage" && pending.stage === "planning") throw new ServiceError("validation", "The Project plan card has Reject draft, not Reject");
-        requireReason(reason);
-        const r = applyDecision(rid, me(getDb()), "rejected", reason.trim());
-        rejectProject(rid);
-        return latency(toReview(r));
+      reject(rid, reason, options) {
+        return once(rid, options, () => {
+          const pending = decidable(rid);
+          if (pending.kind === "stage" && pending.stage === "planning") throw new ServiceError("validation", "The Project plan card has Reject draft, not Reject");
+          requireReason(reason);
+          const r = applyDecision(rid, me(getDb()), "rejected", reason.trim());
+          rejectProject(rid);
+          return toReview(r);
+        });
       },
-      async rejectDraft(rid, reason) {
-        const r = decidable(rid);
-        if (!(r.kind === "stage" && r.stage === "planning")) throw new ServiceError("validation", "Reject draft is only offered on the Project plan card");
-        return latency(toReview(applyDecision(rid, me(getDb()), "draft_rejected", reason?.trim() || undefined)));
+      rejectDraft(rid, reason, options) {
+        return once(rid, options, () => {
+          const r = decidable(rid);
+          if (!(r.kind === "stage" && r.stage === "planning")) throw new ServiceError("validation", "Reject draft is only offered on the Project plan card");
+          return toReview(applyDecision(rid, me(getDb()), "draft_rejected", reason?.trim() || undefined));
+        });
       },
     },
 

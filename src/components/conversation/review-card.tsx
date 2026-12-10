@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
+  ArrowDown,
   CheckCircle2,
   ClipboardCheck,
   ExternalLink,
@@ -14,11 +16,15 @@ import {
   Loader2,
   PackageCheck,
   RotateCcw,
+  UserCheck,
+  UserX,
   XCircle,
 } from "lucide-react";
 import { STAGE_KEYS, type DocumentSummary, type Review, type ReviewStatus, type ReviewerContext, type VerificationOutcome } from "@/domain/types";
-import { useI18n } from "@/i18n";
+import { useI18n, type TFunction } from "@/i18n";
 import { useServices } from "@/services/provider";
+import { hasErrorReason } from "@/services/errors";
+import { newIdempotencyKey } from "@/services/idempotency";
 import { useProjectLive } from "@/hooks/use-live";
 import { useSession } from "@/components/app/session";
 import { useWorkspace } from "@/components/workspace/workspace-context";
@@ -56,6 +62,51 @@ const STATUS_CLS: Record<ReviewStatus, string> = {
 
 type DecisionMode = "revision" | "rejectDraft" | "reject";
 
+/**
+ * One idempotency key per decision (D8): every press of the same decision on the
+ * same card sends the same key until that press fails, so a double click or a
+ * retry is recorded once.
+ */
+function useDecisionKeys() {
+  const keys = useRef<Partial<Record<DecisionMode | "approve", string>>>({});
+  return {
+    keyFor: (action: DecisionMode | "approve") => (keys.current[action] ??= newIdempotencyKey()),
+    release: (action: DecisionMode | "approve") => {
+      delete keys.current[action];
+    },
+  };
+}
+
+/** Scrolls to a card on this page and briefly highlights it, or opens the stage it belongs to. */
+export function useGoToCard() {
+  const services = useServices();
+  const router = useRouter();
+  return useCallback(
+    async (reviewId: string) => {
+      const el = document.getElementById(`r-${reviewId}`);
+      if (el) {
+        el.scrollIntoView({ block: "center", behavior: "smooth" });
+        el.focus({ preventScroll: true });
+        el.classList.remove("flash-focus");
+        void el.offsetWidth;
+        el.classList.add("flash-focus");
+        return;
+      }
+      const r = await services.approvals.get(reviewId);
+      router.push(`/projects/${r.projectId}/stages/${r.stage}?review=${r.id}`);
+    },
+    [services, router],
+  );
+}
+
+const isClosedCard = (e: unknown) => hasErrorReason(e, "card_closed") || hasErrorReason(e, "card_replaced");
+
+/** Slack's wording for a decision on a card that is no longer open, with a way to the newest card when there is one. */
+function toastClosedCard(t: TFunction, e: unknown, goToCard: (id: string) => void) {
+  const newest = isClosedCard(e) ? e.details?.newestCardId : undefined;
+  toast.error(t("errors.cardClosed"), newest ? { action: { label: t("review.goToNewest"), onClick: () => goToCard(newest) } } : undefined);
+}
+
 export function ReviewCard({ review: r }: { review: Review }) {
   const { t, stageName } = useI18n();
   const services = useServices();
@@ -64,6 +115,8 @@ export function ReviewCard({ review: r }: { review: Review }) {
   const uid = useId();
   const [dialog, setDialog] = useState<DecisionMode | null>(null);
   const [busy, setBusy] = useState(false);
+  const keys = useDecisionKeys();
+  const goToCard = useGoToCard();
 
   const { data } = useProjectLive<{ ctx: ReviewerContext; docs: DocumentSummary[] }>(
     ws.projectId,
@@ -82,12 +135,18 @@ export function ReviewCard({ review: r }: { review: Review }) {
   const stageIdx = STAGE_KEYS.indexOf(r.stage);
   const dueItems = r.openItems.filter((i) => STAGE_KEYS.indexOf(i.dueBy) <= stageIdx);
 
+  const nameList = (ids: string[]) => ids.map((u) => userById(u)?.name ?? u).join(", ");
+  const stillToApprove = r.eligibleReviewerIds.filter((u) => !r.decisions.some((d) => d.userId === u));
+  const waitsForPerson = r.status === "pending" && !ws.historical && Boolean(ctx);
+
   const approve = async () => {
     setBusy(true);
     try {
-      await services.approvals.approve(r.id);
+      await services.approvals.approve(r.id, { idempotencyKey: keys.keyFor("approve") });
     } catch (e) {
-      toast.error(errorMessage(t, e));
+      keys.release("approve");
+      if (isClosedCard(e)) toastClosedCard(t, e, goToCard);
+      else toast.error(errorMessage(t, e));
     } finally {
       setBusy(false);
     }
@@ -262,7 +321,29 @@ export function ReviewCard({ review: r }: { review: Review }) {
 
         {r.status === "rejected" && <p className="text-sm font-medium text-destructive">{t("review.rejectedNote")}</p>}
 
-        {ctx?.myDecision && r.status === "pending" && <p className="text-sm text-muted-foreground">{t("review.youApproved")}</p>}
+        {r.status === "superseded" && r.replacedById && (
+          <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+            {t("review.replacedBy")}
+            <button type="button" onClick={() => goToCard(r.replacedById!)} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+              <ArrowDown className="size-3.5" aria-hidden />
+              {t("review.goToNewest")}
+            </button>
+          </p>
+        )}
+
+        {/* D10: who can act on this card, in place of Slack's /help. */}
+        {waitsForPerson && (
+          <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            {canDecide ? <UserCheck className="size-4 shrink-0 text-success" aria-hidden /> : <UserX className="size-4 shrink-0" aria-hidden />}
+            {canDecide
+              ? t("review.canApproveStep")
+              : ctx?.myDecision
+                ? stillToApprove.length > 0
+                  ? t("review.stillToApprove", { names: nameList(stillToApprove) })
+                  : t("review.youApproved")
+                : t("review.cannotApproveStep", { names: nameList(stillToApprove.length > 0 ? stillToApprove : r.eligibleReviewerIds) })}
+          </p>
+        )}
 
         {canDecide && (
           <div className="space-y-2">
@@ -315,7 +396,7 @@ export function ReviewCard({ review: r }: { review: Review }) {
           </div>
         )}
       </div>
-      <DecisionDialog mode={dialog} onClose={() => setDialog(null)} reviewId={r.id} />
+      <DecisionDialog mode={dialog} onClose={() => setDialog(null)} reviewId={r.id} onClosedCard={(e) => toastClosedCard(t, e, goToCard)} />
     </section>
   );
 }
@@ -327,9 +408,20 @@ const DIALOG = {
 } as const;
 
 /** Reason dialog for Request revision, Reject draft and the terminal Reject. */
-function DecisionDialog({ mode, onClose, reviewId }: { mode: DecisionMode | null; onClose: () => void; reviewId: string }) {
+function DecisionDialog({
+  mode,
+  onClose,
+  reviewId,
+  onClosedCard,
+}: {
+  mode: DecisionMode | null;
+  onClose: () => void;
+  reviewId: string;
+  onClosedCard: (e: unknown) => void;
+}) {
   const { t } = useI18n();
   const services = useServices();
+  const keys = useDecisionKeys();
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -350,13 +442,18 @@ function DecisionDialog({ mode, onClose, reviewId }: { mode: DecisionMode | null
     const m = mode ?? shown;
     if (copy.required && !reason.trim()) return setError(t("review.reasonRequired"));
     setBusy(true);
+    const options = { idempotencyKey: keys.keyFor(m) };
     try {
-      if (m === "revision") await services.approvals.requestRevision(reviewId, reason);
-      else if (m === "rejectDraft") await services.approvals.rejectDraft(reviewId, reason.trim() || undefined);
-      else await services.approvals.reject(reviewId, reason);
+      if (m === "revision") await services.approvals.requestRevision(reviewId, reason, options);
+      else if (m === "rejectDraft") await services.approvals.rejectDraft(reviewId, reason.trim() || undefined, options);
+      else await services.approvals.reject(reviewId, reason, options);
       close();
     } catch (err) {
-      setError(errorMessage(t, err));
+      keys.release(m);
+      if (isClosedCard(err)) {
+        close();
+        onClosedCard(err);
+      } else setError(errorMessage(t, err));
     } finally {
       setBusy(false);
     }

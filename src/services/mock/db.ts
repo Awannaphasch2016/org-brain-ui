@@ -89,7 +89,7 @@ export interface PreviewBuild {
 }
 
 export interface MockDb {
-  version: 5;
+  version: 6;
   organization: Organization;
   currentUserId: string;
   users: User[];
@@ -111,6 +111,8 @@ export interface MockDb {
   code: Record<ProjectId, Record<string, CodeFile>>;
   handoff: Record<ProjectId, HandoffRecord>;
   engine: Record<ProjectId, EngineState>;
+  /** Decision idempotency keys (D8): the result recorded for each key, returned again on a repeat. */
+  decisionKeys: Record<string, { reviewId: string; result: Review }>;
   seq: number;
 }
 
@@ -131,7 +133,7 @@ function load(): MockDb {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as MockDb;
-        if (parsed.version === 5) return parsed;
+        if (parsed.version === 6) return parsed;
       }
     } catch {
       // Corrupt or unavailable storage: fall back to a fresh seed.

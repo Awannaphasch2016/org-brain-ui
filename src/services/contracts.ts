@@ -117,18 +117,31 @@ export interface QuestionService {
   clearDraft(questionId: QuestionId): Promise<void>;
 }
 
+/**
+ * One idempotency key per decision press (D8). A repeated key returns the
+ * earlier result instead of recording the decision twice.
+ */
+export interface DecisionOptions {
+  idempotencyKey?: string;
+}
+
+/**
+ * Decisions on a card that is no longer open are refused with conflict reason
+ * `card_closed` (decided, or closed) or `card_replaced` (a newer card replaced
+ * it), with `newestCardId` when there is a newer card to use.
+ */
 export interface ApprovalService {
   get(reviewId: ReviewId): Promise<Review>;
   listForStage(projectId: ProjectId, stage: StageKey): Promise<Review[]>;
   getReviewerContext(reviewId: ReviewId): Promise<ReviewerContext>;
   /** Refused with conflict (reason `not_ready`) while checks run, a check failed or open items are due. */
-  approve(reviewId: ReviewId): Promise<Review>;
+  approve(reviewId: ReviewId, options?: DecisionOptions): Promise<Review>;
   /** Sends the step back to the AI (reason required); a new review round follows. */
-  requestRevision(reviewId: ReviewId, reason: string): Promise<Review>;
+  requestRevision(reviewId: ReviewId, reason: string, options?: DecisionOptions): Promise<Review>;
   /** Terminal: closes the pull request and stops the project (reason required). Nothing is merged. Not on the Project plan card. */
-  reject(reviewId: ReviewId, reason: string): Promise<Review>;
+  reject(reviewId: ReviewId, reason: string, options?: DecisionOptions): Promise<Review>;
   /** Project plan card only (in place of Reject): closes the draft without stopping the project; the AI drafts the plan again. */
-  rejectDraft(reviewId: ReviewId, reason?: string): Promise<Review>;
+  rejectDraft(reviewId: ReviewId, reason?: string, options?: DecisionOptions): Promise<Review>;
 }
 
 export interface DocumentService {

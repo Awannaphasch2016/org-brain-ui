@@ -11,15 +11,15 @@
     },
     "counts": {
       "states": {
-        "mapped": 27,
-        "partial": 52,
+        "mapped": 29,
+        "partial": 50,
         "missing": 50
       },
       "transitions": {
-        "partial": 38,
-        "mapped": 66,
-        "missing": 97,
-        "server-only": 2
+        "partial": 32,
+        "mapped": 75,
+        "missing": 95,
+        "server-only": 1
       }
     }
   },
@@ -161,9 +161,9 @@
         "TR-X-08"
       ],
       "slack": "A press on a card whose pull request moved replaces the card. A press on a decided, replaced or unknown card is refused with \"This card is no longer open… Use the newest card\". A repeated decision is recorded once.",
-      "web": "A superseded review shows as superseded. A decision on a closed review fails with the generic conflict toast \"This conflicts with the current state\". Repeats aren't de-duplicated by key.",
+      "web": "A decision on a card that is no longer open is refused with conflict reason card_closed (decided or closed) or card_replaced (a newer card replaced it), shown as \"This card is no longer open. Use the newest card.\" with a \"Go to the newest card\" action (from newestCardId) that scrolls to the card and highlights it. A replaced card shows Superseded and \"Replaced by a newer card.\" with the same link (Review.replacedById). Every decision press sends one idempotency key (Idempotency-Key header and body); a repeated key returns the earlier result, so a double click is recorded once.",
       "proposal": "A conflict reason code (card_closed | card_replaced) with Slack's wording, a link that scrolls to the newest card, and an idempotency key on every decision.",
-      "action": "Fix in the UI with the contract work."
+      "action": "Done (#26)."
     },
     {
       "id": "D9",
@@ -193,9 +193,9 @@
         "TR-HP-06"
       ],
       "slack": "/help answers privately with the step, who may continue or approve, and what happens next.",
-      "web": "No help command. Screens show the stage and the reviewers, but not \"You cannot approve this step. Who can: …\".",
+      "web": "No help command on the web (owner's decision). Every card that waits for a person says whether you can act and who can: \"You can approve this step.\" or \"You cannot approve this step. Who can: <names>.\" on review cards, \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\" on question cards. A completed project says \"Nothing is waiting for anyone. The project is complete.\"",
       "proposal": "No help command on the web. Put the same facts where they apply: a line on every card saying whether you can act and who can; and a \"nothing waits for anyone\" line on a completed project.",
-      "action": "Fix in the UI (copy and one line per card)."
+      "action": "Done (#28)."
     },
     {
       "id": "D11",
@@ -680,11 +680,10 @@
       "id": "GT-09",
       "name": "Card: replaced (stale)",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Superseded badge on the old card; a new round card below",
-        "discrepancy": "D8"
+        "feedback": "New card below with \"This card replaces an earlier one: people added commits after it.\"; the old card shows Superseded and \"Replaced by a newer card.\" with \"Go to the newest card\""
       }
     },
     {
@@ -782,12 +781,10 @@
       "id": "GT-10",
       "name": "Card no longer open",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Toast (sonner)",
         "interaction": "Any decision on a closed card",
-        "feedback": "Generic conflict toast",
-        "discrepancy": "D8",
-        "reason": "Needs Slack's wording and a link to the newest card"
+        "feedback": "\"This card is no longer open. Use the newest card.\" with \"Go to the newest card\" (scrolls to it and highlights it); nothing recorded"
       }
     },
     {
@@ -2830,11 +2827,10 @@
       "actor": "Approver",
       "effects": "A new card replaces it; nothing decided",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Click on a card whose pull request moved",
-        "feedback": "Card replaced by a new round",
-        "discrepancy": "D8"
+        "feedback": "Refused (card_replaced): \"This card is no longer open. Use the newest card.\" with \"Go to the newest card\"; the new card replaces it; nothing decided"
       }
     },
     {
@@ -2846,11 +2842,11 @@
       "actor": "Member",
       "effects": "Private answer: organization, role, workflows, how to start",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Home page and Waiting on You",
         "interaction": "Open the app",
-        "feedback": "Projects and what waits for you",
-        "discrepancy": "D10"
+        "feedback": "Projects, your role in each and what waits for you",
+        "reason": "No /help on the web (D10): the facts are on the screens"
       }
     },
     {
@@ -2862,11 +2858,11 @@
       "actor": "Member",
       "effects": "Private answer naming the step and who may continue",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
         "interaction": "—",
-        "feedback": "\"Who may continue\" line on the setup step",
-        "discrepancy": "D10"
+        "feedback": "The step is shown in the wizard; only the person who started it continues it",
+        "reason": "No /help on the web (D10). The wizard stores nothing before Create, so nobody else can continue it (D5)"
       }
     },
     {
@@ -2990,11 +2986,10 @@
       "actor": "Approver",
       "effects": "Replay: one decision, one notice",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Double-click a decision",
-        "feedback": "Buttons disabled while sending; no idempotency key",
-        "discrepancy": "D8"
+        "feedback": "Buttons disabled while sending; both presses send the same idempotency key, so the decision is recorded once"
       }
     },
     {
@@ -3068,11 +3063,10 @@
       "actor": "Anyone",
       "effects": "Refused privately; nothing recorded (#394)",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Toast (sonner)",
-        "interaction": "Decision on a closed card",
-        "feedback": "Generic conflict toast",
-        "discrepancy": "D8"
+        "interaction": "Decision on a decided or replaced card",
+        "feedback": "Refused (card_closed / card_replaced): \"This card is no longer open. Use the newest card.\" with \"Go to the newest card\"; nothing recorded"
       }
     },
     {
@@ -3084,11 +3078,11 @@
       "actor": "Anyone",
       "effects": "Refused privately; nothing recorded (#394)",
       "web": {
-        "status": "server-only",
-        "element": "—",
-        "interaction": "—",
-        "feedback": "—",
-        "reason": "Cards from before 9 Dec exist only in Slack"
+        "status": "mapped",
+        "element": "Toast (sonner)",
+        "interaction": "Decision on a card with no Org Brain record",
+        "feedback": "Refused (card_closed): \"This card is no longer open. Use the newest card.\"; nothing recorded",
+        "reason": "Cards from before 9 Dec exist only in Slack; the web shows the same refusal if one is reached"
       }
     },
     {
@@ -4866,11 +4860,11 @@
       "actor": "Member",
       "effects": "Private help: \"ISO workflow · step k of 10: <Step> · waiting for approval\", what the step makes, whether the person may approve (\"You are an approver of this step\" or \"Who can: @…\"), and what happens after Approve",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Reviewer list on the card; missing \"You cannot approve this step. Who can: …\"",
-        "discrepancy": "D10"
+        "feedback": "\"You can approve this step.\" or \"You cannot approve this step. Who can: <names>.\" on the card; the stage tracker shows the step",
+        "reason": "No /help on the web (D10)"
       }
     },
     {
@@ -4882,11 +4876,11 @@
       "actor": "Member",
       "effects": "Private help: the step, \"karant.ai is working\" or \"the run may have stopped\", and what to do",
       "web": {
-        "status": "partial",
-        "element": "Conversation timeline → agent-run status line (new)",
+        "status": "mapped",
+        "element": "Conversation timeline and stage tracker",
         "interaction": "—",
-        "feedback": "Stage tracker shows the step",
-        "discrepancy": "D10"
+        "feedback": "The stage tracker shows the step; \"AI is working…\" under the conversation; question cards say \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\"",
+        "reason": "No /help on the web (D10). \"May have stopped\" follows D3"
       }
     },
     {
@@ -4898,11 +4892,11 @@
       "actor": "Member",
       "effects": "\"ISO workflow. Every step is approved; the project is complete. Nothing waits for anyone.\"",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Project page (completed)",
         "interaction": "—",
-        "feedback": "\"Every step is approved; nothing waits for anyone\"",
-        "discrepancy": "D10"
+        "feedback": "Banner: \"Nothing is waiting for anyone. The project is complete.\"",
+        "reason": "No /help on the web (D10)"
       }
     },
     {

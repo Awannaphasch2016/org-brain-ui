@@ -10,6 +10,7 @@ import {
   MessageCircleQuestion,
   Paperclip,
   Sparkles,
+  UserCheck,
   X,
 } from "lucide-react";
 import type { AnswerValue, InputNode, Question } from "@/domain/types";
@@ -220,6 +221,13 @@ export function QuestionCard({ question: q, nested }: { question: Question; nest
 
       {showForm ? (
         <div className="mt-3 space-y-3">
+          {/* D10: who can act on this card. */}
+          {q.status === "open" && (
+            <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <UserCheck className="size-4 shrink-0 text-success" aria-hidden />
+              {t("question.canAnswer")}
+            </p>
+          )}
           {q.recommended && (
             <div className="flex items-center justify-between gap-3 rounded-md border border-primary/15 bg-info-soft px-3 py-2">
               <p className="min-w-0 text-xs text-accent-foreground">
@@ -314,7 +322,7 @@ export function QuestionCard({ question: q, nested }: { question: Question; nest
         ) : (
           <p role="status" className="mt-3 flex items-center gap-2 rounded-md border border-dashed border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning">
             <Loader2 className="size-3.5 animate-spin" aria-hidden />
-            {t("question.waitingFor", { names: q.assigneeIds.map((u) => userById(u)?.name ?? u).join(", ") })}
+            {t("question.cannotAnswer", { names: q.assigneeIds.map((u) => userById(u)?.name ?? u).join(", ") })}
           </p>
         )
       ) : null}

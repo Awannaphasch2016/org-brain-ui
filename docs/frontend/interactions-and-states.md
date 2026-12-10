@@ -62,7 +62,7 @@ open ──submit──▶ answered ──AI resumes──▶ locked
 | `locked` | Answer with lock note "The AI resumed with this answer." | Nobody |
 | `closed` | "No longer needs an answer." | Nobody |
 
-Users who are not assignees see "Assigned to other project members."; assignees without the capability see the permission message.
+An `open` question says who can act (D10, in place of Slack's /help): assignees who can answer see "You can answer this question." above the form; everyone else sees "You cannot answer this question. Who can: <assignee names>." Assignees without the capability see the permission message.
 
 **Grace period.** After all questions of a waiting batch are answered (and their attachments are Ready), the AI waits a short period before resuming; during that time answers stay `answered` and can be edited. When the AI resumes, the backend sets every question in the batch to `locked`. A submit that races the lock fails with `conflict` ("The AI has already resumed with this answer").
 
@@ -113,8 +113,11 @@ A forced Approve is refused with `conflict` reason `not_ready` ("Approve isn't a
 |---|---|
 | Who can decide | `ReviewerContext.canDecide` (backend: reviewer eligible, review pending, user has not decided, capability `stage.review`). Hidden in historical view. |
 | Approval policy | `Review.policy` from the project contract: `all` (every eligible reviewer must approve) or `any` (one approval suffices). |
-| One decision per reviewer per round | After approving (policy `all`, others pending), "You approved this review." |
-| Closed card | A decision on a card that is no longer open fails with `conflict` reason `card_closed`/`card_replaced`: "This card is no longer open. Use the newest card." |
+| One decision per reviewer per round | After approving (policy `all`, others pending), "You approved this step. Still to approve: <names>." |
+| Who can act (D10) | A pending card says "You can approve this step." when `canDecide`, otherwise "You cannot approve this step. Who can: <eligible reviewers who have not decided>." There is no /help on the web. |
+| Closed card (D8) | A decision on a card that is no longer open fails with `conflict` reason `card_closed` (decided or closed) or `card_replaced` (a newer card replaced it): toast "This card is no longer open. Use the newest card." with the action *Go to the newest card* when `newestCardId` is given. The action scrolls to that card and highlights it (or opens its stage with `?review=<id>`). |
+| Replaced card (D8) | A card superseded by a newer one (`Review.replacedById`) shows *Superseded* and "Replaced by a newer card." with *Go to the newest card*. The new card lists "This card replaces an earlier one: people added commits after it." under *Changes since previous round*. |
+| Repeated decisions (D8) | Each decision press sends one idempotency key; presses of the same decision on the same card reuse it until one fails. A repeated key returns the earlier result, so a double click is recorded once. |
 
 ### Request revision → correction protocol
 

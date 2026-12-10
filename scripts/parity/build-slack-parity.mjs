@@ -50,9 +50,9 @@ const discrepancies = [
     action: "Small contract and UI change; can be done now in the mock." },
   { id: "D8", title: "Stale and closed cards", ids: ["GT-09", "GT-10", "TR-GT-09", "TR-X-16", "TR-X-17", "TR-X-08"],
     slack: "A press on a card whose pull request moved replaces the card. A press on a decided, replaced or unknown card is refused with \"This card is no longer open… Use the newest card\". A repeated decision is recorded once.",
-    web: "A superseded review shows as superseded. A decision on a closed review fails with the generic conflict toast \"This conflicts with the current state\". Repeats aren't de-duplicated by key.",
+    web: "A decision on a card that is no longer open is refused with conflict reason card_closed (decided or closed) or card_replaced (a newer card replaced it), shown as \"This card is no longer open. Use the newest card.\" with a \"Go to the newest card\" action (from newestCardId) that scrolls to the card and highlights it. A replaced card shows Superseded and \"Replaced by a newer card.\" with the same link (Review.replacedById). Every decision press sends one idempotency key (Idempotency-Key header and body); a repeated key returns the earlier result, so a double click is recorded once.",
     proposal: "A conflict reason code (card_closed | card_replaced) with Slack's wording, a link that scrolls to the newest card, and an idempotency key on every decision.",
-    action: "Fix in the UI with the contract work." },
+    action: "Done (#26)." },
   { id: "D9", title: "Steps the web has no stage for (see ISO-1)", ids: ["PH-ISS", "PH-REL", "PH-CLS", "ST-ISS-*", "ST-REL-*", "ST-CLS-*"],
     slack: "Feature-issue plan (GitHub issues, then hosting and database set up), Release (release notes, then the production deployment) and Closure (PM only, closes the project) are steps with their own cards.",
     web: "The nine stages have no Feature-issue plan, Release or Closure. CI/CD and Developer Handoff do something different (credentials, publication), and the web's scope statement says it never makes a production release.",
@@ -60,9 +60,9 @@ const discrepancies = [
     action: "Owner decided (10 Dec): follow Org Brain's ten steps (ISO-1)." },
   { id: "D10", title: "Help is private messages in Slack", ids: ["TR-HP-01", "TR-HP-02", "TR-HP-03", "TR-HP-04", "TR-HP-05", "TR-HP-06"],
     slack: "/help answers privately with the step, who may continue or approve, and what happens next.",
-    web: "No help command. Screens show the stage and the reviewers, but not \"You cannot approve this step. Who can: …\".",
+    web: "No help command on the web (owner's decision). Every card that waits for a person says whether you can act and who can: \"You can approve this step.\" or \"You cannot approve this step. Who can: <names>.\" on review cards, \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\" on question cards. A completed project says \"Nothing is waiting for anyone. The project is complete.\"",
     proposal: "No help command on the web. Put the same facts where they apply: a line on every card saying whether you can act and who can; and a \"nothing waits for anyone\" line on a completed project.",
-    action: "Fix in the UI (copy and one line per card)." },
+    action: "Done (#28)." },
   { id: "D11", title: "No recording step after Approve", ids: ["ST-*-05", "ST-*-06", "TR-*-08"],
     slack: "After Approve, Org Brain merges the step's pull request, then a recording pull request marks the step approved in project.yaml. The next step starts only when that merges. If its check fails within 5 minutes, the step shows \"recording blocked\" and nothing starts.",
     web: "Approve moves straight to the next stage. There is no \"approved, recording\" or \"recording blocked\" state.",
@@ -108,8 +108,8 @@ set("GT-05", "partial", C.review, "Approve, Request revision, Reject", "Reviewer
 set("GT-06", "mapped", C.review, "—", "Status badge Approved; reviewer list shows who approved; buttons removed");
 set("GT-07", "mapped", C.review, "—", "Status badge Revision requested with the reason; a new round follows");
 set("GT-08", "mapped", C.review, "—", "Status badge Rejected with the reason and \"The pull request was closed; nothing was merged.\"; no buttons");
-set("GT-09", "partial", C.review, "—", "Superseded badge on the old card; a new round card below", "D8");
-set("GT-10", "partial", C.toast, "Any decision on a closed card", "Generic conflict toast", "D8", "Needs Slack's wording and a link to the newest card");
+set("GT-09", "mapped", C.review, "—", "New card below with \"This card replaces an earlier one: people added commits after it.\"; the old card shows Superseded and \"Replaced by a newer card.\" with \"Go to the newest card\"");
+set("GT-10", "mapped", C.toast, "Any decision on a closed card", "\"This card is no longer open. Use the newest card.\" with \"Go to the newest card\" (scrolls to it and highlights it); nothing recorded");
 set("TR-GT-01", "mapped", C.review, "review.updated event", "Checks pass; Approve becomes enabled");
 set("TR-GT-02", "mapped", C.review, "review.updated event", "Approve hidden with \"A check failed: <name>\"; the card goes back to the AI automatically, at most twice");
 set("TR-GT-03", "mapped", C.review, "Click Request revision or Reject", "Reason dialog opens (Reject: the confirmation dialog)");
@@ -118,7 +118,7 @@ set("TR-GT-05", "mapped", C.review, "Click Approve", "Card shows Approved; the n
 set("TR-GT-06", "mapped", C.review, "Click Approve (policy all, not last)", "Your decision shown; others pending");
 set("TR-GT-07", "mapped", "Reason dialog", "Submit the reason (Request revision)", "Card Revision requested with the reason; a new round follows");
 set("TR-GT-08", "mapped", "Reject confirmation dialog", "Submit the reason (Reject and stop project)", "Card and project Rejected; nothing merged");
-set("TR-GT-09", "partial", C.review, "Click on a card whose pull request moved", "Card replaced by a new round", "D8");
+set("TR-GT-09", "mapped", C.review, "Click on a card whose pull request moved", "Refused (card_replaced): \"This card is no longer open. Use the newest card.\" with \"Go to the newest card\"; the new card replaces it; nothing decided");
 
 // Shared: agent run
 set("AR-01", "partial", C.status, "—", "\"<Stage> started\" status message", "D3", "No per-run record; the project status carries it");
@@ -161,11 +161,11 @@ set("TR-SU-28", "mapped", C.wizard, "Cancel / leave the wizard", "Nothing is cre
 set("TR-SU-25", "mapped", C.wizard, "Cancel / leave the wizard", "Nothing is created");
 
 // Help and typed messages
-set("TR-HP-01", "partial", "Home page and Waiting on You", "Open the app", "Projects and what waits for you", "D10");
-set("TR-HP-02", "missing", C.wizard, "—", "\"Who may continue\" line on the setup step", "D10");
-set("TR-HP-03", "partial", C.review, "—", "Reviewer list on the card; missing \"You cannot approve this step. Who can: …\"", "D10");
-set("TR-HP-04", "partial", C.run, "—", "Stage tracker shows the step", "D10");
-set("TR-HP-05", "missing", "Project page (completed)", "—", "\"Every step is approved; nothing waits for anyone\"", "D10");
+set("TR-HP-01", "mapped", "Home page and Waiting on You", "Open the app", "Projects, your role in each and what waits for you", undefined, "No /help on the web (D10): the facts are on the screens");
+set("TR-HP-02", "mapped", C.wizard, "—", "The step is shown in the wizard; only the person who started it continues it", undefined, "No /help on the web (D10). The wizard stores nothing before Create, so nobody else can continue it (D5)");
+set("TR-HP-03", "mapped", C.review, "—", "\"You can approve this step.\" or \"You cannot approve this step. Who can: <names>.\" on the card; the stage tracker shows the step", undefined, "No /help on the web (D10)");
+set("TR-HP-04", "mapped", "Conversation timeline and stage tracker", "—", "The stage tracker shows the step; \"AI is working…\" under the conversation; question cards say \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\"", undefined, "No /help on the web (D10). \"May have stopped\" follows D3");
+set("TR-HP-05", "mapped", "Project page (completed)", "—", "Banner: \"Nothing is waiting for anyone. The project is complete.\"", undefined, "No /help on the web (D10)");
 set("TR-HP-06", "mapped", "Home page", "—", "Home explains how to start a project; nothing is created", undefined, "No top-level mention on the web");
 set("TR-TM-01", "missing", "Conversation composer (new)", "Type a message", "While a card waits: composer disabled with the reason; while a run is active: sent to the agent", "D4");
 
@@ -177,10 +177,10 @@ set("TR-X-04", "missing", C.wizard + " (Team step)", "Next", "Inline error: nobo
 set("TR-X-05", "missing", C.wizard + " (Team step)", "—", "Locked tick with \"PM only\"", "D6");
 set("TR-X-06", "mapped", C.review, "—", "Approve disabled while checks run and hidden when one failed; the server refuses (not_ready)");
 set("TR-X-07", "mapped", C.review, "—", "Decision buttons not shown (canDecide false); the server refuses", "D6");
-set("TR-X-08", "partial", C.review, "Double-click a decision", "Buttons disabled while sending; no idempotency key", "D8");
+set("TR-X-08", "mapped", C.review, "Double-click a decision", "Buttons disabled while sending; both presses send the same idempotency key, so the decision is recorded once");
 set("TR-X-14", "mapped", C.review, "—", "Decision buttons not shown for non-PMs (canDecide false)", "D6");
-set("TR-X-16", "partial", C.toast, "Decision on a closed card", "Generic conflict toast", "D8");
-set("TR-X-17", "server-only", "—", "—", "—", undefined, "Cards from before 9 Dec exist only in Slack");
+set("TR-X-16", "mapped", C.toast, "Decision on a decided or replaced card", "Refused (card_closed / card_replaced): \"This card is no longer open. Use the newest card.\" with \"Go to the newest card\"; nothing recorded");
+set("TR-X-17", "mapped", C.toast, "Decision on a card with no Org Brain record", "Refused (card_closed): \"This card is no longer open. Use the newest card.\"; nothing recorded", undefined, "Cards from before 9 Dec exist only in Slack; the web shows the same refusal if one is reached");
 set("TR-X-19", "mapped", C.review, "Approve", "Approve disabled with \"Open items due by this step: n\" and the items listed; the server refuses (not_ready)");
 set("TR-X-20", "partial", C.question, "—", "Only the assigned person can answer (Question.assigneeIds); others can't submit", undefined, "Slack takes another person's answer as input instead of refusing it. The assignee is the project's Project plan approver (agreed in #15)");
 set("TR-X-18", "missing", "Conversation composer (new)", "—", "Composer disabled while a card waits, with the reason", "D4");

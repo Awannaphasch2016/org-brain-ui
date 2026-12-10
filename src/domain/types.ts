@@ -336,7 +336,7 @@ export interface SubmitAnswerInput {
  * revision_requested — sent back to the AI (by a reviewer, or automatically after a failed check); a new round follows
  * draft_rejected     — Project plan only: the draft was closed and the AI drafts the plan again; the project continues
  * rejected           — terminal: the pull request was closed, nothing was merged, and the project stopped
- * superseded         — replaced by a newer round or closed when the project stopped
+ * superseded         — replaced by a newer card (see replacedById) or closed when the project stopped
  */
 export type ReviewStatus = "pending" | "approved" | "revision_requested" | "draft_rejected" | "rejected" | "superseded";
 
@@ -415,6 +415,8 @@ export interface Review {
   policy: ApprovalPolicy;
   eligibleReviewerIds: UserId[];
   decisions: ReviewDecision[];
+  /** Superseded cards only: the newer card for the same step that replaced this one (D8). */
+  replacedById?: ReviewId;
   createdAt: ISODateString;
 }
 

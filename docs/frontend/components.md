@@ -38,8 +38,8 @@ All feature components are client components that obtain services via `useServic
 | `ConversationPanel` | Loads messages, questions and reviews for the stage; live updates; stick-to-bottom; deep-link focus (`?question=`/`?review=`); live-region announcements; read-only hint | — |
 | `MessageItem` | Renders one message by `kind` | `message`, `data: ConversationData` |
 | `QuestionGroup` | Single card or titled group of questions | `ids`, `data`, `title?` |
-| `QuestionCard` | Answer form by type, suggestion, explanation, attachments, drafts, edit-during-grace, status pill | `question`, `nested?` |
-| `ReviewCard` | Review content, deliverable links, UAT table, checks, open items, reviewers & decisions; Approve gated by `approveBlockedBy`; Request revision, Reject draft (Planning only), Reject | `review` |
+| `QuestionCard` | Answer form by type, suggestion, explanation, attachments, drafts, edit-during-grace, status pill; while open, the who-can line "You can answer this question." / "You cannot answer this question. Who can: <names>." (D10) | `question`, `nested?` |
+| `ReviewCard` | Review content, deliverable links, UAT table, checks, open items, reviewers & decisions; Approve gated by `approveBlockedBy`; Request revision, Reject draft (Planning only), Reject; while pending, the who-can line "You can approve this step." / "You cannot approve this step. Who can: <names>." (D10); one idempotency key per decision; closed-card toast with *Go to the newest card* and, on a superseded card, "Replaced by a newer card." (D8). Exports `useGoToCard()` (scroll to a card and highlight it, or open its stage) | `review` |
 | `DecisionDialog` (internal) | Reason dialog for Request revision (required), Reject draft (optional) and Reject (required, terminal confirmation) | `mode`, `reviewId` |
 | `FinalizationCard` | Finalizing / Completed / Fail status with repos, commit, CI link | `message` |
 | `ReferenceChip`, `ReferenceList` | Clickable references by kind | `reference` / `references` |

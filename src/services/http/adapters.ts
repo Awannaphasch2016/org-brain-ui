@@ -8,8 +8,9 @@
  * NEXT_PUBLIC_WEWEBPLUS_ADAPTER=http.
  */
 import type { ConnectionState, ConversationEvent, ProjectId, Review, ReviewId } from "@/domain/types";
-import type { Locale, WeWebPlusServices } from "../contracts";
+import type { DecisionOptions, Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError, type ServiceErrorCode } from "../errors";
+import { newIdempotencyKey } from "../idempotency";
 
 const STATUS_TO_CODE: Record<number, ServiceErrorCode> = {
   400: "validation",
@@ -31,15 +32,6 @@ async function authorization(): Promise<Record<string, string>> {
 
 /** Web decision actions (docs/frontend/web-api.md §3). */
 type DecisionAction = "approve" | "revise" | "reject" | "reject-draft";
-
-const KEY_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-
-/** One idempotency key per press: 32 random [A-Za-z0-9] characters. */
-export function newIdempotencyKey() {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => KEY_CHARS[b % KEY_CHARS.length]).join("");
-}
 
 /** Error body: `{ error: { code, message, reason?, fieldErrors?, newestCardId? } }` (older endpoints send the fields flat). */
 type ErrorBody = { message?: string; reason?: string; fieldErrors?: Record<string, string>; conflictId?: string; newestCardId?: string };
@@ -71,10 +63,10 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     }, 5000);
   };
 
-  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async function call<T>(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>): Promise<T> {
     let res: Response;
     try {
-      const auth = await authorization();
+      const auth = { ...(await authorization()), ...extraHeaders };
       res = await fetch(`${baseUrl}${path}`, {
         method,
         credentials: "include",
@@ -129,18 +121,20 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
   const getReview = async (rid: ReviewId) => remember(await call<Review>("GET", `/reviews/${enc(rid)}`));
 
   /**
-   * POST /web/projects/:id/cards/:cardId/decision. One idempotency key per press,
-   * reused when the request is retried after a network failure. 409 not_ready,
+   * POST /web/projects/:id/cards/:cardId/decision. One idempotency key per press
+   * (the card's, or a new one), sent as the Idempotency-Key header and in the body,
+   * and reused when the request is retried after a network failure. 409 not_ready,
    * card_closed / card_replaced and slack_account_needed, and 403, arrive as
    * ServiceError with details.reason for the card to explain.
    */
-  async function decide(rid: ReviewId, action: DecisionAction, reason?: string): Promise<Review> {
+  async function decide(rid: ReviewId, action: DecisionAction, reason?: string, options?: DecisionOptions): Promise<Review> {
     const projectId = reviewProjects.get(rid) ?? (await getReview(rid)).projectId;
-    const body = { action, ...(reason !== undefined && { reason }), idempotencyKey: newIdempotencyKey() };
+    const idempotencyKey = options?.idempotencyKey ?? newIdempotencyKey();
+    const body = { action, ...(reason !== undefined && { reason }), idempotencyKey };
     const path = `/web/projects/${enc(projectId)}/cards/${enc(rid)}/decision`;
     for (let attempt = 1; ; attempt++) {
       try {
-        await call("POST", path, body);
+        await call("POST", path, body, { "Idempotency-Key": idempotencyKey });
         break;
       } catch (e) {
         if (attempt >= 2 || !(e instanceof ServiceError) || e.code !== "unavailable") throw e;
@@ -191,10 +185,10 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       get: getReview,
       listForStage: async (id, stage) => remember(await call<Review[]>("GET", `/projects/${enc(id)}/stages/${stage}/reviews`)),
       getReviewerContext: (rid) => call("GET", `/reviews/${enc(rid)}/me`),
-      approve: (rid) => decide(rid, "approve"),
-      requestRevision: (rid, reason) => decide(rid, "revise", reason),
-      reject: (rid, reason) => decide(rid, "reject", reason),
-      rejectDraft: (rid, reason) => decide(rid, "reject-draft", reason),
+      approve: (rid, options) => decide(rid, "approve", undefined, options),
+      requestRevision: (rid, reason, options) => decide(rid, "revise", reason, options),
+      reject: (rid, reason, options) => decide(rid, "reject", reason, options),
+      rejectDraft: (rid, reason, options) => decide(rid, "reject-draft", reason, options),
     },
     documents: {
       getStructure: (id) => call("GET", `/projects/${enc(id)}/deliverables/structure`),

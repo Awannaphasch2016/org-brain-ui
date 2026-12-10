@@ -8,10 +8,10 @@ Generated, with `slack-parity.json` beside it, by `node scripts/parity/build-sla
 
 | Status | Meaning | States | Transitions |
 |---|---|---|---|
-| mapped | Org Brain UI has an element with the same logic today (mock). | 27 | 66 |
-| partial | An element exists but the logic or feedback differs; see its discrepancy. | 52 | 38 |
-| missing | Nothing on the web yet; the reason says why. | 50 | 97 |
-| server-only | Enforced inside Org Brain; nothing for the web to show. | 0 | 2 |
+| mapped | Org Brain UI has an element with the same logic today (mock). | 29 | 75 |
+| partial | An element exists but the logic or feedback differs; see its discrepancy. | 50 | 32 |
+| missing | Nothing on the web yet; the reason says why. | 50 | 95 |
+| server-only | Enforced inside Org Brain; nothing for the web to show. | 0 | 1 |
 
 Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the web has no stage for are marked missing with ISO-1 until the owner decides how the web aligns to the ten ISO steps. Web stages are matched to ISO steps as TOR → Intake, Project plan → Planning, Requirements (SRS) → Requirements, Architecture → Design, Build → Implementation, Testing → Testing, UAT → UAT. Feature-issue plan, Release and Closure have no web stage; CI/CD and Developer Handoff have no ISO step.
 
@@ -76,9 +76,9 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 ### D8. Stale and closed cards
 
 - **Slack:** A press on a card whose pull request moved replaces the card. A press on a decided, replaced or unknown card is refused with "This card is no longer open… Use the newest card". A repeated decision is recorded once.
-- **Org Brain UI today:** A superseded review shows as superseded. A decision on a closed review fails with the generic conflict toast "This conflicts with the current state". Repeats aren't de-duplicated by key.
+- **Org Brain UI today:** A decision on a card that is no longer open is refused with conflict reason card_closed (decided or closed) or card_replaced (a newer card replaced it), shown as "This card is no longer open. Use the newest card." with a "Go to the newest card" action (from newestCardId) that scrolls to the card and highlights it. A replaced card shows Superseded and "Replaced by a newer card." with the same link (Review.replacedById). Every decision press sends one idempotency key (Idempotency-Key header and body); a repeated key returns the earlier result, so a double click is recorded once.
 - **Proposal:** A conflict reason code (card_closed | card_replaced) with Slack's wording, a link that scrolls to the newest card, and an idempotency key on every decision.
-- **Next:** Fix in the UI with the contract work.
+- **Next:** Done (#26).
 - **IDs:** `GT-09`, `GT-10`, `TR-GT-09`, `TR-X-16`, `TR-X-17`, `TR-X-08`
 
 ### D9. Steps the web has no stage for (see ISO-1)
@@ -92,9 +92,9 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 ### D10. Help is private messages in Slack
 
 - **Slack:** /help answers privately with the step, who may continue or approve, and what happens next.
-- **Org Brain UI today:** No help command. Screens show the stage and the reviewers, but not "You cannot approve this step. Who can: …".
+- **Org Brain UI today:** No help command on the web (owner's decision). Every card that waits for a person says whether you can act and who can: "You can approve this step." or "You cannot approve this step. Who can: <names>." on review cards, "You can answer this question." or "You cannot answer this question. Who can: <names>." on question cards. A completed project says "Nothing is waiting for anyone. The project is complete."
 - **Proposal:** No help command on the web. Put the same facts where they apply: a line on every card saying whether you can act and who can; and a "nothing waits for anyone" line on a completed project.
-- **Next:** Fix in the UI (copy and one line per card).
+- **Next:** Done (#28).
 - **IDs:** `TR-HP-01`, `TR-HP-02`, `TR-HP-03`, `TR-HP-04`, `TR-HP-05`, `TR-HP-06`
 
 ### D11. No recording step after Approve
@@ -542,8 +542,8 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 | `GT-06` | Card: approved | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Status badge Approved; reviewer list shows who approved; buttons removed | mapped |
 | `GT-07` | Card: revision requested | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Status badge Revision requested with the reason; a new round follows | mapped |
 | `GT-08` | Card: rejected | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Status badge Rejected with the reason and "The pull request was closed; nothing was merged."; no buttons | mapped |
-| `GT-09` | Card: replaced (stale) | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Superseded badge on the old card; a new round card below | partial (D8) |
-| `GT-10` | Card no longer open | Toast (sonner) | Any decision on a closed card | Generic conflict toast | partial (D8): Needs Slack's wording and a link to the newest card |
+| `GT-09` | Card: replaced (stale) | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | New card below with "This card replaces an earlier one: people added commits after it."; the old card shows Superseded and "Replaced by a newer card." with "Go to the newest card" | mapped |
+| `GT-10` | Card no longer open | Toast (sonner) | Any decision on a closed card | "This card is no longer open. Use the newest card." with "Go to the newest card" (scrolls to it and highlights it); nothing recorded | mapped |
 | `ST-REV-01` | Revision not delivered | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
@@ -556,7 +556,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 | `TR-GT-06` | GT-02 → GT-05 | valid | Click Approve (policy all, not last) | Your decision shown; others pending | mapped |
 | `TR-GT-07` | GT-04 → GT-07 | valid | Submit the reason (Request revision) | Card Revision requested with the reason; a new round follows | mapped |
 | `TR-GT-08` | GT-04 → GT-08 | valid | Submit the reason (Reject and stop project) | Card and project Rejected; nothing merged | mapped |
-| `TR-GT-09` | GT-02 → GT-09 | valid | Click on a card whose pull request moved | Card replaced by a new round | partial (D8) |
+| `TR-GT-09` | GT-02 → GT-09 | valid | Click on a card whose pull request moved | Refused (card_replaced): "This card is no longer open. Use the newest card." with "Go to the newest card"; the new card replaces it; nothing decided | mapped |
 
 ## Shared: an agent run
 
@@ -591,11 +591,11 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-HP-01` | PH-0 → PH-0 | valid | Open the app | Projects and what waits for you | partial (D10) |
-| `TR-HP-02` | SU-03 → SU-03 | valid | — | "Who may continue" line on the setup step | missing (D10) |
-| `TR-HP-03` | GT-02 → GT-02 | valid | — | Reviewer list on the card; missing "You cannot approve this step. Who can: …" | partial (D10) |
-| `TR-HP-04` | AR-02 → AR-02 | valid | — | Stage tracker shows the step | partial (D10) |
-| `TR-HP-05` | PH-5 → PH-5 | valid | — | "Every step is approved; nothing waits for anyone" | missing (D10) |
+| `TR-HP-01` | PH-0 → PH-0 | valid | Open the app | Projects, your role in each and what waits for you | mapped: No /help on the web (D10): the facts are on the screens |
+| `TR-HP-02` | SU-03 → SU-03 | valid | — | The step is shown in the wizard; only the person who started it continues it | mapped: No /help on the web (D10). The wizard stores nothing before Create, so nobody else can continue it (D5) |
+| `TR-HP-03` | GT-02 → GT-02 | valid | — | "You can approve this step." or "You cannot approve this step. Who can: <names>." on the card; the stage tracker shows the step | mapped: No /help on the web (D10) |
+| `TR-HP-04` | AR-02 → AR-02 | valid | — | The stage tracker shows the step; "AI is working…" under the conversation; question cards say "You can answer this question." or "You cannot answer this question. Who can: <names>." | mapped: No /help on the web (D10). "May have stopped" follows D3 |
+| `TR-HP-05` | PH-5 → PH-5 | valid | — | Banner: "Nothing is waiting for anyone. The project is complete." | mapped: No /help on the web (D10) |
 | `TR-HP-06` | PH-0 → PH-0 | valid | — | Home explains how to start a project; nothing is created | mapped: No top-level mention on the web |
 | `TR-TM-01` | AR-02 → AR-02 | valid | Type a message | While a card waits: composer disabled with the reason; while a run is active: sent to the agent | missing (D4) |
 
@@ -610,10 +610,10 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 | `TR-X-05` | SU-08 → SU-08 | prohibited | — | Locked tick with "PM only" | missing (D6) |
 | `TR-X-06` | GT-02 → GT-02 | prohibited | — | Approve disabled while checks run and hidden when one failed; the server refuses (not_ready) | mapped |
 | `TR-X-07` | GT-02 → GT-02 | prohibited | — | Decision buttons not shown (canDecide false); the server refuses | partial (D6): Matches once D6 is implemented |
-| `TR-X-08` | GT-02 → GT-02 | prohibited | Double-click a decision | Buttons disabled while sending; no idempotency key | partial (D8) |
+| `TR-X-08` | GT-02 → GT-02 | prohibited | Double-click a decision | Buttons disabled while sending; both presses send the same idempotency key, so the decision is recorded once | mapped |
 | `TR-X-14` | ST-CLS-03 → ST-CLS-03 | prohibited | — | Decision buttons not shown for non-PMs (canDecide false) | partial (D6): Matches once D6 is implemented |
-| `TR-X-16` | GT-06 → GT-10 | prohibited | Decision on a closed card | Generic conflict toast | partial (D8) |
-| `TR-X-17` | GT-02 → GT-10 | prohibited | — | — | server-only: Cards from before 9 Dec exist only in Slack |
+| `TR-X-16` | GT-06 → GT-10 | prohibited | Decision on a decided or replaced card | Refused (card_closed / card_replaced): "This card is no longer open. Use the newest card." with "Go to the newest card"; nothing recorded | mapped |
+| `TR-X-17` | GT-02 → GT-10 | prohibited | Decision on a card with no Org Brain record | Refused (card_closed): "This card is no longer open. Use the newest card."; nothing recorded | mapped: Cards from before 9 Dec exist only in Slack; the web shows the same refusal if one is reached |
 | `TR-X-18` | GT-02 → GT-02 | prohibited | — | Composer disabled while a card waits, with the reason | missing (D4) |
 | `TR-X-19` | ST-TOR-03 → ST-TOR-03 | prohibited | Approve | Approve disabled with "Open items due by this step: n" and the items listed; the server refuses (not_ready) | mapped |
 | `TR-X-20` | ST-PLN-07 → ST-PLN-07 | prohibited | — | Only the assigned person can answer (Question.assigneeIds); others can't submit | partial: Slack takes another person's answer as input instead of refusing it. The assignee is the project's Project plan approver (agreed in #15) |

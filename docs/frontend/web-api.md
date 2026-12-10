@@ -167,6 +167,8 @@ Questions the agent asks (`ask_question`) come as `kind: "question"` with:
 }
 ```
 
+The web also sends the key as the `Idempotency-Key` header (D8). A double click on the card sends the same key twice.
+
 | Answer | When | Web |
 |---|---|---|
 | `200 { decision, status, cardId, replay }` | recorded (`replay: true` on a retry with the same key) | re-read the project |

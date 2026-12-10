@@ -59,7 +59,10 @@ Checklist of the product acceptance criteria as implemented by this frontend. "V
 - [ ] **Nothing is published before final approval.** *Verify:* Stage 9 message and Settings → Repositories note.
 - [ ] **Finalizing Handoff → Completed** with repository links, commit SHA and CI link; mock states that no repositories were modified. *Verify:* approve the handoff.
 - [ ] **Finalizing → Fail** shows the failure card and failed status. *Verify:* `__wewebplus.failNextFinalization("prj_riverside")` before approving.
-- [ ] **Completed project is read-only.** *Verify:* banners, no actionable controls, capabilities reduced.
+- [ ] **Completed project is read-only.** *Verify:* banners, no actionable controls, capabilities reduced; the banner also says "Nothing is waiting for anyone. The project is complete." (D10).
+- [ ] **Every waiting card says who can act (D10).** *Verify:* as Nida, a pending review card says "You can approve this step."; as Ploy (contributor), "You cannot approve this step. Who can: Nida Srisuk, Arthit Wongsa."; an open question says "You can answer this question." to an assignee and "You cannot answer this question. Who can: <names>." to others. No /help command.
+- [ ] **Closed and replaced cards (D8).** *Verify:* with `raceNextDecision(id, "replaced")` set, Approve is refused with "This card is no longer open. Use the newest card." and *Go to the newest card* scrolls to the new card and highlights it; the old card shows *Superseded* and "Replaced by a newer card."; with `"decided"` the refusal has no link until a newer card exists.
+- [ ] **A double click decides once (D8).** *Verify:* double-click Approve; one decision is recorded (one entry in the reviewer list, no closed-card toast).
 
 ## 6. Technical architecture
 

@@ -1180,3 +1180,71 @@ export function failNextFinalization(pid: ProjectId) {
   if (st) st.vars.forceFinalizationFailure = true;
   persist();
 }
+
+/**
+ * As in Slack when people add commits after a card was posted (GT-09): the open
+ * card is superseded and a new card for the same step replaces it, with its
+ * checks running again. Returns the new card.
+ */
+export function replaceCard(pid: ProjectId) {
+  const db = getDb();
+  const st = db.engine[pid];
+  const old = st?.wait?.type === "review" ? db.reviews[st.wait.reviewId] : undefined;
+  if (!st || !old || old.status !== "pending") return undefined;
+  const final = old.finalVerification ?? old.verification;
+  const review: MockReview = {
+    ...structuredClone(old),
+    id: nextId("rev"),
+    round: old.round + 1,
+    verification: final.map((v) => ({ id: v.id, label: v.label, outcome: "running" })),
+    finalVerification: final,
+    checksStartAt: Date.now(),
+    failCheck: undefined,
+    changesSinceLastRound: [
+      L("การ์ดนี้แทนที่การ์ดก่อนหน้า: มีการเพิ่มคอมมิตหลังจากโพสต์การ์ดนั้น", "This card replaces an earlier one: people added commits after it."),
+    ],
+    decisions: [],
+    createdAt: nowIso(),
+  };
+  old.status = "superseded";
+  old.replacedById = review.id;
+  settleChecks(old);
+  db.reviews[review.id] = review;
+  postMessage(db, pid, review.stage, { kind: "review", reviewId: review.id, content: review.summary });
+  st.wait = { type: "review", reviewId: review.id };
+  st.simulatedDecisions = [];
+  delete st.vars.autoFixAt;
+  emitP({ type: "review.updated", projectId: pid, reviewId: old.id });
+  emitP({ type: "review.updated", projectId: pid, reviewId: review.id });
+  emit({ type: "projects.changed" });
+  persist();
+  return review;
+}
+
+/**
+ * Another member decides the open card first (simulated, as if in Slack): with
+ * policy "any" they approve it; otherwise they request a revision. Either way the
+ * card closes.
+ */
+export function decideElsewhere(reviewId: string) {
+  const db = getDb();
+  const r = db.reviews[reviewId];
+  if (!r || r.status !== "pending") return;
+  const other = r.eligibleReviewerIds.find((u) => u !== db.currentUserId && !r.decisions.some((d) => d.userId === u));
+  if (!other) return;
+  if (r.policy === "any") applyDecision(reviewId, other, "approved", undefined, true);
+  // A reason is typed by a person, so it stays plain text (the engine quotes it in both languages).
+  else applyDecision(reviewId, other, "revision_requested", "Decided in Slack (simulated).", true);
+}
+
+/**
+ * Development helper (D8): the next decision pressed on this project's open card
+ * arrives just after someone else changed it, so it is refused. "replaced": a
+ * newer card replaced it (card_replaced); "decided": another member decided it
+ * first (card_closed).
+ */
+export function raceNextDecision(pid: ProjectId, kind: "replaced" | "decided" = "replaced") {
+  const st = getDb().engine[pid];
+  if (st) st.vars.raceNextDecision = kind;
+  persist();
+}
