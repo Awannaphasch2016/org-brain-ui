@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, GitBranch, Loader2, Lock, Users, Settings2 } from "lucide-react";
+import { ArrowLeft, Copy, GitBranch, Link2, Loader2, Lock, Send, Users, Settings2 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useProject } from "@/components/project/project-context";
@@ -15,6 +15,7 @@ import { StatusBadge } from "@/components/common/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,6 +27,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ServiceError } from "@/services/errors";
+import { JOB_ROLES, type InvitationLink, type JobRole, type SlackSignInLinksResult } from "@/domain/types";
 import { cn } from "@/lib/utils";
 
 const SECTIONS = [
@@ -185,24 +187,143 @@ function GeneralSection() {
 function MembersSection() {
   const { t } = useI18n();
   const { project } = useProject();
-  const { userById, roleById } = useSession();
+  const { session, userById, roleById } = useSession();
   return (
-    <Card title={t("settings.members")} description={t("settings.membersHint")}>
-      <ul className="divide-y rounded-md border">
-        {project.members.map((m) => {
-          const u = userById(m.userId);
-          return (
-            <li key={m.userId} className="flex items-center gap-3 px-4 py-3">
-              <UserAvatar user={u} size="md" />
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium">{u?.name}</div>
-                <div className="text-xs text-muted-foreground">{u?.email}</div>
-              </div>
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs">{roleById(m.roleId)?.name}</span>
-            </li>
-          );
-        })}
-      </ul>
+    <div className="space-y-6">
+      <Card title={t("settings.members")} description={t("settings.membersHint")}>
+        <ul className="divide-y rounded-md border">
+          {project.members.map((m) => {
+            const u = userById(m.userId);
+            return (
+              <li key={m.userId} className="flex items-center gap-3 px-4 py-3">
+                <UserAvatar user={u} size="md" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium">{u?.name}</div>
+                  <div className="text-xs text-muted-foreground">{u?.email}</div>
+                </div>
+                <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs">{roleById(m.roleId)?.name}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+      {session.capabilities.includes("org.manage") && <InviteCard />}
+    </div>
+  );
+}
+
+/** Organization admins (`org.manage`) only: invitation links and Slack sign-in links. */
+function InviteCard() {
+  const { t, formatDateTime } = useI18n();
+  const { invitations } = useServices();
+  const { session } = useSession();
+  const orgId = session.organization.id;
+  const id = useId();
+  const [jobRole, setJobRole] = useState<JobRole | "none">("none");
+  const [link, setLink] = useState<InvitationLink | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState<SlackSignInLinksResult | null>(null);
+
+  async function copy(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success(t("settings.linkCopied"));
+    } catch {
+      // Clipboard refused (permissions or an insecure context): the URL stays selectable in the field.
+    }
+  }
+
+  async function createLink() {
+    setCreating(true);
+    try {
+      const created = await invitations.createLink(orgId, jobRole === "none" ? undefined : jobRole);
+      setLink(created);
+      await copy(created.url);
+    } catch (err) {
+      toast.error(errorMessage(t, err));
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function sendSlackLinks() {
+    setSending(true);
+    try {
+      setResult(await invitations.sendSlackSignInLinks(orgId));
+    } catch (err) {
+      toast.error(errorMessage(t, err));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <Card title={t("settings.inviteTitle", { organization: session.organization.name })} description={t("settings.inviteHint")}>
+      <div className="flex flex-wrap items-end gap-3">
+        <div>
+          <Label htmlFor={`${id}-role`} className="mb-1.5">
+            {t("settings.jobRole")}
+          </Label>
+          <Select value={jobRole} onValueChange={(v) => setJobRole(v as JobRole | "none")}>
+            <SelectTrigger id={`${id}-role`} className="w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">{t("settings.jobRoleNone")}</SelectItem>
+              {JOB_ROLES.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {r}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <Button onClick={createLink} disabled={creating}>
+          {creating ? <Loader2 className="animate-spin" aria-hidden /> : <Link2 aria-hidden />}
+          {creating ? t("settings.creatingLink") : t("settings.copyInviteLink")}
+        </Button>
+      </div>
+      {link && (
+        <div className="mt-4">
+          <Label htmlFor={`${id}-link`} className="mb-1.5">
+            {t("settings.inviteLink")}
+          </Label>
+          <div className="flex gap-2">
+            <Input id={`${id}-link`} value={link.url} readOnly className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+            <Button variant="outline" onClick={() => copy(link.url)}>
+              <Copy aria-hidden />
+              {t("settings.copy")}
+            </Button>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">{t("settings.linkExpires", { date: formatDateTime(link.expiresAt) })}</p>
+        </div>
+      )}
+      {session.organization.hasSlack && (
+        <div className="mt-6 border-t pt-5">
+          <h3 className="text-sm font-medium">{t("settings.slackTitle")}</h3>
+          <p className="mt-0.5 text-sm text-muted-foreground">{t("settings.slackHint")}</p>
+          <Button variant="outline" className="mt-3" onClick={sendSlackLinks} disabled={sending}>
+            {sending ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
+            {sending ? t("settings.sendingSlackLinks") : t("settings.sendSlackLinks")}
+          </Button>
+          {result && (
+            <div role="status" className="mt-3 text-sm">
+              <p>{result.sent.length === 1 ? t("settings.slackSentOne") : t("settings.slackSent", { n: result.sent.length })}</p>
+              {result.skipped.length > 0 && (
+                <div className="mt-2">
+                  <p className="text-muted-foreground">{t("settings.slackSkipped")}</p>
+                  <ul className="mt-1 list-disc pl-5 text-muted-foreground">
+                    {result.skipped.map((s) => (
+                      <li key={s.slackId}>{t("settings.slackSkippedItem", { slackId: s.slackId, why: s.why })}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </Card>
   );
 }

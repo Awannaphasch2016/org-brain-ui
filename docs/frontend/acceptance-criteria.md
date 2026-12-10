@@ -5,7 +5,9 @@ Checklist of the product acceptance criteria as implemented by this frontend. "V
 ## 1. Product structure
 
 - [ ] **Product name is "WeWebPlus"** everywhere (title, top bar, AI author "WeWebPlus AI"). *Verify:* browser tab title and top-bar logo.
-- [ ] **Single organization, no login/admin/invite screens.** *Verify:* account menu shows user + organization only; Members section says membership is managed by the organization administrator.
+- [ ] **Single organization.** *Verify:* account menu shows user + organization only; Members section says membership is managed by the organization administrator.
+- [ ] **Invitation links** (`/invite/:token`): signed out shows "Sign in to accept" / "Create an account" and returns to the link after sign-in; signed in shows *Accept invitation* (never on load); success lands on `/` with "You've joined <organization>."; a used/expired/other person's link shows the closed message. *Verify:* `/invite/abc` → Accept; `/invite/closed-1` → closed message.
+- [ ] **Admin invite actions** in Settings → Members, only with `org.manage`: *Copy invitation link* (optional job role, URL + Copy + "Expires <date>") and, with Slack, *Send sign-in links to Slack members* ("Sent to <n> members.", skipped list). *Verify:* as `u_nida` both show; with `orgAdmins: []` in the mock store neither shows.
 - [ ] **Home lists the user's projects** with status, current stage, 9-step progress and pending count. *Verify:* `/` shows the sample project card.
 - [ ] **Waiting on You** lists questions and approvals across projects, split Unanswered/Answered, with the unanswered count in the top bar. *Verify:* during any question batch, `/waiting` shows the items and the badge count.
 - [ ] **Project workspace = conversation + contextual tabs**; tabs per stage match `StageView.tabs`. *Verify:* Stage 1 shows only Deliverables; Stage 4 shows only Deliverables; Stage 5 Preview + Code + Deliverables.

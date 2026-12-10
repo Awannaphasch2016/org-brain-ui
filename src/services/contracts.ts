@@ -29,7 +29,11 @@ import type {
   InputFileContent,
   InputNode,
   InputNodeId,
+  InvitationAcceptance,
+  InvitationLink,
+  JobRole,
   Message,
+  OrganizationId,
   PreviewInfo,
   PreviewTarget,
   Project,
@@ -47,6 +51,7 @@ import type {
   ReviewerContext,
   Role,
   SaveDocumentInput,
+  SlackSignInLinksResult,
   StageKey,
   StageView,
   StagedInputNode,
@@ -76,6 +81,19 @@ export interface MembershipService {
   listMembers(projectId: ProjectId): Promise<ProjectMember[]>;
   /** Backend-computed capabilities for the current user in a project. */
   getAccess(projectId: ProjectId): Promise<ProjectAccess>;
+}
+
+export interface InvitationService {
+  /**
+   * Accept an invitation or sign-in link for the signed-in user. Throws
+   * ServiceError("conflict", …, { reason: "invitation_closed" }) when the link
+   * was used, has expired, or is for someone else.
+   */
+  accept(token: string, name?: string): Promise<InvitationAcceptance>;
+  /** Admins only (`org.manage`): an open link for someone new. */
+  createLink(organizationId: OrganizationId, jobRole?: JobRole): Promise<InvitationLink>;
+  /** Admins only (`org.manage`): sends every Slack member their personal sign-in link. */
+  sendSlackSignInLinks(organizationId: OrganizationId): Promise<SlackSignInLinksResult>;
 }
 
 export interface StageService {
@@ -192,6 +210,7 @@ export interface WeWebPlusServices {
   adapter: "mock" | "http";
   projects: ProjectService;
   membership: MembershipService;
+  invitations: InvitationService;
   stages: StageService;
   conversation: ConversationService;
   questions: QuestionService;

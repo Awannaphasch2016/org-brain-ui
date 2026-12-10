@@ -17,6 +17,8 @@ export class ServiceError extends Error {
       fieldErrors?: Record<string, string>;
       /** For conflict: id of the conflicting entity. */
       conflictId?: string;
+      /** Machine-readable refusal reason from the backend, e.g. "invitation_closed". */
+      reason?: string;
     },
   ) {
     super(message);
@@ -26,4 +28,8 @@ export class ServiceError extends Error {
 
 export function isServiceError(e: unknown, code?: ServiceErrorCode): e is ServiceError {
   return e instanceof ServiceError && (code === undefined || e.code === code);
+}
+
+export function hasErrorReason(e: unknown, reason: string): e is ServiceError {
+  return e instanceof ServiceError && e.details?.reason === reason;
 }

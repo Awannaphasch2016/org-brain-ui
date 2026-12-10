@@ -6,7 +6,7 @@ All feature components are client components that obtain services via `useServic
 
 | Component | Responsibility | Key props |
 |---|---|---|
-| `Providers` (`providers.tsx`) | Client-only root (renders `AppSkeleton` until mounted). Order: `ServicesProvider` → `I18nProvider` → `TooltipProvider` → `ConnectionGate` → `SessionProvider`; `Toaster` bottom-right | `children` |
+| `Providers` (`providers.tsx`) | Client-only root (renders `AppSkeleton` until mounted). Order: `ServicesProvider` → `I18nProvider` → `TooltipProvider` → `ConnectionGate` → `SessionProvider`. The `Toaster` (bottom-right) is in the root layout, so a toast survives navigating from `/invite` into the app | `children` |
 | `SessionProvider` / `useSession()` (`session.tsx`) | Loads session, organization users and roles once; exposes `userById`, `roleById` | `fallback` |
 | `ConnectionGate` | Blocking outage overlay; keeps children mounted and `inert` | `children` |
 | `TopBar`, `Logo` | Brand, Home, Waiting on You with unanswered count, mock badge, language menu, account menu (user + organization) | — |
@@ -81,7 +81,8 @@ All feature components are client components that obtain services via `useServic
 | `HomePage` | `home/home-page.tsx` | Project cards |
 | `WaitingPage`, `attentionHref(item)` | `waiting/waiting-page.tsx` | Attention inbox; deep-link builder |
 | `CreateProjectWizard` | `create/create-project-wizard.tsx` | Details, Members, Repos (`ReposStep`, `RepoPicker`), Inputs (`InputsStep`), Review folders (`OrganizeStep`) |
-| `SettingsPage` | `settings/settings-page.tsx` | General (+ cancel), Members, Repositories |
+| `SettingsPage` | `settings/settings-page.tsx` | General (+ cancel), Members, Repositories. Members adds `InviteCard` for `org.manage`: invitation link with optional job role (read-only field, Copy, "Expires <date>") and, if `organization.hasSlack`, "Send sign-in links to Slack members" with the sent/skipped result |
+| `InvitePage` | `invite/invite-page.tsx` | `/invite/:token`; own `ServicesProvider` + `I18nProvider` (no session: the person may not have joined yet); Clerk `useAuth` decides signed-out vs. Accept form |
 
 ## Common — `src/components/common`
 

@@ -2,7 +2,7 @@
 
 ## Route table
 
-All routes live under the `(app)` route group, which renders the skip link and the top bar. Dynamic segments are URL-encoded by the UI (`encodeURIComponent`) and decoded by the route.
+All routes except sign-in, sign-up and `/invite/:token` live under the `(app)` route group, which renders the skip link and the top bar. Dynamic segments are URL-encoded by the UI (`encodeURIComponent`) and decoded by the route.
 
 | URL pattern | Component | Notes |
 |---|---|---|
@@ -14,6 +14,7 @@ All routes live under the `(app)` route group, which renders the skip link and t
 | `/projects/:projectId/documents/:documentId` | `DocumentPage` | `?from=` |
 | `/projects/:projectId/inputs/:nodeId` | `InputFilePage` | `?from=` |
 | `/projects/:projectId/settings` | `SettingsPage` | `?section=` |
+| `/invite/:token` | `InvitePage` | Outside `(app)`, public in `proxy.ts`. Signed out: "Sign in to accept" / "Create an account" → `/sign-in` / `/sign-up` with `?redirect_url=/invite/:token` (Clerk returns there). Signed in: optional name + *Accept invitation* (no auto-accept); success → `/` with a toast "You've joined <organization>." |
 
 Every `/projects/:projectId/**` route is wrapped by `ProjectShell` → `ProjectSidebar` + `ProjectProvider` (keyed by project id). `ProjectProvider` loads `projects.get`, `membership.getAccess` and `stages.list` in parallel, reloads them on `project.updated | stage.updated | review.updated | question.updated`, and calls `projects.recordAccess(projectId)` once on mount.
 

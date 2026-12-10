@@ -17,6 +17,7 @@ import {
   type DocumentSummary,
   type InputNode,
   type Message,
+  type OrganizationCapability,
   type PreviewInfo,
   type Project,
   type ProjectId,
@@ -67,6 +68,16 @@ function project(db: MockDb, pid: ProjectId): Project {
   if (!p) throw new ServiceError("not_found", "Project not found");
   if (!p.members.some((m) => m.userId === me(db))) throw new ServiceError("permission", "You are not a member of this project");
   return p;
+}
+
+function orgCapabilities(db: MockDb): OrganizationCapability[] {
+  return (db.orgAdmins ?? ["u_nida"]).includes(me(db)) ? ["project.create", "org.manage"] : ["project.create"];
+}
+
+function requireOrgAdmin(db: MockDb, orgId: string) {
+  guardOnline();
+  if (orgId !== db.organization.id) throw new ServiceError("not_found", "Organization not found");
+  if (!orgCapabilities(db).includes("org.manage")) throw new ServiceError("permission", "Only organization admins can do this");
 }
 
 const TERMINAL = new Set(["completed", "cancelled"]);
@@ -337,7 +348,14 @@ export function createMockServices(): WeWebPlusServices {
       async getSession() {
         guardOnline();
         const db = getDb();
-        return latency({ organization: db.organization, user: db.users.find((u) => u.id === me(db))! }, 0);
+        return latency(
+          {
+            organization: { ...db.organization, hasSlack: db.organization.hasSlack ?? true },
+            user: db.users.find((u) => u.id === me(db))!,
+            capabilities: orgCapabilities(db),
+          },
+          0,
+        );
       },
       async listOrganizationUsers() {
         return latency(getDb().users);
@@ -354,6 +372,32 @@ export function createMockServices(): WeWebPlusServices {
         const p = project(db, pid);
         const m = p.members.find((x) => x.userId === me(db))!;
         return latency({ projectId: pid, userId: me(db), roleId: m.roleId, capabilities: capabilities(db, pid) }, 0);
+      },
+    },
+
+    invitations: {
+      async accept(token) {
+        guardOnline();
+        const db = getDb();
+        // MOCK: any token works except `closed-*`, which stands for a used, expired or someone else's link.
+        if (token.startsWith("closed-")) {
+          throw new ServiceError("conflict", "This invitation has been used, has expired, or is for someone else", { reason: "invitation_closed" });
+        }
+        return latency({ organizationId: db.organization.id, userId: me(db) }, 300);
+      },
+      async createLink(orgId) {
+        const db = getDb();
+        requireOrgAdmin(db, orgId);
+        const url = `${window.location.origin}/invite/mock-${Math.random().toString(36).slice(2, 12)}`;
+        return latency({ url, expiresAt: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString() }, 300);
+      },
+      async sendSlackSignInLinks(orgId) {
+        const db = getDb();
+        requireOrgAdmin(db, orgId);
+        if (db.organization.hasSlack === false) throw new ServiceError("validation", "This organization has no Slack workspace");
+        // MOCK: nothing is sent; every member counts as reached.
+        const sent = db.users.map((u) => `U0${u.id.replace(/^u_/, "").toUpperCase()}`);
+        return latency({ sent, skipped: [] }, 500);
       },
     },
 

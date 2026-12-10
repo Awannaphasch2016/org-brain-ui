@@ -29,7 +29,16 @@ export type ISODateString = string;
 export interface Organization {
   id: OrganizationId;
   name: string;
+  /** The organization uses Org Brain in Slack, so its Slack members can be sent sign-in links. */
+  hasSlack: boolean;
 }
+
+/** Job roles an Org Brain organization assigns (web-api.md §1). */
+export const JOB_ROLES = ["PM", "SA", "AE", "Dev"] as const;
+export type JobRole = (typeof JOB_ROLES)[number];
+
+/** Organization-level capabilities, computed by the backend. */
+export type OrganizationCapability = "project.create" | "org.manage";
 
 export interface User {
   id: UserId;
@@ -72,6 +81,28 @@ export interface ProjectAccess {
 export interface CurrentSession {
   organization: Organization;
   user: User;
+  capabilities: OrganizationCapability[];
+}
+
+// ---------------------------------------------------------------------------
+// Invitations
+// ---------------------------------------------------------------------------
+
+export interface InvitationAcceptance {
+  organizationId: OrganizationId;
+  userId: UserId;
+}
+
+/** An open link for someone new to join the organization. */
+export interface InvitationLink {
+  url: string;
+  expiresAt: ISODateString;
+}
+
+export interface SlackSignInLinksResult {
+  /** Slack user ids that were sent their personal sign-in link. */
+  sent: string[];
+  skipped: { slackId: string; why: string }[];
 }
 
 // ---------------------------------------------------------------------------

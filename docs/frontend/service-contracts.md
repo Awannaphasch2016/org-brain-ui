@@ -16,9 +16,11 @@ This is the integration specification for a backend implementer. The UI depends 
 type ServiceErrorCode = "validation" | "permission" | "not_found" | "conflict" | "unavailable";
 class ServiceError extends Error {
   code: ServiceErrorCode;
-  details?: { fieldErrors?: Record<string, string>; conflictId?: string };
+  details?: { fieldErrors?: Record<string, string>; conflictId?: string; reason?: string };
 }
 ```
+
+`details.reason` carries Org Brain's machine-readable refusal (`hasErrorReason(e, "invitation_closed")`).
 
 | Code | Meaning | UI handling |
 |---|---|---|
@@ -73,11 +75,19 @@ Notation: `→` return type. HTTP column is the mapping implemented in `src/serv
 
 | Method | → | HTTP |
 |---|---|---|
-| `getSession()` | `CurrentSession { organization, user }` | `GET /session` |
+| `getSession()` | `CurrentSession { organization: { id, name, hasSlack }, user, capabilities: ("project.create" \| "org.manage")[] }` | `GET /session` |
 | `listOrganizationUsers()` | `User[]` | `GET /organization/users` |
 | `listRoles()` | `Role[]` | `GET /organization/roles` |
 | `listMembers(projectId)` | `ProjectMember[]` | `GET /projects/:id/members` |
 | `getAccess(projectId)` | `ProjectAccess` | `GET /projects/:id/access` |
+
+### InvitationService
+
+| Method | → | HTTP | Semantics |
+|---|---|---|---|
+| `accept(token, name?)` | `{ organizationId, userId }` | `POST /web/invitations/accept` | `conflict` with `reason: "invitation_closed"` when used, expired or for someone else. Mock: any token except `closed-*` |
+| `createLink(orgId, jobRole?)` | `{ url, expiresAt }` | `POST /web/orgs/:orgId/invitations` | `org.manage` only. Mock: `<origin>/invite/mock-<random>`, 7 days |
+| `sendSlackSignInLinks(orgId)` | `{ sent: slackId[], skipped: { slackId, why }[] }` | `POST /web/orgs/:orgId/sign-in-links` | `org.manage` only. Mock: every mock user sent, none skipped |
 
 ### StageService
 
@@ -238,7 +248,8 @@ Project list and attention streams (`/events/projects`, `/events/attention`) car
 - Base URL: `NEXT_PUBLIC_WEWEBPLUS_API_URL` (default `/api`); all requests `credentials: "include"` (cookie session).
 - JSON bodies with `Content-Type: application/json` (FormData is passed through if ever used).
 - Success: `204` → `undefined`; otherwise the body **must** be JSON. (A `200` with an empty body fails to parse and surfaces as a generic error — `void` endpoints should return `204`.)
-- Error status → code: `400, 422` → `validation`; `401, 403` → `permission`; `404` → `not_found`; `409` → `conflict`; `503` and any other non-2xx → `unavailable`. Error body (optional): `{ message?: string, fieldErrors?: Record<string,string>, conflictId?: string }` — it becomes `ServiceError.details`.
+- Error status → code: `400, 422` → `validation`; `401, 403` → `permission`; `404` → `not_found`; `409` → `conflict`; `503` and any other non-2xx → `unavailable`. Error body (optional): `{ error: { code, message, reason?, fieldErrors? } }` (Org Brain, web-api.md) or the older flat `{ message?, fieldErrors?, conflictId? }` — it becomes `ServiceError.details`.
+- Every request carries `Authorization: Bearer <Clerk session token>` when a Clerk session exists (`window.Clerk.session.getToken()`).
 - Downloads: binary body, filename from `Content-Disposition: …filename="x"`.
 - Health probe: `GET /health` → 2xx when reachable.
 
@@ -267,6 +278,7 @@ Project list and attention streams (`/events/projects`, `/events/attention`) car
 | GET / POST | `/integrations/github` (GET, `?await=true`), `/integrations/github/authorize` (POST), `/integrations/github/repositories` (GET, POST), `/integrations/github/repositories/validate` (POST) |
 | GET | `/projects/:id/handoff` |
 | SSE | `/events/projects`, `/events/attention`, `/projects/:id/events` |
+| POST | `/web/invitations/accept`, `/web/orgs/:orgId/invitations`, `/web/orgs/:orgId/sign-in-links` |
 
 ## 7. Domain notes for implementers
 

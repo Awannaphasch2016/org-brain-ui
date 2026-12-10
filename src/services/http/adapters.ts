@@ -21,6 +21,14 @@ const STATUS_TO_CODE: Record<number, ServiceErrorCode> = {
   503: "unavailable",
 };
 
+/** The signed-in user's Clerk session token, sent to Org Brain as `Authorization: Bearer`. */
+async function authorization(): Promise<Record<string, string>> {
+  if (typeof window === "undefined") return {};
+  const clerk = (window as unknown as { Clerk?: { session?: { getToken(): Promise<string | null> } | null } }).Clerk;
+  const token = await clerk?.session?.getToken().catch(() => null);
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export function createHttpServices(baseUrl: string): WeWebPlusServices {
   let connection: ConnectionState = "online";
   const connectionListeners = new Set<(s: ConnectionState) => void>();
@@ -51,10 +59,11 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
     let res: Response;
     try {
+      const auth = await authorization();
       res = await fetch(`${baseUrl}${path}`, {
         method,
         credentials: "include",
-        headers: body instanceof FormData ? undefined : { "Content-Type": "application/json" },
+        headers: body instanceof FormData ? auth : { ...auth, "Content-Type": "application/json" },
         body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
       });
     } catch {
@@ -67,8 +76,15 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     }
     consecutiveFailures = 0;
     if (!res.ok) {
-      const payload = (await res.json().catch(() => ({}))) as { message?: string; fieldErrors?: Record<string, string>; conflictId?: string };
-      throw new ServiceError(STATUS_TO_CODE[res.status] ?? "unavailable", payload.message ?? res.statusText, payload);
+      // Org Brain answers `{ error: { code, message, reason?, fieldErrors? } }` (web-api.md).
+      type ErrorPayload = { message?: string; reason?: string; fieldErrors?: Record<string, string>; conflictId?: string };
+      const raw = (await res.json().catch(() => ({}))) as ErrorPayload & { error?: ErrorPayload };
+      const payload = raw.error ?? raw;
+      throw new ServiceError(STATUS_TO_CODE[res.status] ?? "unavailable", payload.message ?? res.statusText, {
+        fieldErrors: payload.fieldErrors,
+        conflictId: payload.conflictId,
+        reason: payload.reason,
+      });
     }
     if (res.status === 204) return undefined as T;
     return (await res.json()) as T;
@@ -106,6 +122,11 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       listRoles: () => call("GET", "/organization/roles"),
       listMembers: (id) => call("GET", `/projects/${enc(id)}/members`),
       getAccess: (id) => call("GET", `/projects/${enc(id)}/access`),
+    },
+    invitations: {
+      accept: (token, name) => call("POST", "/web/invitations/accept", name ? { token, name } : { token }),
+      createLink: (orgId, jobRole) => call("POST", `/web/orgs/${enc(orgId)}/invitations`, jobRole ? { jobRole } : {}),
+      sendSlackSignInLinks: (orgId) => call("POST", `/web/orgs/${enc(orgId)}/sign-in-links`),
     },
     stages: {
       list: (id) => call("GET", `/projects/${enc(id)}/stages`),

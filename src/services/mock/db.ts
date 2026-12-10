@@ -79,6 +79,8 @@ export interface MockDb {
   currentUserId: string;
   users: User[];
   roles: Role[];
+  /** Users with the organization-level `org.manage` capability. Absent in older stored data: u_nida. */
+  orgAdmins?: string[];
   /** Backend-side authorization table. Never consulted by UI code. */
   roleCapabilities: Record<string, Capability[]>;
   projects: Record<ProjectId, Project>;

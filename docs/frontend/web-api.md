@@ -236,13 +236,22 @@ data: {"state":"stalled","step":"srs","final":false}
 
 Refusals: `403` without `project.create`; `400` with `reason: "no_first_step_approver"` when nobody may approve TOR (Slack's rule).
 
-## 7. Invitations
+## 7. Invitations (org-brain, issue #44)
+
+Org Brain sends invitation and sign-in links that point to `https://org-brain-ui.vercel.app/invite/<token>`. The page (`/invite/[token]`) is reachable signed out; accepting needs a Clerk session and one explicit click (a link preview must not use the link up).
 
 ```ts
-// POST /web/invitations                      (org.manage)
-{ jobRole: "PM" | "SA" | "AE" | "Dev"; email?: string }
-// response: { id: string; url: string; expiresAt: string }
+// POST /web/invitations/accept                (any signed-in user)
+{ token: string; name?: string }
+// 200 { organizationId: string; userId: string }
+// 409 { error: { code: "conflict", reason: "invitation_closed", message } }   used, expired, or for someone else
 
-// POST /web/invitations/:id/accept           (called after Clerk sign-in from the link)
-// response: the session as in GET /web/me
+// POST /web/orgs/:orgId/invitations           (org.manage; 403 otherwise)
+{ jobRole?: "PM" | "SA" | "AE" | "Dev" }
+// 201 { url: string; expiresAt: string }       an open link for someone new
+
+// POST /web/orgs/:orgId/sign-in-links         (org.manage; 403 otherwise), no body
+// 200 { sent: string[]; skipped: { slackId: string; why: string }[] }   every Slack member gets their personal link
 ```
+
+The web shows `invitation_closed` as "This invitation has been used, has expired, or is for someone else. Ask an admin for a new link." Other errors use the usual error text. After a successful accept the web goes to `/` and re-reads the session.
