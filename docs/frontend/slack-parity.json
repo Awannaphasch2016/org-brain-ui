@@ -1,0 +1,4266 @@
+{
+  "meta": {
+    "title": "Org Brain UI and the Slack app: shared workflow logic",
+    "source": "docs/reference/uiux-slack-state-transitions.json (org-brain 261c2b5, via #17)",
+    "issue": "#15",
+    "statuses": {
+      "mapped": "Org Brain UI has an element with the same logic today (mock).",
+      "partial": "An element exists but the logic or feedback differs; see its discrepancy.",
+      "missing": "Nothing on the web yet; the reason says why.",
+      "server-only": "Enforced inside Org Brain; nothing for the web to show."
+    },
+    "counts": {
+      "states": {
+        "missing": 73,
+        "partial": 24,
+        "mapped": 4
+      },
+      "transitions": {
+        "missing": 124,
+        "partial": 28,
+        "mapped": 14,
+        "server-only": 6
+      }
+    }
+  },
+  "discrepancies": [
+    {
+      "id": "D1",
+      "title": "Three decisions, not two",
+      "ids": [
+        "GT-04",
+        "GT-07",
+        "GT-08",
+        "TR-GT-03",
+        "TR-GT-07",
+        "TR-GT-08",
+        "PH-R"
+      ],
+      "slack": "Approve; Request revision (reason; the agent revises the same pull request and a new card follows); Reject (reason; the pull request is closed and the project stops at PH-R, with no way back).",
+      "web": "Approve and Reject only. The web's Reject (reason required) means \"send back\": the AI revises and a new review round starts. There is no terminal reject and no PH-R state.",
+      "proposal": "Rename the web's Reject to Request revision, keeping its behaviour. Add a separate Reject that ends the project, behind a confirmation dialog that says nothing will be merged and there is no way back. Contract: ApprovalService.requestRevision(reviewId, reason) and reject(reviewId, reason); ReviewStatus gains revision_requested; ProjectStatus gains rejected.",
+      "action": "Raise as its own UI/UX issue (UI, contract and Figma change)."
+    },
+    {
+      "id": "D2",
+      "title": "What gates Approve",
+      "ids": [
+        "GT-01",
+        "GT-03",
+        "TR-GT-01",
+        "TR-GT-02",
+        "TR-X-06"
+      ],
+      "slack": "Approve is disabled while the mandatory checks run (\"Checks running x of y\") and absent when one fails. A failed check sends the card back to the agent automatically, at most twice. The server refuses a forced Approve.",
+      "web": "Verification results are shown, but they don't gate Approve. Approve is gated on something Slack doesn't have: every required document has been opened.",
+      "proposal": "Gate Approve on the checks, as Slack does, through a server-computed ReviewerContext.approveBlockedBy (checks_running | checks_failed | documents_unopened). Keep the document-opened rule only if the owner wants it on both channels; otherwise drop it, since parity means the same guards.",
+      "action": "Ask the owner (keep or drop the document-opened rule); the contract change follows."
+    },
+    {
+      "id": "D3",
+      "title": "Agent runs have no stalled, failed or retry states",
+      "ids": [
+        "AR-04",
+        "AR-05",
+        "AR-08",
+        "TR-AR-05",
+        "TR-AR-06",
+        "TR-AR-07",
+        "TR-AR-08",
+        "TR-AR-12",
+        "TR-AR-13"
+      ],
+      "slack": "A run with no activity for 10 minutes shows \"may have stopped\" with Check now; a failed turn shows the error with Try again; a run that can't tell its project stops before doing anything, with Try again.",
+      "web": "Only a project-wide status (running or failed). No per-run status, no Check now, no Try again.",
+      "proposal": "An AgentRun status line in the conversation, with the same states (starting, running with stage k of n and elapsed time, waiting for an answer, may have stopped, failed, stopped before starting) and Check now / Try again buttons gated by a thread.reply-equivalent capability (run.continue). Contract: AgentRun type, a run.updated event, and RunService.checkNow / retry.",
+      "action": "Fix in the UI once the contract is agreed in #16; the mock can simulate it before then."
+    },
+    {
+      "id": "D4",
+      "title": "No way to reply to the agent",
+      "ids": [
+        "AR-06",
+        "TR-AR-04",
+        "TR-AR-11",
+        "TR-TM-01",
+        "TR-X-18"
+      ],
+      "slack": "Members reply in the thread: a typed answer to a question, an instruction after a reply without a card, \"continue\". While an approval card waits, a typed message is held and the person is told privately to use the card.",
+      "web": "Members can only answer structured question cards. The only free-text composer is the Stage 4 design-instruction composer.",
+      "proposal": "A conversation composer, gated by run.reply, that is enabled while an agent run is waiting or has replied without a card. While an approval card waits, the composer is disabled with the reason shown, instead of accepting a message and then holding it. That's the same rule, enforced before the person types rather than after.",
+      "action": "Fix in the UI once the contract is agreed in #16."
+    },
+    {
+      "id": "D5",
+      "title": "Setup is a different process",
+      "ids": [
+        "SU-00",
+        "SU-01",
+        "SU-02",
+        "SU-03",
+        "SU-04",
+        "SU-05",
+        "SU-06",
+        "SU-07",
+        "SU-08",
+        "SU-09",
+        "SU-10",
+        "SU-11",
+        "SU-12",
+        "SU-13"
+      ],
+      "slack": "Five persisted, shared steps: connections check, workflow choice, brief (text or one .md/.txt file of at most 1 MB), team with per-step approvers limited by role, then name and Create. Org Brain creates one repository. Anyone with project.create can continue someone else's setup.",
+      "web": "A five-step wizard that only exists in one browser until Create: details, members with a role, two repositories chosen by the person (application and ISO deliverables), an input file tree, then AI organization of the files. No connections check, no workflow choice, no per-step approvers.",
+      "proposal": "Rebuild the web wizard on Slack's steps once the owner decides the model: Connections (read-only check), Workflow, Brief, Team and approvals, Create. Keep it client-side until Create unless the owner wants a setup that several people continue (TR-SU-27). In that case setups need the persisted project_setups row through the API.",
+      "action": "Waits for the owner's decision; raised in #15."
+    },
+    {
+      "id": "D6",
+      "title": "Approvers are per project, not per step",
+      "ids": [
+        "SU-07",
+        "SU-08",
+        "TR-SU-15",
+        "TR-X-04",
+        "TR-X-05",
+        "TR-X-07",
+        "TR-X-14"
+      ],
+      "slack": "Each step has named approvers. The organization limits roles per step (Closure: PM only; Requirements (SRS): not Dev). Setup refuses Done while nobody may approve the first step.",
+      "web": "One approval policy (all or any) per project, and a project-wide stage.review capability.",
+      "proposal": "Review.eligibleReviewerIds and ReviewerContext.canDecide already let the server decide per step, so the card needs no change. Setup and Settings need a per-step approvers editor with role-locked ticks, and the policy moves per step.",
+      "action": "Contract change; follows D5."
+    },
+    {
+      "id": "D7",
+      "title": "No project.create permission",
+      "ids": [
+        "TR-SU-01",
+        "TR-SU-03",
+        "TR-X-01"
+      ],
+      "slack": "Only roles the organization allows (PM by default) may start or continue a setup.",
+      "web": "Everyone sees New project.",
+      "proposal": "An organization-level capability list on CurrentSession (project.create, org.manage) so New project is hidden or explained, with the server still refusing.",
+      "action": "Small contract and UI change; can be done now in the mock."
+    },
+    {
+      "id": "D8",
+      "title": "Stale and closed cards",
+      "ids": [
+        "GT-09",
+        "GT-10",
+        "TR-GT-09",
+        "TR-X-16",
+        "TR-X-17",
+        "TR-X-08"
+      ],
+      "slack": "A press on a card whose pull request moved replaces the card. A press on a decided, replaced or unknown card is refused with \"This card is no longer open… Use the newest card\". A repeated decision is recorded once.",
+      "web": "A superseded review shows as superseded. A decision on a closed review fails with the generic conflict toast \"This conflicts with the current state\". Repeats aren't de-duplicated by key.",
+      "proposal": "A conflict reason code (card_closed | card_replaced) with Slack's wording, a link that scrolls to the newest card, and an idempotency key on every decision.",
+      "action": "Fix in the UI with the contract work."
+    },
+    {
+      "id": "D9",
+      "title": "Release and Closure have no web stage (see ISO-1)",
+      "ids": [
+        "RL-01",
+        "RL-02",
+        "RL-03",
+        "RL-04",
+        "RL-05",
+        "RL-06",
+        "CL-01",
+        "CL-02",
+        "CL-03",
+        "CL-04",
+        "CL-05",
+        "CL-06"
+      ],
+      "slack": "Release is a design hand-over record (nothing is built or deployed). Closure verifies every earlier baseline, and only a PM approves it.",
+      "web": "The nine stages end with CI/CD and Developer Handoff, which do something different (credentials, publication). The shared card and agent-run components would render both steps, but no stage exists to hold them.",
+      "proposal": "Follows the owner's model decision.",
+      "action": "Waits for the owner's decision."
+    },
+    {
+      "id": "D10",
+      "title": "Help is private messages in Slack",
+      "ids": [
+        "TR-HP-01",
+        "TR-HP-02",
+        "TR-HP-03",
+        "TR-HP-04",
+        "TR-HP-05",
+        "TR-HP-06"
+      ],
+      "slack": "/help answers privately with the step, who may continue or approve, and what happens next.",
+      "web": "No help command. Screens show the stage and the reviewers, but not \"You cannot approve this step. Who can: …\".",
+      "proposal": "No help command on the web. Put the same facts where they apply: a line on every card saying whether you can act and who can; and a \"nothing waits for anyone\" line on a completed project.",
+      "action": "Fix in the UI (copy and one line per card)."
+    },
+    {
+      "id": "ISO-1",
+      "title": "Steps",
+      "ids": [],
+      "slack": "Ten steps, each an agent run ending in an approval card: TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing, UAT, Release, Closure.",
+      "web": "Nine stages: Intake, Planning, Requirements, Design, Implementation, Testing, UAT, CI/CD, Handoff. Missing: Feature-issue plan, Release, Closure. Web-only: CI/CD.",
+      "proposal": "Follow Org Brain (recommended to the owner in #15).",
+      "action": "Waits for the owner's decision."
+    },
+    {
+      "id": "ISO-2",
+      "title": "Design step",
+      "ids": [],
+      "slack": "Architecture is a document; a change is Request revision on its card.",
+      "web": "Design is a prototype with a preview; people give instructions on selected components.",
+      "proposal": "Follow Org Brain (recommended to the owner in #15).",
+      "action": "Waits for the owner's decision."
+    },
+    {
+      "id": "ISO-3",
+      "title": "Repositories",
+      "ids": [],
+      "slack": "One repository per project, created by Org Brain through its GitHub App.",
+      "web": "Two repositories chosen by the person: the application and `<app>-iso-29110-deliverables`.",
+      "proposal": "Follow Org Brain (recommended to the owner in #15).",
+      "action": "Waits for the owner's decision."
+    },
+    {
+      "id": "ISO-4",
+      "title": "Input",
+      "ids": [],
+      "slack": "The terms of reference: text or one .md/.txt file.",
+      "web": "A folder tree of client files, organized by the AI.",
+      "proposal": "Follow Org Brain (recommended to the owner in #15).",
+      "action": "Waits for the owner's decision."
+    },
+    {
+      "id": "ISO-5",
+      "title": "Credentials",
+      "ids": [],
+      "slack": "No credentials store; hosting is connected by the organization.",
+      "web": "Stage 8 collects deployment credentials.",
+      "proposal": "Follow Org Brain (recommended to the owner in #15).",
+      "action": "Waits for the owner's decision."
+    },
+    {
+      "id": "ISO-6",
+      "title": "Previews",
+      "ids": [],
+      "slack": "A preview deployment per Build, used by the readiness checks and UAT.",
+      "web": "Previews in Design and Implementation.",
+      "proposal": "Follow Org Brain (recommended to the owner in #15).",
+      "action": "Waits for the owner's decision."
+    }
+  ],
+  "states": [
+    {
+      "id": "PH-0",
+      "name": "No project",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "PH-1",
+      "name": "Setup",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "PH-S",
+      "name": "Requirements (SRS)",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "PH-2",
+      "name": "UI/UX design",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "PH-3",
+      "name": "Release",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "PH-4",
+      "name": "Closure",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "PH-5",
+      "name": "Complete",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "PH-X",
+      "name": "Setup cancelled",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "PH-R",
+      "name": "Rejected at a gate",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "SU-00",
+      "name": "Menu shown",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-01",
+      "name": "Checking connections",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-02",
+      "name": "Connections blocked",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-03",
+      "name": "Choosing the workflow",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-04",
+      "name": "Waiting for the brief",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-05",
+      "name": "Brief received",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-06",
+      "name": "Brief refused",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-07",
+      "name": "Team and approvals",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-08",
+      "name": "One member's approvals",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "The web wizard has different steps; rebuild after the model decision"
+      }
+    },
+    {
+      "id": "SU-09",
+      "name": "Ready to create",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx) → Details step",
+        "interaction": "Name field",
+        "feedback": "Inline name errors (required, format, duplicate)",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "SU-10",
+      "name": "Changing the name",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx) → Details step",
+        "interaction": "Edit the name",
+        "feedback": "Inline name error",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "SU-11",
+      "name": "Creating the project",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Create (button disabled while creating)",
+        "feedback": "Spinner on Create",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "SU-12",
+      "name": "Creation failed",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Create again",
+        "feedback": "Error toast; the wizard keeps its data",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "SU-13",
+      "name": "Project created",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Project page",
+        "interaction": "—",
+        "feedback": "Redirect to the new project; stage 1 starts",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "DS-01",
+      "name": "Design start requested",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-02",
+      "name": "Designer start refused",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-03",
+      "name": "Waiting for the designer",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-04",
+      "name": "Retried automatically",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-05",
+      "name": "Never started, twice",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-06",
+      "name": "Designer working",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-07",
+      "name": "Quiet",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-08",
+      "name": "Designer disconnected",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-09",
+      "name": "Designer over time",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-10",
+      "name": "Design reported",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-11",
+      "name": "Hand-over failed",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-12",
+      "name": "Design card: checks running",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-13",
+      "name": "Design card: checks late",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-14",
+      "name": "Design card: checks failed",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-15",
+      "name": "Design card: ready to decide",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-16",
+      "name": "Design card: writing a reason",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-17",
+      "name": "Design card: approvals partial",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-18",
+      "name": "Revision requested",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-19",
+      "name": "Design approved, recording",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-20",
+      "name": "Recording blocked",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "DS-21",
+      "name": "Design rejected",
+      "workflows": "v1",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "RL-01",
+      "name": "Release agent running",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Check now when stalled",
+        "feedback": "Agent-run status line",
+        "discrepancy": "D9",
+        "reason": "No Release or Closure stage in the nine-stage model"
+      }
+    },
+    {
+      "id": "RL-02",
+      "name": "Release refused: design changed",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → status message (message-item.tsx)",
+        "interaction": "Reply in the composer (CL-02)",
+        "feedback": "The agent's reply naming the reason",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "RL-03",
+      "name": "Release card",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve, Request revision, Reject",
+        "feedback": "Review card for the step",
+        "discrepancy": "D9",
+        "reason": "No Release or Closure stage in the nine-stage model"
+      }
+    },
+    {
+      "id": "RL-04",
+      "name": "Release revision requested",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card closed with the revision reason",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "RL-05",
+      "name": "Release approved, recording",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card Approved; next step starts",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "RL-06",
+      "name": "Release rejected",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Rejected, nothing merged",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "CL-01",
+      "name": "Closure agent running",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Check now when stalled",
+        "feedback": "Agent-run status line",
+        "discrepancy": "D9",
+        "reason": "No Release or Closure stage in the nine-stage model"
+      }
+    },
+    {
+      "id": "CL-02",
+      "name": "Closure refused",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → status message (message-item.tsx)",
+        "interaction": "Reply in the composer (CL-02)",
+        "feedback": "The agent's reply naming the reason",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "CL-03",
+      "name": "Closure card",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve, Request revision, Reject",
+        "feedback": "Review card for the step",
+        "discrepancy": "D9",
+        "reason": "No Release or Closure stage in the nine-stage model"
+      }
+    },
+    {
+      "id": "CL-04",
+      "name": "Closure revision requested",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card closed with the revision reason",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "CL-05",
+      "name": "Closure approved, recording",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Card Approved; next step starts",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "CL-06",
+      "name": "Closure rejected",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Rejected, nothing merged",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "GT-01",
+      "name": "Card: checks running",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Approve disabled with \"Checks running (x of y)\"",
+        "discrepancy": "D2",
+        "reason": "Checks don't gate Approve today"
+      }
+    },
+    {
+      "id": "GT-02",
+      "name": "Card: ready",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve, Request revision, Reject buttons",
+        "feedback": "Card with enabled Approve",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "GT-03",
+      "name": "Card: checks failed",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "\"Checks failed\" in place of Approve",
+        "discrepancy": "D2",
+        "reason": "Failed checks don't block Approve today"
+      }
+    },
+    {
+      "id": "GT-04",
+      "name": "Card: writing a reason",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Reject dialog (review-card.tsx RejectDialog)",
+        "interaction": "Dialog with a required reason; Cancel",
+        "feedback": "Inline error when the reason is empty",
+        "discrepancy": "D1",
+        "reason": "One dialog serves both revision and reject today"
+      }
+    },
+    {
+      "id": "GT-05",
+      "name": "Card: approvals partial",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Approve, Request revision, Reject",
+        "feedback": "Reviewer list with each decision; policy line \"all reviewers must approve\"",
+        "discrepancy": "D1",
+        "reason": "No \"Approvals: n of m\" count"
+      }
+    },
+    {
+      "id": "GT-06",
+      "name": "Card: approved",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Status badge Approved; reviewer list shows who approved; buttons removed"
+      }
+    },
+    {
+      "id": "GT-07",
+      "name": "Card: revision requested",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Status badge Rejected with the reason; a new round follows",
+        "discrepancy": "D1",
+        "reason": "Called Rejected on the web"
+      }
+    },
+    {
+      "id": "GT-08",
+      "name": "Card: rejected",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Closed card: rejected, nothing merged",
+        "discrepancy": "D1",
+        "reason": "No terminal reject on the web"
+      }
+    },
+    {
+      "id": "GT-09",
+      "name": "Card: replaced (stale)",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Superseded badge on the old card; a new round card below",
+        "discrepancy": "D8"
+      }
+    },
+    {
+      "id": "AR-01",
+      "name": "Agent starting",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "\"<Stage> started\" status message",
+        "discrepancy": "D3",
+        "reason": "No per-run record; the project status carries it"
+      }
+    },
+    {
+      "id": "AR-02",
+      "name": "Agent running",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → status message (message-item.tsx)",
+        "interaction": "—",
+        "feedback": "Streaming message and the project's Running status",
+        "discrepancy": "D3",
+        "reason": "No \"stage k of n\" or elapsed time"
+      }
+    },
+    {
+      "id": "AR-03",
+      "name": "Agent asked a question",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → question card (question-card.tsx)",
+        "interaction": "Choose an option or type the answer, then Submit",
+        "feedback": "Card shows Answered; Waiting on You lists it until answered"
+      }
+    },
+    {
+      "id": "AR-04",
+      "name": "Agent may have stopped",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Check now",
+        "feedback": "\"May have stopped\" line",
+        "discrepancy": "D3",
+        "reason": "No liveness state on the web"
+      }
+    },
+    {
+      "id": "AR-05",
+      "name": "Agent failed",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Try again",
+        "feedback": "Project status Failed",
+        "discrepancy": "D3",
+        "reason": "No per-run error or Try again"
+      }
+    },
+    {
+      "id": "AR-06",
+      "name": "Agent replied, no card",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → status message (message-item.tsx)",
+        "interaction": "Reply in the composer",
+        "feedback": "The agent's reply",
+        "discrepancy": "D4",
+        "reason": "No composer to reply with an instruction"
+      }
+    },
+    {
+      "id": "AR-07",
+      "name": "Agent posted its card",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "The card's buttons",
+        "feedback": "Review card appears; Waiting on You lists it for its reviewers"
+      }
+    },
+    {
+      "id": "AR-08",
+      "name": "Agent stopped: project or workflow unknown",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Try again",
+        "feedback": "\"Stopped before doing any work\"",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "GT-10",
+      "name": "Card no longer open",
+      "workflows": "v1, v2",
+      "web": {
+        "status": "partial",
+        "element": "Toast (sonner)",
+        "interaction": "Any decision on a closed card",
+        "feedback": "Generic conflict toast",
+        "discrepancy": "D8",
+        "reason": "Needs Slack's wording and a link to the newest card"
+      }
+    },
+    {
+      "id": "SR-01",
+      "name": "SRS start requested",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "SR-02",
+      "name": "SRS did not start",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "SR-03",
+      "name": "SRS agent running",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "SR-04",
+      "name": "SRS stopped without a card",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "SR-05",
+      "name": "SRS card",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "SR-06",
+      "name": "SRS revision requested",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "SR-07",
+      "name": "SRS revision not delivered",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "SR-08",
+      "name": "SRS approved, recording",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "SR-09",
+      "name": "SRS recording blocked",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "SR-10",
+      "name": "SRS rejected",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-01",
+      "name": "UI/UX agent started",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-02",
+      "name": "UI/UX agent running",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-03",
+      "name": "Build stopped without a card",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-04",
+      "name": "Graded; import into Figma started",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-05",
+      "name": "Import waiting for the designer",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-06",
+      "name": "Import retried automatically",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-07",
+      "name": "Import working",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-08",
+      "name": "Import quiet",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-09",
+      "name": "Import stopped",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-10",
+      "name": "Import started again",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-11",
+      "name": "Import reported",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-12",
+      "name": "Import recording failed",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-13",
+      "name": "Design card with Figma",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-14",
+      "name": "Design card without Figma",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-15",
+      "name": "Design revision requested",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-16",
+      "name": "Design approved, recording",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "D2-17",
+      "name": "Design rejected",
+      "workflows": "v2",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "id": "TR-L0-01",
+      "from": "PH-0",
+      "to": "PH-1",
+      "kind": "valid",
+      "trigger": "A person asks for a project: a top-level mention that asks for one, or Start a project on the menu",
+      "actor": "Member whose role includes project.create",
+      "effects": "Setup row opened, project message posted",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "TR-L0-02",
+      "from": "PH-1",
+      "to": "PH-2",
+      "kind": "valid",
+      "trigger": "Create project succeeds on UI/UX v1: the designer starts",
+      "actor": "Setup",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "TR-L0-03",
+      "from": "PH-2",
+      "to": "PH-3",
+      "kind": "valid",
+      "trigger": "Design approved, baseline recorded, Release started (v1 and v2)",
+      "actor": "Approver of UI/UX design",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "TR-L0-04",
+      "from": "PH-3",
+      "to": "PH-4",
+      "kind": "valid",
+      "trigger": "Release approved, baseline recorded, Closure started",
+      "actor": "Approver of Release",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "TR-L0-05",
+      "from": "PH-4",
+      "to": "PH-5",
+      "kind": "valid",
+      "trigger": "Closure approved and recorded",
+      "actor": "Approver of Closure (PM only)",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "TR-L0-06",
+      "from": "PH-1",
+      "to": "PH-X",
+      "kind": "valid",
+      "trigger": "Cancel setup",
+      "actor": "Member with project.create",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "TR-L0-07",
+      "from": "PH-2",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the design card",
+      "actor": "Approver",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "TR-L0-08",
+      "from": "PH-3",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Release card",
+      "actor": "Approver",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "TR-L0-09",
+      "from": "PH-4",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the Closure card",
+      "actor": "Approver",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "TR-SU-01",
+      "from": "PH-0",
+      "to": "SU-01",
+      "kind": "valid",
+      "trigger": "Top-level mention of @karant.ai that asks for a project: it names a workflow, carries a file, says project, brief or terms of reference, or asks for something to be built (#407)",
+      "actor": "Member with project.create (PM by default)",
+      "guards": "isNewProjectRequest; mayAct project.create; setupByRequest dedupe",
+      "effects": "Project message posted at top level; project_setups row created (status open, step connections, request_ts, workflow proposed uiux); Pointer posted under the request: \"This request became a project…\"; Connections checked (Slack, GitHub org, knowledge)",
+      "fail": "SU-00",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-02",
+      "from": "PH-0",
+      "to": "SU-00",
+      "kind": "valid",
+      "trigger": "Bare mention @karant.ai at top level",
+      "actor": "Member",
+      "effects": "Menu card posted (only the asker may use it)",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-03",
+      "from": "SU-00",
+      "to": "SU-01",
+      "kind": "valid",
+      "trigger": "Start a project on the menu",
+      "actor": "The asker, with project.create",
+      "guards": "asker === clicker; mayAct project.create",
+      "effects": "Menu message becomes the project message; setup row opened; Connections checked",
+      "fail": "SU-00",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-04",
+      "from": "SU-01",
+      "to": "SU-03",
+      "kind": "valid",
+      "trigger": "All required connections work",
+      "actor": "System",
+      "effects": "Step 1 record, then the workflow card; step = workflow",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-05",
+      "from": "SU-01",
+      "to": "SU-02",
+      "kind": "failure",
+      "trigger": "A required connection fails (Slack, GitHub or knowledge)",
+      "actor": "System",
+      "effects": "Connections card names the failure and the fix; Root line waits for an admin",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-06",
+      "from": "SU-02",
+      "to": "SU-01",
+      "kind": "valid",
+      "trigger": "Check again",
+      "actor": "Member with project.create",
+      "effects": "Connections checked again",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-07",
+      "from": "SU-03",
+      "to": "SU-03",
+      "kind": "valid",
+      "trigger": "Choose another workflow in the select",
+      "actor": "Member with project.create",
+      "effects": "Card redrawn with the selection",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-08",
+      "from": "SU-03",
+      "to": "SU-05",
+      "kind": "valid",
+      "trigger": "Continue with UI/UX v1 or UI/UX v2 selected",
+      "actor": "Member with project.create",
+      "guards": "UI/UX offered; setup open",
+      "effects": "Card closed: \"Step 2 · Workflow: <title>, chosen by @X. It has <3 | 4> approval steps.\"; the step-3 brief card follows (pre-filled with the request's text when it had one)",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-09",
+      "from": "SU-04",
+      "to": "SU-05",
+      "kind": "valid",
+      "trigger": "Reply in the thread with the brief (text or one .md/.txt file)",
+      "actor": "Starter, or member with project.create",
+      "effects": "Brief card redrawn: \"Received from…\"",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-10",
+      "from": "SU-04",
+      "to": "SU-06",
+      "kind": "failure",
+      "trigger": "Reply with a refused file (none .md/.txt, several, over 1 MB)",
+      "actor": "Member",
+      "effects": "Card shows the problem, no Use button",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-11",
+      "from": "SU-05",
+      "to": "SU-04",
+      "kind": "valid",
+      "trigger": "Clear what I received",
+      "actor": "Member with project.create",
+      "effects": "tor_after = latest message ts; Card back to waiting",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-12",
+      "from": "SU-05",
+      "to": "SU-07",
+      "kind": "valid",
+      "trigger": "Use this text / Use this file",
+      "actor": "Member with project.create",
+      "effects": "Brief read again (file downloaded if any); step = team, project_title from the brief; Step 3 record and the team card",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-13",
+      "from": "SU-07",
+      "to": "SU-08",
+      "kind": "valid",
+      "trigger": "Choose a person",
+      "actor": "Member with project.create",
+      "effects": "Member card with role-limited ticks",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-14",
+      "from": "SU-08",
+      "to": "SU-08",
+      "kind": "valid",
+      "trigger": "Tick or untick Allow approval",
+      "actor": "Member with project.create",
+      "effects": "Card redrawn (nothing stored yet)",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-15",
+      "from": "SU-08",
+      "to": "SU-07",
+      "kind": "valid",
+      "trigger": "Save / Add to project",
+      "actor": "Member with project.create",
+      "guards": "Role eligibility per step (Closure PM only)",
+      "effects": "team JSON written with the ticked stages; Team card lists the person and what they approve",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-16",
+      "from": "SU-08",
+      "to": "SU-07",
+      "kind": "valid",
+      "trigger": "Remove from project, or Back",
+      "actor": "Member with project.create",
+      "guards": "The starter cannot be removed",
+      "effects": "team JSON without the person",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-17",
+      "from": "SU-07",
+      "to": "SU-09",
+      "kind": "valid",
+      "trigger": "Done",
+      "actor": "Member with project.create",
+      "guards": "setupBlocker: someone may approve UI/UX design",
+      "effects": "Name suggested (taken names get a number); step = create; Step 4 record and the Create card",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-18",
+      "from": "SU-09",
+      "to": "SU-10",
+      "kind": "valid",
+      "trigger": "Change name",
+      "actor": "Member with project.create",
+      "effects": "Rename card",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-19",
+      "from": "SU-10",
+      "to": "SU-09",
+      "kind": "valid",
+      "trigger": "A valid name (Enter), or Back",
+      "actor": "Member with project.create",
+      "effects": "project_name stored; Create card with the name",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-20",
+      "from": "SU-10",
+      "to": "SU-10",
+      "kind": "failure",
+      "trigger": "An invalid name",
+      "actor": "Member",
+      "effects": "Rename card with the problem",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Enter an invalid name",
+        "feedback": "Inline name error",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "TR-SU-21",
+      "from": "SU-09",
+      "to": "SU-11",
+      "kind": "valid",
+      "trigger": "Create project",
+      "actor": "Member with project.create",
+      "guards": "setupBlocker; the name is still free; atomic move create → creating",
+      "effects": "Setup moved to creating (once); Create card becomes the step 5 record; channel line: being created",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Create",
+        "feedback": "Create disabled while creating",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "TR-SU-22",
+      "from": "SU-11",
+      "to": "SU-13",
+      "kind": "valid",
+      "trigger": "Repository and first files made, team applied",
+      "actor": "System (the person who pressed Create)",
+      "effects": "GitHub repository <github-org>/<id> created; One commit with projects/<id>/project.yaml (workflowDefinition uiux, startsFrom brief, brief sha256) and docs/brief.md unchanged; projects row; setup claimed (status done, project_id); Team members get project_member; phase approvers set per stage (rule any); Audit project.create and project.setup; Created record with the repository link; channel line names the project",
+      "fail": "SU-12",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-23",
+      "from": "SU-11",
+      "to": "SU-12",
+      "kind": "failure",
+      "trigger": "Repository or files cannot be made",
+      "actor": "System",
+      "effects": "step = failed (status stays creating); Failed card with Try again",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "Error toast",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "TR-SU-24",
+      "from": "SU-12",
+      "to": "SU-11",
+      "kind": "valid",
+      "trigger": "Try again",
+      "actor": "Member with project.create",
+      "guards": "Atomic move failed → creating; same name",
+      "effects": "Same creation, idempotent (existing project.yaml kept)",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-SU-25",
+      "from": "SU-02",
+      "to": "PH-X",
+      "kind": "valid",
+      "trigger": "Cancel setup (on every setup card from step 1 to step 5)",
+      "actor": "Member with project.create",
+      "guards": "status open",
+      "effects": "status = cancelled; Card and channel line say cancelled",
+      "web": {
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Cancel / leave the wizard",
+        "feedback": "Nothing is created"
+      }
+    },
+    {
+      "id": "TR-SU-26",
+      "from": "SU-09",
+      "to": "SU-09",
+      "kind": "failure",
+      "trigger": "Create project when the name was taken meanwhile",
+      "actor": "Member",
+      "effects": "Card redrawn with a new name; nothing created",
+      "web": {
+        "status": "partial",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Create with a taken name",
+        "feedback": "Inline \"duplicate\" name error (Slack suggests a new name instead)",
+        "discrepancy": "D5"
+      }
+    },
+    {
+      "id": "TR-SU-27",
+      "from": "SU-11",
+      "to": "SU-13",
+      "kind": "valid",
+      "trigger": "Create project pressed by someone other than the starter (allowed since #383)",
+      "actor": "Member with project.create who did not start the setup",
+      "effects": "The setup's team and approvers are applied to the project; Setup claimed (status done)",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "—",
+        "discrepancy": "D5",
+        "reason": "Follows the rebuilt setup"
+      }
+    },
+    {
+      "id": "TR-DS-01",
+      "from": "SU-13",
+      "to": "DS-01",
+      "kind": "valid",
+      "trigger": "Project created on UI/UX v1 with the designer configured",
+      "actor": "System",
+      "effects": "design_runs row (kind first, status started, key hash only); Status message posted and stored (status_ts)",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-02",
+      "from": "DS-01",
+      "to": "DS-03",
+      "kind": "valid",
+      "trigger": "Claude Code accepts the start",
+      "actor": "System → Karant designer task",
+      "effects": "POST routines/<task>/fire with anthropic-version and the run's three addresses under /eve/specification/v1/design/runs/<id>; Session URL stored",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-03",
+      "from": "DS-01",
+      "to": "DS-02",
+      "kind": "failure",
+      "trigger": "Claude Code refuses the start (401/403/other)",
+      "actor": "System",
+      "effects": "Run moved to failed with Claude Code's reason; Notice with the reason and Start the design again",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-04",
+      "from": "DS-03",
+      "to": "DS-06",
+      "kind": "valid",
+      "trigger": "The designer reads its inputs, then checks in",
+      "actor": "Karant designer (one-time run key)",
+      "effects": "GET inputs answered 200 with the brief; Run moved to inputs-read; signal recorded; Status message edited: \"the designer is working. Latest…\"",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-05",
+      "from": "DS-03",
+      "to": "DS-04",
+      "kind": "failure",
+      "trigger": "Nothing read 5 minutes after the start (watch, every 2 minutes)",
+      "actor": "Phase watch",
+      "effects": "Run moved to not-started; a new run started once (auto_restart true); The same status message edited (no new post)",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-06",
+      "from": "DS-04",
+      "to": "DS-06",
+      "kind": "valid",
+      "trigger": "The retried designer reads its inputs",
+      "actor": "Karant designer",
+      "effects": "As TR-DS-04",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-07",
+      "from": "DS-04",
+      "to": "DS-05",
+      "kind": "failure",
+      "trigger": "The retry also reads nothing in 5 minutes",
+      "actor": "Phase watch",
+      "effects": "Run moved to not-started; no third start; Status message becomes the notice with the cause and Start the design again",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-08",
+      "from": "DS-06",
+      "to": "DS-06",
+      "kind": "valid",
+      "trigger": "Check-in or a Figma edit seen by Karant",
+      "actor": "Karant designer / phase watch",
+      "effects": "last_signal_at and note updated; Status edited in place only when its text changes",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-09",
+      "from": "DS-06",
+      "to": "DS-07",
+      "kind": "valid",
+      "trigger": "5 minutes without a sign of life",
+      "actor": "Phase watch",
+      "effects": "Status edited to quiet",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-10",
+      "from": "DS-07",
+      "to": "DS-06",
+      "kind": "valid",
+      "trigger": "A sign of life after being quiet",
+      "actor": "Designer / phase watch",
+      "effects": "Status back to working",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-11",
+      "from": "DS-07",
+      "to": "DS-08",
+      "kind": "failure",
+      "trigger": "15 minutes without a sign of life",
+      "actor": "Phase watch",
+      "effects": "Run moved to disconnected; Status becomes the notice with Start the design again",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-12",
+      "from": "DS-08",
+      "to": "DS-06",
+      "kind": "valid",
+      "trigger": "A late check-in from the disconnected designer",
+      "actor": "Karant designer",
+      "effects": "Run back to inputs-read",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-13",
+      "from": "DS-06",
+      "to": "DS-09",
+      "kind": "failure",
+      "trigger": "60 minutes since the start",
+      "actor": "Phase watch",
+      "effects": "Run moved to timed-out; notice",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-14",
+      "from": "DS-05",
+      "to": "DS-01",
+      "kind": "valid",
+      "trigger": "Start the design again",
+      "actor": "Project member (thread.reply)",
+      "guards": "Only the newest run, only when stopped; atomic claim",
+      "effects": "Old run failed \"started again\"; new run started with the same kind, note and file; The clicked notice becomes the new run's status",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-15",
+      "from": "DS-06",
+      "to": "DS-10",
+      "kind": "valid",
+      "trigger": "The designer reports (file key, design document, every script)",
+      "actor": "Karant designer",
+      "effects": "Report checked; Karant reads the Figma file itself (version, pages, fingerprints); Run moved to reported, result stored once; Status: \"the designer finished…\"",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-16",
+      "from": "DS-06",
+      "to": "DS-06",
+      "kind": "failure",
+      "trigger": "A report that is refused (400) or Figma unreadable (502)",
+      "actor": "Karant designer",
+      "effects": "Nothing stored; the designer is told to send again",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-17",
+      "from": "DS-08",
+      "to": "DS-10",
+      "kind": "valid",
+      "trigger": "A late report from a disconnected or timed-out run",
+      "actor": "Karant designer",
+      "effects": "Report accepted",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-18",
+      "from": "DS-10",
+      "to": "DS-12",
+      "kind": "valid",
+      "trigger": "Hand-over (after the report is acknowledged)",
+      "actor": "System",
+      "effects": "Commit on uiux/<id>/<stamp>: docs/uiux-design.md, docs/figma/provenance.json, docs/figma/scripts/NN.js; message names the Figma file, version, page fingerprints, scripts; Pull request opened; Project check requested; Card posted with Figma link, facts, approvers, readiness; draft PDF; next-step line",
+      "fail": "DS-11",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-19",
+      "from": "DS-10",
+      "to": "DS-11",
+      "kind": "failure",
+      "trigger": "GitHub refuses the hand-over",
+      "actor": "System",
+      "effects": "Thread told; design kept in Figma",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-20",
+      "from": "DS-12",
+      "to": "DS-15",
+      "kind": "valid",
+      "trigger": "The project check passes",
+      "actor": "Platform check (GitHub Actions) and the phase watch",
+      "effects": "check run \"check\" succeeded on the head commit; Card redrawn: 1 of 1 passed, Approve",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-21",
+      "from": "DS-12",
+      "to": "DS-13",
+      "kind": "failure",
+      "trigger": "The check has not started after 10 minutes",
+      "actor": "Phase watch",
+      "effects": "Note on the card; check asked for again (every 10 min for an hour, then hourly)",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-22",
+      "from": "DS-13",
+      "to": "DS-15",
+      "kind": "valid",
+      "trigger": "The late check passes",
+      "actor": "Platform check",
+      "effects": "As TR-DS-20",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-23",
+      "from": "DS-12",
+      "to": "DS-14",
+      "kind": "failure",
+      "trigger": "The check fails",
+      "actor": "Platform check",
+      "effects": "Card shows Checks failed",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-24",
+      "from": "DS-14",
+      "to": "DS-18",
+      "kind": "valid",
+      "trigger": "Automatic send-back (at most twice)",
+      "actor": "Phase watch",
+      "effects": "A revision run with the failure as its note",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-25",
+      "from": "DS-15",
+      "to": "DS-16",
+      "kind": "valid",
+      "trigger": "Request revision or Reject",
+      "actor": "Approver of UI/UX design",
+      "effects": "Slack sends the click to the app (block_actions request); Buttons become the reason field",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-26",
+      "from": "DS-16",
+      "to": "DS-15",
+      "kind": "valid",
+      "trigger": "Cancel",
+      "actor": "Approver",
+      "effects": "Buttons restored with readiness",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-27",
+      "from": "DS-16",
+      "to": "DS-18",
+      "kind": "valid",
+      "trigger": "Type the revision note and press Enter",
+      "actor": "Approver of UI/UX design",
+      "effects": "Signed decision comment on the PR; Card closed; decision notice; decision log; Revision delivered to the designer",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-28",
+      "from": "DS-18",
+      "to": "DS-01",
+      "kind": "valid",
+      "trigger": "Revision run starts on the same Figma file",
+      "actor": "System",
+      "effects": "design_runs row kind revision, note, figma_file_key; \"The revision went to the designer…\" becomes its status",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-29",
+      "from": "DS-16",
+      "to": "DS-21",
+      "kind": "valid",
+      "trigger": "Type the reject reason and press Enter",
+      "actor": "Approver",
+      "effects": "Decision comment; PR closed; Card closed; notice; channel line rejected",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-30",
+      "from": "DS-15",
+      "to": "DS-17",
+      "kind": "valid",
+      "trigger": "Approve when every named approver must approve (not the last)",
+      "actor": "Approver",
+      "effects": "Approval comment; nothing merged",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-31",
+      "from": "DS-15",
+      "to": "DS-19",
+      "kind": "valid",
+      "trigger": "Approve (the last needed approval)",
+      "actor": "Approver of UI/UX design (named on the project; role eligible)",
+      "guards": "Slack signature; button matches the gate repository; policy phase.approve; readiness passed; idempotency key",
+      "effects": "Signed decision comment, then the PR merged; Card closed \"Approved by @X\"; decision notice; channel line; decision log",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-32",
+      "from": "DS-19",
+      "to": "RL-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the merge",
+      "actor": "System",
+      "effects": "Baseline recorded: sha256 of docs/uiux-design.md at the merge commit, in project.yaml (uiux block) via a recording PR; Transition comment next = release; Release agent session started",
+      "fail": "DS-20",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-33",
+      "from": "DS-19",
+      "to": "DS-20",
+      "kind": "failure",
+      "trigger": "The recording PR's check does not pass in 5 minutes",
+      "actor": "System",
+      "effects": "\"recording PR #N not merged\"; chain stops",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-DS-34",
+      "from": "DS-10",
+      "to": "DS-12",
+      "kind": "valid",
+      "trigger": "A revision's hand-over",
+      "actor": "System",
+      "effects": "New commit on the same PR (no new PR); new card",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-RL-01",
+      "from": "RL-01",
+      "to": "RL-03",
+      "kind": "valid",
+      "trigger": "The Release agent loads the approved design and opens its pull request",
+      "actor": "Release agent",
+      "effects": "Loader reads the uiux baseline at HEAD and at its merge commit; hashes match; Figma read again; every page matches provenance.json; No tests run; release-notes.md has What is delivered and Known limitations only; release-verification.md: Figma at delivery, pages unchanged n/n; Card posted",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "As the shared card and run transitions",
+        "feedback": "As the shared card and run transitions",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-RL-02",
+      "from": "RL-01",
+      "to": "RL-02",
+      "kind": "failure",
+      "trigger": "A Figma page was edited, added or removed after approval",
+      "actor": "Release agent",
+      "effects": "No release PR; the reply names the changed pages",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "As the shared card and run transitions",
+        "feedback": "As the shared card and run transitions",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-RL-03",
+      "from": "RL-01",
+      "to": "RL-02",
+      "kind": "failure",
+      "trigger": "docs/uiux-design.md changed on main after approval",
+      "actor": "Release agent",
+      "effects": "Loader stops with uiux-hash-mismatch",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "As the shared card and run transitions",
+        "feedback": "As the shared card and run transitions",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-RL-04",
+      "from": "RL-03",
+      "to": "RL-03",
+      "kind": "valid",
+      "trigger": "The release check passes; Approve appears",
+      "actor": "Platform check",
+      "effects": "As TR-DS-20",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "As the shared card and run transitions",
+        "feedback": "As the shared card and run transitions",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-RL-05",
+      "from": "RL-03",
+      "to": "RL-04",
+      "kind": "valid",
+      "trigger": "Request revision (reason)",
+      "actor": "Approver of Release",
+      "effects": "Revision delivered to the bound Release session",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "As the shared card and run transitions",
+        "feedback": "As the shared card and run transitions",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-RL-06",
+      "from": "RL-04",
+      "to": "RL-03",
+      "kind": "valid",
+      "trigger": "The agent revises; new commit on the same PR; new card",
+      "actor": "Release agent",
+      "effects": "Same PR, new commit",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "As the shared card and run transitions",
+        "feedback": "As the shared card and run transitions",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-RL-08",
+      "from": "RL-03",
+      "to": "RL-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Release",
+      "effects": "Decision comment, PR merged; No hosting, Vercel or Neon message",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "As the shared card and run transitions",
+        "feedback": "As the shared card and run transitions",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-RL-09",
+      "from": "RL-05",
+      "to": "CL-01",
+      "kind": "valid",
+      "trigger": "Gate chain: release baseline recorded; Closure started",
+      "actor": "System",
+      "effects": "release baseline in project.yaml; Closure session started",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → status message (message-item.tsx)",
+        "interaction": "As the shared card and run transitions",
+        "feedback": "As the shared card and run transitions",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-RL-11",
+      "from": "RL-03",
+      "to": "RL-06",
+      "kind": "valid",
+      "trigger": "Reject (reason)",
+      "actor": "Approver of Release",
+      "effects": "PR closed",
+      "web": {
+        "status": "missing",
+        "element": "Reject dialog (new)",
+        "interaction": "Reject with a reason",
+        "feedback": "Rejected, nothing merged",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-CL-01",
+      "from": "CL-01",
+      "to": "CL-03",
+      "kind": "valid",
+      "trigger": "The Closure agent writes the report and opens its pull request",
+      "actor": "Closure agent",
+      "effects": "Baselines uiux and release verified; Outcome gives the approved Figma link; no production link asked; Card posted",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "As the shared card and run transitions",
+        "feedback": "As the shared card and run transitions",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-CL-02",
+      "from": "CL-01",
+      "to": "CL-02",
+      "kind": "failure",
+      "trigger": "The closure report is refused (sections, findings)",
+      "actor": "Closure agent",
+      "effects": "No PR; reply says why",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "As the shared card and run transitions",
+        "feedback": "As the shared card and run transitions",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-CL-05",
+      "from": "CL-03",
+      "to": "CL-04",
+      "kind": "valid",
+      "trigger": "Request revision",
+      "actor": "Approver of Closure",
+      "effects": "Revision delivered to the Closure session",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "As the shared card and run transitions",
+        "feedback": "As the shared card and run transitions",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-CL-06",
+      "from": "CL-04",
+      "to": "CL-03",
+      "kind": "valid",
+      "trigger": "The agent revises; new card",
+      "actor": "Closure agent",
+      "effects": "Same PR, new commit",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "As the shared card and run transitions",
+        "feedback": "As the shared card and run transitions",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-CL-08",
+      "from": "CL-03",
+      "to": "CL-05",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Closure (PM only)",
+      "effects": "PR merged",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "As the shared card and run transitions",
+        "feedback": "As the shared card and run transitions",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-CL-09",
+      "from": "CL-05",
+      "to": "PH-5",
+      "kind": "valid",
+      "trigger": "Gate chain: closure baseline recorded; no next step",
+      "actor": "System",
+      "effects": "Closure baseline recorded; no next step; \"<workflow title> workflow complete: <steps>. No further step starts.\"; channel line: every step approved",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → status message (message-item.tsx)",
+        "interaction": "As the shared card and run transitions",
+        "feedback": "As the shared card and run transitions",
+        "discrepancy": "D9"
+      }
+    },
+    {
+      "id": "TR-CL-11",
+      "from": "CL-03",
+      "to": "CL-06",
+      "kind": "valid",
+      "trigger": "Reject",
+      "actor": "Approver of Closure",
+      "effects": "PR closed",
+      "web": {
+        "status": "missing",
+        "element": "Reject dialog (new)",
+        "interaction": "Reject with a reason",
+        "feedback": "Rejected, nothing merged",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-AR-01",
+      "from": "AR-01",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "The agent's stream shows activity",
+      "actor": "Agent",
+      "effects": "Status edited with stage and time",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → status message (message-item.tsx)",
+        "interaction": "message.delta / run.updated event",
+        "feedback": "Status updates in place",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-AR-02",
+      "from": "AR-02",
+      "to": "AR-03",
+      "kind": "valid",
+      "trigger": "The agent asks a question",
+      "actor": "Agent",
+      "effects": "Question card; status waiting; channel line names who must answer",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → question card (question-card.tsx)",
+        "interaction": "question.updated event",
+        "feedback": "Question card appears; Waiting on You count rises"
+      }
+    },
+    {
+      "id": "TR-AR-03",
+      "from": "AR-03",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "An option button is pressed",
+      "actor": "Project member",
+      "effects": "Answer logged; session continued",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → question card (question-card.tsx)",
+        "interaction": "Choose an option, Submit",
+        "feedback": "Card shows the answer; the run continues"
+      }
+    },
+    {
+      "id": "TR-AR-04",
+      "from": "AR-03",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "A typed answer in the thread",
+      "actor": "Project member",
+      "effects": "Answer passed to the session",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → question card (question-card.tsx)",
+        "interaction": "Type in the card's answer field (free text or note), Submit",
+        "feedback": "Card shows the answer",
+        "reason": "The web takes typed answers in the card, not in a thread"
+      }
+    },
+    {
+      "id": "TR-AR-05",
+      "from": "AR-02",
+      "to": "AR-04",
+      "kind": "failure",
+      "trigger": "10 minutes without stream activity",
+      "actor": "Phase watch",
+      "effects": "Status: may have stopped, with Check now",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "run.updated event",
+        "feedback": "\"May have stopped\" with Check now",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-AR-06",
+      "from": "AR-04",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Check now, or the watch finds activity",
+      "actor": "Project member / phase watch",
+      "effects": "Status: running again since…",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Check now",
+        "feedback": "Status back to running",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-AR-07",
+      "from": "AR-02",
+      "to": "AR-05",
+      "kind": "failure",
+      "trigger": "The agent's turn fails",
+      "actor": "Agent",
+      "effects": "Status: stopped with an error",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "run.updated event",
+        "feedback": "Project status Failed",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-AR-08",
+      "from": "AR-05",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Try again on the failed status (#408), or reply \"continue\"",
+      "actor": "Project member (thread.reply)",
+      "effects": "Acknowledged and logged as a decision (\"continue (Try again)\"); a new status message; the agent continues",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Try again",
+        "feedback": "New status line; the run continues",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-AR-09",
+      "from": "AR-02",
+      "to": "AR-06",
+      "kind": "valid",
+      "trigger": "The agent replies without a card",
+      "actor": "Agent",
+      "effects": "Reply posted; status done",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → status message (message-item.tsx)",
+        "interaction": "message.created event",
+        "feedback": "The agent's reply in the timeline"
+      }
+    },
+    {
+      "id": "TR-AR-10",
+      "from": "AR-02",
+      "to": "AR-07",
+      "kind": "valid",
+      "trigger": "The agent's tool posts the card",
+      "actor": "Agent",
+      "effects": "Card and next-step line",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "Review card appears"
+      }
+    },
+    {
+      "id": "TR-AR-11",
+      "from": "AR-06",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Reply with an instruction (as the next-step line advises)",
+      "actor": "Project member",
+      "effects": "Session continued",
+      "web": {
+        "status": "missing",
+        "element": "Conversation composer (new)",
+        "interaction": "Send an instruction",
+        "feedback": "Message appears; the run continues",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-GT-01",
+      "from": "GT-01",
+      "to": "GT-02",
+      "kind": "valid",
+      "trigger": "Mandatory checks pass",
+      "actor": "Phase watch",
+      "effects": "Card redrawn with Approve",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "Approve becomes enabled",
+        "discrepancy": "D2"
+      }
+    },
+    {
+      "id": "TR-GT-02",
+      "from": "GT-01",
+      "to": "GT-03",
+      "kind": "failure",
+      "trigger": "A mandatory check fails",
+      "actor": "Phase watch",
+      "effects": "Checks failed button",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "review.updated event",
+        "feedback": "\"Checks failed\"",
+        "discrepancy": "D2"
+      }
+    },
+    {
+      "id": "TR-GT-03",
+      "from": "GT-02",
+      "to": "GT-04",
+      "kind": "valid",
+      "trigger": "Request revision or Reject",
+      "actor": "Approver",
+      "effects": "Reason field",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Click Request revision or Reject",
+        "feedback": "Reason dialog opens",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-GT-04",
+      "from": "GT-04",
+      "to": "GT-02",
+      "kind": "valid",
+      "trigger": "Cancel",
+      "actor": "Approver",
+      "effects": "Buttons back",
+      "web": {
+        "status": "mapped",
+        "element": "Reason dialog",
+        "interaction": "Cancel",
+        "feedback": "Dialog closes; buttons unchanged"
+      }
+    },
+    {
+      "id": "TR-GT-05",
+      "from": "GT-02",
+      "to": "GT-06",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver",
+      "effects": "Card closed \"✅ Approved by @X.\"; pull request merged; baseline recorded; next step starts; channel line \"<step> approved · the next step is starting\"",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Click Approve",
+        "feedback": "Card shows Approved; the next stage starts and the stage tracker moves"
+      }
+    },
+    {
+      "id": "TR-GT-06",
+      "from": "GT-02",
+      "to": "GT-05",
+      "kind": "valid",
+      "trigger": "Approve, not the last of several required",
+      "actor": "Approver",
+      "effects": "Approval comment only",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Click Approve (policy all, not last)",
+        "feedback": "Your decision shown; others pending"
+      }
+    },
+    {
+      "id": "TR-GT-07",
+      "from": "GT-04",
+      "to": "GT-07",
+      "kind": "valid",
+      "trigger": "Enter a revision reason",
+      "actor": "Approver",
+      "effects": "Card closed: \"↩️ Closed. Revision requested by @X: “note” A new card follows when the agent has revised it.\"; decision recorded in gate_cards and on the pull request; channel line \"sent back for revision\"",
+      "web": {
+        "status": "partial",
+        "element": "Reason dialog",
+        "interaction": "Submit reason",
+        "feedback": "Card closed with the reason; a new round follows",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-GT-08",
+      "from": "GT-04",
+      "to": "GT-08",
+      "kind": "valid",
+      "trigger": "Enter a reject reason",
+      "actor": "Approver",
+      "effects": "PR closed",
+      "web": {
+        "status": "missing",
+        "element": "Reject dialog (new)",
+        "interaction": "Submit reason after confirming",
+        "feedback": "Project shows Rejected, nothing merged",
+        "discrepancy": "D1"
+      }
+    },
+    {
+      "id": "TR-GT-09",
+      "from": "GT-02",
+      "to": "GT-09",
+      "kind": "valid",
+      "trigger": "Click on a card whose PR head moved",
+      "actor": "Approver",
+      "effects": "A new card replaces it; nothing decided",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Click on a card whose pull request moved",
+        "feedback": "Card replaced by a new round",
+        "discrepancy": "D8"
+      }
+    },
+    {
+      "id": "TR-HP-01",
+      "from": "PH-0",
+      "to": "PH-0",
+      "kind": "valid",
+      "trigger": "@karant.ai /help at the top level",
+      "actor": "Member",
+      "effects": "Private answer: organization, role, workflows, how to start",
+      "web": {
+        "status": "partial",
+        "element": "Home page and Waiting on You",
+        "interaction": "Open the app",
+        "feedback": "Projects and what waits for you",
+        "discrepancy": "D10"
+      }
+    },
+    {
+      "id": "TR-HP-02",
+      "from": "SU-03",
+      "to": "SU-03",
+      "kind": "valid",
+      "trigger": "@karant.ai /help in a setup thread",
+      "actor": "Member",
+      "effects": "Private answer naming the step and who may continue",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "—",
+        "feedback": "\"Who may continue\" line on the setup step",
+        "discrepancy": "D10"
+      }
+    },
+    {
+      "id": "TR-HP-03",
+      "from": "DS-12",
+      "to": "DS-12",
+      "kind": "valid",
+      "trigger": "@karant.ai /help during the design step",
+      "actor": "Member",
+      "effects": "Private help: the step, \"waiting for approval\", what the step makes, \"You are an approver of this step (@X)\" or \"You cannot approve this step. Who can: @…\" (#401)",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Reviewer list on the card; missing \"You cannot approve this step. Who can: …\"",
+        "discrepancy": "D10"
+      }
+    },
+    {
+      "id": "TR-HP-04",
+      "from": "RL-01",
+      "to": "RL-01",
+      "kind": "valid",
+      "trigger": "@karant.ai /help during Release or Closure",
+      "actor": "Member",
+      "effects": "Private answer for the step",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "—",
+        "feedback": "Stage tracker shows the step",
+        "discrepancy": "D10"
+      }
+    },
+    {
+      "id": "TR-HP-05",
+      "from": "PH-5",
+      "to": "PH-5",
+      "kind": "valid",
+      "trigger": "@karant.ai /help after completion",
+      "actor": "Member",
+      "effects": "Private help: \"Every step is approved; the project is complete. Nothing waits for anyone.\" (#402)",
+      "web": {
+        "status": "missing",
+        "element": "Project page (completed)",
+        "interaction": "—",
+        "feedback": "\"Every step is approved; nothing waits for anyone\"",
+        "discrepancy": "D10"
+      }
+    },
+    {
+      "id": "TR-TM-01",
+      "from": "DS-12",
+      "to": "DS-12",
+      "kind": "valid",
+      "trigger": "A typed mention in a project's thread",
+      "actor": "Member",
+      "effects": "While an approval card waits: held, and the person is told privately to use the card's buttons (\"…this message was not passed to the agent and changed nothing\"). While an agent step runs: passed to that step's agent. While no agent runs (the v1 designer is drawing): the private help answer.",
+      "web": {
+        "status": "missing",
+        "element": "Conversation composer (new)",
+        "interaction": "Type a message",
+        "feedback": "While a card waits: composer disabled with the reason; while a run is active: sent to the agent",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-X-01",
+      "from": "SU-03",
+      "to": "SU-03",
+      "kind": "prohibited",
+      "trigger": "A member whose role lacks project.create presses a setup card",
+      "actor": "Member without project.create",
+      "effects": "Refused privately; nothing changes",
+      "web": {
+        "status": "missing",
+        "element": "New project button",
+        "interaction": "—",
+        "feedback": "Hidden, or disabled with the reason; the server refuses",
+        "discrepancy": "D7"
+      }
+    },
+    {
+      "id": "TR-X-02",
+      "from": "SU-00",
+      "to": "SU-00",
+      "kind": "prohibited",
+      "trigger": "Someone presses another person's menu card",
+      "actor": "Any other member",
+      "effects": "\"Only @X can answer this card…\"",
+      "web": {
+        "status": "server-only",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "No shared menu cards on the web: each person has their own screen"
+      }
+    },
+    {
+      "id": "TR-X-03",
+      "from": "SU-11",
+      "to": "SU-11",
+      "kind": "prohibited",
+      "trigger": "A second click on Create project",
+      "actor": "Anyone",
+      "effects": "\"already being created\"; one repository",
+      "web": {
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Second click on Create",
+        "feedback": "Create disabled while creating; the server refuses a duplicate",
+        "reason": "Server-side idempotency still needed"
+      }
+    },
+    {
+      "id": "TR-X-04",
+      "from": "SU-07",
+      "to": "SU-07",
+      "kind": "prohibited",
+      "trigger": "Done while nobody may approve the first step (v1: UI/UX design; v2: Requirements (SRS))",
+      "actor": "Member",
+      "effects": "Refused privately: \"Nobody is allowed to approve <first step>, the first step. Allow it for someone on the team first…\"",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx) (Team step)",
+        "interaction": "Next",
+        "feedback": "Inline error: nobody may approve the first step",
+        "discrepancy": "D6"
+      }
+    },
+    {
+      "id": "TR-X-05",
+      "from": "SU-08",
+      "to": "SU-08",
+      "kind": "prohibited",
+      "trigger": "Allow Closure for a non-PM",
+      "actor": "Member",
+      "effects": "No tick offered (🔒 PM only); stored stages refused",
+      "web": {
+        "status": "missing",
+        "element": "New project wizard (create-project-wizard.tsx) (Team step)",
+        "interaction": "—",
+        "feedback": "Locked tick with \"PM only\"",
+        "discrepancy": "D6"
+      }
+    },
+    {
+      "id": "TR-X-06",
+      "from": "DS-12",
+      "to": "DS-12",
+      "kind": "prohibited",
+      "trigger": "Approve before the checks pass",
+      "actor": "Approver",
+      "effects": "Only the explaining button; the server also refuses",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Approve not offered until checks pass; the server refuses",
+        "discrepancy": "D2"
+      }
+    },
+    {
+      "id": "TR-X-07",
+      "from": "DS-15",
+      "to": "DS-15",
+      "kind": "prohibited",
+      "trigger": "Someone who is not an approver presses a decision",
+      "actor": "Member not named for UI/UX design",
+      "effects": "Refused privately; nothing recorded",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Decision buttons not shown (canDecide false); the server refuses",
+        "discrepancy": "D6"
+      }
+    },
+    {
+      "id": "TR-X-08",
+      "from": "DS-15",
+      "to": "DS-15",
+      "kind": "prohibited",
+      "trigger": "The same decision clicked twice",
+      "actor": "Approver",
+      "effects": "Replay: one decision, one notice",
+      "web": {
+        "status": "partial",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Double-click a decision",
+        "feedback": "Buttons disabled while sending; no idempotency key",
+        "discrepancy": "D8"
+      }
+    },
+    {
+      "id": "TR-X-09",
+      "from": "DS-06",
+      "to": "DS-06",
+      "kind": "prohibited",
+      "trigger": "A report or check-in with a wrong key, or naming another Figma file",
+      "actor": "Anyone",
+      "effects": "404 / 400; nothing stored",
+      "web": {
+        "status": "server-only",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Designer endpoint check, server to server"
+      }
+    },
+    {
+      "id": "TR-X-10",
+      "from": "DS-06",
+      "to": "DS-06",
+      "kind": "prohibited",
+      "trigger": "The replaced designer checks in after a restart",
+      "actor": "Old designer",
+      "effects": "409 \"a newer run replaced this one: stop now\"",
+      "web": {
+        "status": "server-only",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Designer endpoint check, server to server"
+      }
+    },
+    {
+      "id": "TR-X-11",
+      "from": "DS-05",
+      "to": "DS-05",
+      "kind": "prohibited",
+      "trigger": "Start the design again pressed twice",
+      "actor": "Member",
+      "effects": "One new run; the second click is refused",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Start the design again",
+        "feedback": "Button disabled while a run starts; the server refuses a second run",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-X-12",
+      "from": "DS-18",
+      "to": "DS-18",
+      "kind": "prohibited",
+      "trigger": "A revision while a design run is drawing",
+      "actor": "Approver",
+      "effects": "No second designer; the person is told",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Request revision",
+        "feedback": "Refused with a reason while a design run is drawing",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-X-13",
+      "from": "DS-12",
+      "to": "DS-12",
+      "kind": "prohibited",
+      "trigger": "Release starts before the design is approved",
+      "actor": "System",
+      "effects": "No Release session; loader would stop with uiux-not-approved",
+      "web": {
+        "status": "server-only",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Gate chain rule inside Org Brain"
+      }
+    },
+    {
+      "id": "TR-X-14",
+      "from": "CL-03",
+      "to": "CL-03",
+      "kind": "prohibited",
+      "trigger": "A non-PM approves Closure",
+      "actor": "SA, AE or Dev",
+      "effects": "Refused privately",
+      "web": {
+        "status": "mapped",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "—",
+        "feedback": "Decision buttons not shown for non-PMs (canDecide false)",
+        "discrepancy": "D6"
+      }
+    },
+    {
+      "id": "TR-X-15",
+      "from": "RL-01",
+      "to": "RL-01",
+      "kind": "prohibited",
+      "trigger": "The Release or Closure agent asks for tests, How to run or a production link",
+      "actor": "Agent",
+      "effects": "Never asked on a UI/UX project",
+      "web": {
+        "status": "server-only",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Agent behaviour; nothing for the web to show"
+      }
+    },
+    {
+      "id": "TR-SU-28",
+      "from": "SU-03",
+      "to": "PH-X",
+      "kind": "valid",
+      "trigger": "Cancel setup on the step-2 workflow card",
+      "actor": "Member with project.create",
+      "effects": "Setup row cancelled; card replaced by \"Setup cancelled by @X. Nothing was created.\"; channel message says the setup was cancelled",
+      "web": {
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Cancel / leave the wizard",
+        "feedback": "Nothing is created (the wizard stores nothing before Create)"
+      }
+    },
+    {
+      "id": "TR-HP-06",
+      "from": "PH-0",
+      "to": "PH-0",
+      "kind": "valid",
+      "trigger": "A top-level mention that does not ask for a project (a question, \"hello\", \"status\")",
+      "actor": "Member",
+      "effects": "Private top-level help, which says how to start a project; no setup and no channel message (#407)",
+      "web": {
+        "status": "mapped",
+        "element": "Home page",
+        "interaction": "—",
+        "feedback": "Home explains how to start a project; nothing is created",
+        "reason": "No top-level mention on the web"
+      }
+    },
+    {
+      "id": "TR-AR-12",
+      "from": "AR-02",
+      "to": "AR-08",
+      "kind": "failure",
+      "trigger": "The run's session cannot tell which project and workflow it is for",
+      "actor": "Agent harness",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "run.updated event",
+        "feedback": "\"Stopped before doing any work\" with Try again",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-AR-13",
+      "from": "AR-08",
+      "to": "AR-02",
+      "kind": "valid",
+      "trigger": "Try again, or reply \"continue\"",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "Conversation timeline → agent-run status line (new)",
+        "interaction": "Try again",
+        "feedback": "Run continues",
+        "discrepancy": "D3"
+      }
+    },
+    {
+      "id": "TR-X-16",
+      "from": "GT-06",
+      "to": "GT-10",
+      "kind": "prohibited",
+      "trigger": "A decision pressed on a card that was decided or replaced",
+      "actor": "Anyone",
+      "effects": "Refused privately; nothing recorded (#394)",
+      "web": {
+        "status": "partial",
+        "element": "Toast (sonner)",
+        "interaction": "Decision on a closed card",
+        "feedback": "Generic conflict toast",
+        "discrepancy": "D8"
+      }
+    },
+    {
+      "id": "TR-X-17",
+      "from": "GT-02",
+      "to": "GT-10",
+      "kind": "prohibited",
+      "trigger": "A decision pressed on a card with no karant.ai record (posted before 9 Dec)",
+      "actor": "Anyone",
+      "effects": "Refused privately; nothing recorded (#394)",
+      "web": {
+        "status": "server-only",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Cards from before 9 Dec exist only in Slack"
+      }
+    },
+    {
+      "id": "TR-X-18",
+      "from": "GT-02",
+      "to": "GT-02",
+      "kind": "prohibited",
+      "trigger": "A typed message in the thread while an approval card waits",
+      "actor": "Anyone",
+      "effects": "Held; told privately: \"This step is waiting for your decision on pull request #N, so this message was not passed to the agent and changed nothing. Use the buttons on its card…\" (#395)",
+      "web": {
+        "status": "missing",
+        "element": "Conversation composer (new)",
+        "interaction": "—",
+        "feedback": "Composer disabled while a card waits, with the reason",
+        "discrepancy": "D4"
+      }
+    },
+    {
+      "id": "TR-L0-10",
+      "from": "PH-1",
+      "to": "PH-S",
+      "kind": "valid",
+      "trigger": "Create project succeeds on UI/UX v2: the SRS starts",
+      "actor": "Setup",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "TR-L0-11",
+      "from": "PH-S",
+      "to": "PH-2",
+      "kind": "valid",
+      "trigger": "SRS approved, baseline recorded, UI/UX design started",
+      "actor": "Approver of Requirements (SRS)",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "TR-L0-12",
+      "from": "PH-S",
+      "to": "PH-R",
+      "kind": "valid",
+      "trigger": "Reject on the SRS card",
+      "actor": "Approver",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Mapped once Org Brain shares the ISO workflow's state model"
+      }
+    },
+    {
+      "id": "TR-SR-01",
+      "from": "SU-13",
+      "to": "SR-01",
+      "kind": "valid",
+      "trigger": "Project created on UI/UX v2",
+      "actor": "System",
+      "guards": "The workflow starts from the brief; the first step (srs) has an agent",
+      "effects": "Repository made and brief committed; setup done; the specification agent's session starts with the SRS task",
+      "fail": "SR-02",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-SR-02",
+      "from": "SU-13",
+      "to": "SR-02",
+      "kind": "failure",
+      "trigger": "The SRS agent's session cannot be started",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-SR-03",
+      "from": "SR-01",
+      "to": "SR-03",
+      "kind": "valid",
+      "trigger": "The agent's stream shows activity",
+      "actor": "Agent",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-SR-04",
+      "from": "SR-03",
+      "to": "SR-04",
+      "kind": "failure",
+      "trigger": "The grading loop stops or fails (brief missing or changed, workflow not recorded, no grader, nothing to grade, no round judged)",
+      "actor": "Agent",
+      "effects": "Round commits may remain on the spec/<id>/srs/<stamp> branch; no pull request",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-SR-05",
+      "from": "SR-03",
+      "to": "SR-05",
+      "kind": "valid",
+      "trigger": "The loop finishes (passed, or round cap reached below threshold)",
+      "actor": "Agent",
+      "guards": "At least one round judged",
+      "effects": "Branch spec/<id>/srs/<stamp> with one commit per graded round (and a keep commit when an earlier round scored higher); docs/srs-grading.md; pull request \"Web design specification: <id>\"; card registered in gate_cards; channel line \"Requirements (SRS) · waiting for approval\"",
+      "fail": "AR-06",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-SR-06",
+      "from": "SR-04",
+      "to": "SR-03",
+      "kind": "valid",
+      "trigger": "A reply in the thread asking for another run",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-SR-07",
+      "from": "SR-05",
+      "to": "SR-06",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of Requirements (SRS)",
+      "guards": "Card open and registered",
+      "effects": "Decision comment on the pull request; card closed; decision logged; the agent runs the loop again with the reason, on the same pull request; a new card follows",
+      "fail": "SR-07",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-SR-08",
+      "from": "SR-06",
+      "to": "SR-05",
+      "kind": "valid",
+      "trigger": "The revised specification is graded again",
+      "actor": "Agent",
+      "effects": "New commits on the same pull request; \"Revision sent to the specification agent.\" comment; a new card",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-SR-09",
+      "from": "SR-05",
+      "to": "SR-08",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of Requirements (SRS) (PM, SA or AE; never Dev)",
+      "guards": "Mandatory checks passed; card open and registered",
+      "effects": "Decision comment; pull request merged; srs baseline recorded; the UI/UX agent starts",
+      "fail": "SR-09",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-SR-10",
+      "from": "SR-08",
+      "to": "SR-09",
+      "kind": "failure",
+      "trigger": "The recording pull request's check does not pass in 5 minutes",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-SR-11",
+      "from": "SR-05",
+      "to": "SR-10",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver",
+      "effects": "Decision comment; nothing merged; project stops",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-01",
+      "from": "SR-08",
+      "to": "D2-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the SRS baseline is recorded",
+      "actor": "System",
+      "guards": "Recording pull request merged; the next step is uiux",
+      "effects": "The UI/UX agent's session starts (\"Workflow uiux.\")",
+      "fail": "SR-09",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-02",
+      "from": "D2-01",
+      "to": "D2-02",
+      "kind": "valid",
+      "trigger": "The agent's stream shows activity",
+      "actor": "Agent",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-03",
+      "from": "D2-02",
+      "to": "D2-03",
+      "kind": "failure",
+      "trigger": "The build tool stops or fails",
+      "actor": "Agent",
+      "effects": "Round commits may remain on uiux/<id>/<stamp>; no pull request",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-04",
+      "from": "D2-03",
+      "to": "D2-02",
+      "kind": "valid",
+      "trigger": "A reply in the thread asking for another run",
+      "actor": "Project member (thread.reply)",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-05",
+      "from": "D2-02",
+      "to": "D2-04",
+      "kind": "valid",
+      "trigger": "Screens built and graded, kept screens importable, import started",
+      "actor": "Agent → system",
+      "guards": "Designer configured; platform database connected; run started from a Slack thread",
+      "effects": "Commits per graded round; docs/uiux-grading.md; pull request \"UI/UX design: <id>\"; design_runs row kind import; the designer routine fired",
+      "fail": "D2-14",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-06",
+      "from": "D2-02",
+      "to": "D2-14",
+      "kind": "failure",
+      "trigger": "Screens graded but the import cannot start (no Slack thread, designer not set up, database not connected, designer start refused, screens not importable)",
+      "actor": "Agent",
+      "effects": "Pull request and grading record; the card is posted without a Figma file",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-07",
+      "from": "D2-04",
+      "to": "D2-05",
+      "kind": "valid",
+      "trigger": "The phase watch posts the import status",
+      "actor": "Phase watch",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-08",
+      "from": "D2-05",
+      "to": "D2-07",
+      "kind": "valid",
+      "trigger": "The designer reads its inputs and checks in",
+      "actor": "Karant designer (run key)",
+      "guards": "Key matches; screens found at the recorded commit",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-09",
+      "from": "D2-05",
+      "to": "D2-06",
+      "kind": "failure",
+      "trigger": "Not started 5 minutes after the request",
+      "actor": "Phase watch",
+      "effects": "Old run not-started; a new run fired",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-10",
+      "from": "D2-06",
+      "to": "D2-09",
+      "kind": "failure",
+      "trigger": "The retry does not start either",
+      "actor": "Phase watch",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-11",
+      "from": "D2-07",
+      "to": "D2-08",
+      "kind": "valid",
+      "trigger": "5 minutes without a sign of life",
+      "actor": "Phase watch",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-12",
+      "from": "D2-08",
+      "to": "D2-07",
+      "kind": "valid",
+      "trigger": "A sign of life after being quiet",
+      "actor": "Designer / phase watch",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-13",
+      "from": "D2-08",
+      "to": "D2-09",
+      "kind": "failure",
+      "trigger": "15 minutes without a sign of life, or 60 minutes since the start",
+      "actor": "Phase watch",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-14",
+      "from": "D2-09",
+      "to": "D2-10",
+      "kind": "valid",
+      "trigger": "Start the design again",
+      "actor": "Project member (thread.reply)",
+      "guards": "The newest run; a restartable status",
+      "effects": "Old run failed (\"started again\"); a new import run into a new Figma file",
+      "fail": "D2-09",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-15",
+      "from": "D2-10",
+      "to": "D2-05",
+      "kind": "valid",
+      "trigger": "The new run is requested",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-16",
+      "from": "D2-07",
+      "to": "D2-11",
+      "kind": "valid",
+      "trigger": "The designer reports the import",
+      "actor": "Karant designer",
+      "guards": "Key; every imported document matches the graded one byte for byte; Figma readable",
+      "effects": "New Figma file \"<id>\" (or \"<id> (revised …)\"); karant.ai reads its version, last edit and page fingerprints; docs/figma/provenance.json committed on the open pull request",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-17",
+      "from": "D2-11",
+      "to": "D2-13",
+      "kind": "valid",
+      "trigger": "Hand-over",
+      "actor": "System",
+      "effects": "Card posted and registered; channel line \"UI/UX design · waiting for approval. Next to act: @A.\"",
+      "fail": "D2-12",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-18",
+      "from": "D2-11",
+      "to": "D2-12",
+      "kind": "failure",
+      "trigger": "GitHub refuses the hand-over",
+      "actor": "System",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-19",
+      "from": "D2-13",
+      "to": "D2-15",
+      "kind": "valid",
+      "trigger": "Request revision with a reason",
+      "actor": "Approver of UI/UX design",
+      "guards": "Card open; the bound session's agent is uiux",
+      "effects": "Decision comment; \"Revision sent to the uiux agent.\"; the agent builds again on the same pull request; a new import and a new card follow",
+      "fail": "SR-07",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-20",
+      "from": "D2-15",
+      "to": "D2-02",
+      "kind": "valid",
+      "trigger": "The UI/UX agent runs the build again with the reason",
+      "actor": "Agent",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-21",
+      "from": "D2-13",
+      "to": "D2-16",
+      "kind": "valid",
+      "trigger": "Approve",
+      "actor": "Approver of UI/UX design",
+      "guards": "Mandatory checks passed; card open and registered",
+      "effects": "Pull request merged; uiux baseline recorded; Release starts",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-22",
+      "from": "D2-14",
+      "to": "D2-16",
+      "kind": "valid",
+      "trigger": "Approve on the card without Figma",
+      "actor": "Approver of UI/UX design",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-23",
+      "from": "D2-16",
+      "to": "RL-01",
+      "kind": "valid",
+      "trigger": "Gate chain after the merge",
+      "actor": "System",
+      "fail": "DS-20",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    },
+    {
+      "id": "TR-D2-24",
+      "from": "D2-13",
+      "to": "D2-17",
+      "kind": "valid",
+      "trigger": "Reject with a reason",
+      "actor": "Approver",
+      "effects": "Nothing merged; project stops",
+      "web": {
+        "status": "missing",
+        "element": "—",
+        "interaction": "—",
+        "feedback": "—",
+        "reason": "Not implemented: specific to the UI/UX workflows; Org Brain UI implements the ISO workflow"
+      }
+    }
+  ]
+}
