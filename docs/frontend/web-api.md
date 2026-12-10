@@ -4,6 +4,8 @@ Draft for #16. Org Brain builds these endpoints; Org Brain UI calls them from it
 
 The shapes below are the ones the web's service contracts (`src/services/contracts.ts`, `src/domain/types.ts`) need, updated for the owner's decisions of 10 Dec 2026: Org Brain's ten ISO steps, three decisions on a card (D1), Approve gated on checks and open items (D2), agent-run states (D3) and replies with files (D4). Where the backend plan in #16 differs from the earlier draft, the backend plan wins: state is derived, not stored; a decision names its card by pull request and head commit; history comes from `audit_events`; the live stream reads `run_messages` by `seq`. Sections 2 and 3 now show the shapes as built in org-brain (#37, #38).
 
+Base address: `https://wewebplus-software-factory.vercel.app/eve/specification/v1`. Every path below is relative to it, so `GET /web/me` is `…/eve/specification/v1/web/me` (Org Brain agent, 10 Dec 2026; the routes answer there once org-brain #470 is merged).
+
 Conventions:
 - JSON, `camelCase` fields, ISO 8601 UTC timestamps.
 - IDs are opaque strings. The web never parses them.
