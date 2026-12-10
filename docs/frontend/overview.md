@@ -1,6 +1,6 @@
 # WeWebPlus Frontend — Overview
 
-WeWebPlus is the web frontend of an AI Software Factory. A project moves through nine fixed lifecycle stages (Project Intake → Developer Handoff). The AI does the work and initiates every interaction; humans answer questions, review and approve stage deliverables, edit documents and inputs, give design instructions in Stage 4, and provide deployment credentials in Stage 8.
+WeWebPlus is the web frontend of an AI Software Factory. A project moves through nine fixed lifecycle stages (Project Intake → Developer Handoff). The AI does the work and initiates every interaction; humans answer questions, review and approve stage deliverables, edit documents and inputs, and give design instructions in Stage 4. No deployment credentials are collected: Release deploys through the organization's hosting connection.
 
 This folder specifies the frontend as implemented in this repository (`ui-prototype`). It describes what the UI does and what it needs from a backend. It does not describe how the backend orchestrates AI agents.
 

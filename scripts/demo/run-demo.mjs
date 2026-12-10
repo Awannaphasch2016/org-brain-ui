@@ -375,26 +375,9 @@ try {
   await answerQuestions(T("สถานการณ์ที่ทดสอบไม่ได้ต้องให้คนตัดสินใจ — ไม่นับเป็นผ่าน", "A scenario that cannot be tested needs a human decision — it never counts as passed"));
   await reviewAndApprove({ quick: true, intro: T("ผลการตรวจรับ: ทุกสถานการณ์ที่ผ่านมีหลักฐานประกอบ", "Acceptance results: every passed scenario has evidence") });
 
-  // Stage 8 — CI/CD and credentials --------------------------------------------
+  // Stage 8 — CI/CD ------------------------------------------------------------
   await stageTitle(8, D.stages.cicd);
-  const settingsLink = page.getByRole("link", { name: T("ตั้งค่าโครงการ → ข้อมูลรับรอง", "Project Settings → Credentials"), exact: true }).first();
-  await settingsLink.waitFor();
-  await caption(T("AI ต้องใช้ข้อมูลรับรองสามรายการ — คนเป็นผู้เพิ่มเอง AI อ่านค่าไม่ได้", "The AI needs three credentials — humans add them; the AI can never read them"), 2400);
-  await click(settingsLink);
-  for (let i = 0; i < 3; i++) {
-    const add = button(D.settings.addCredential).first();
-    await click(add);
-    const dlg = page.getByRole("dialog");
-    await type(dlg.getByLabel(D.settings.credentialValue), `demo-test-value-${i + 1}`);
-    await click(dlg.getByRole("button", { name: D.common.save, exact: true }));
-    await dlg.waitFor({ state: "detached" });
-  }
-  await caption(T("ค่าลับเป็นแบบเขียนอย่างเดียว ไม่แสดงอีก (ค่าทดสอบจำลอง)", "Secrets are write-only and never shown again (simulated test values)"), 2200);
-  await snap("credentials");
-  await click(link(D.viewer.backToWorkspace));
-  // No AI suggestion here: whether the entries exist is checked when the answer is submitted.
-  await click(page.getByRole("radio", { name: T("เพิ่มข้อมูลรับรองแล้ว", "Credentials have been added"), exact: true }));
-  await answerQuestions(T("ยืนยันว่าเพิ่มข้อมูลรับรองแล้ว", "Confirm the credentials were added"));
+  await caption(T("ไม่ต้องเพิ่มข้อมูลลับ — Release ใช้การเชื่อมต่อโฮสต์ขององค์กร", "No secrets to add — Release uses the organization's hosting connection"), 2200);
   await reviewAndApprove({ quick: true });
 
   // Stage 9 — handoff -----------------------------------------------------------
