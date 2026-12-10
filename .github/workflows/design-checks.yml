@@ -1,0 +1,48 @@
+name: Design checks
+
+# Keeps the code and the Figma design in step. See docs/frontend/design-checks.md.
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  figma:
+    name: Figma provenance and design tokens
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # Only for Tailwind's palette, which some Figma tokens map to.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Design tokens match the code
+        run: node scripts/design/check-design-tokens.mjs --css
+
+      - name: Code matches a saved Figma version
+        env:
+          FIGMA_TOKEN: ${{ secrets.FIGMA_TOKEN }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/design/check-figma-provenance.mjs
+
+      - name: Design tokens match Figma
+        env:
+          FIGMA_TOKEN: ${{ secrets.FIGMA_TOKEN }}
+        run: node scripts/design/check-design-tokens.mjs --figma
