@@ -24,7 +24,7 @@ npm run lint
 
 ## Trying the mock lifecycle
 
-Mock mode starts with one sample project, **Riverside Museum Website & CMS**, at Stage 1. Open it from Home, answer the AI's questions, open each deliverable and approve the stage review; the next stage starts automatically. Stage 4 accepts design instructions with selected preview components; Stage 9 approval triggers simulated publication and CI verification, then **Completed**.
+Mock mode starts with one sample project, **Riverside Museum Website & CMS**, at Stage 1. Open it from Home, answer the AI's questions and approve the stage review once its checks pass (or request a revision, or reject to stop the project); the next stage starts automatically. Stage 4 (Architecture / Design) is a document reviewed on its card; Stage 9 approval triggers simulated publication and CI verification, then **Completed**.
 
 State persists in `localStorage` (`wewebplus.mock.v1`). Development-only console helpers:
 
