@@ -397,7 +397,7 @@ export const th: Dictionary = {
     slackSkippedItem: "{slackId} — {why}",
   },
   invite: {
-    title: "คุณได้รับคำเชิญเข้าร่วม Org Brain UI",
+    title: "คุณได้รับคำเชิญเข้าร่วม WeWebPlus",
     signedOutHint: "ลงชื่อเข้าใช้หรือสร้างบัญชีเพื่อตอบรับคำเชิญ",
     signIn: "ลงชื่อเข้าใช้เพื่อตอบรับ",
     signUp: "สร้างบัญชี",

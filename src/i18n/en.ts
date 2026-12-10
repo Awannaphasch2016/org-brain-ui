@@ -395,7 +395,7 @@ export const en = {
     slackSkippedItem: "{slackId} — {why}",
   },
   invite: {
-    title: "You've been invited to Org Brain UI",
+    title: "You've been invited to WeWebPlus",
     signedOutHint: "Sign in or create an account to accept the invitation.",
     signIn: "Sign in to accept",
     signUp: "Create an account",
