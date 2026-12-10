@@ -25,7 +25,7 @@ Every `/projects/:projectId/**` route is wrapped by `ProjectShell` → `ProjectS
 | `question` | stage workspace | `QuestionId` | Deep link: scroll to, focus and flash the card with DOM id `q-<id>` |
 | `review` | stage workspace | `ReviewId` | Deep link: scroll to, focus and flash the card with DOM id `r-<id>` |
 | `from` | document / input viewer | Same-origin path + query (encoded) | Where *Back to workspace* returns. Must start with `/`; otherwise falls back to `/projects/:id/stages/:currentStage?tab=deliverables` |
-| `section` | settings | `general` \| `members` \| `repositories` \| `credentials` | Selects the settings section (default `general`); section buttons use `router.replace`. The AI's "Project Settings → Credentials" reference links to `?section=credentials`. |
+| `section` | settings | `general` \| `members` \| `repositories` | Selects the settings section (default `general`); section buttons use `router.replace`. |
 
 Viewer links are built by the workspace (`WorkspaceController.documentHref / inputHref`) and always carry `from=<current path + query>`, so Back returns to the exact stage and tab the user came from.
 

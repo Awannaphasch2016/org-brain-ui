@@ -30,7 +30,7 @@ Reference chips (`Reference.kind`) open the referenced item:
 | `input` | InputNodeId | Full-width input viewer |
 | `preview` | Screen id | Switch to Preview tab and navigate the iframe to that screen |
 | `code` | File path | Switch to Code tab and select that file |
-| `external` | URL, or the token `settings:credentials` | New tab for URLs; `settings:credentials` → `/projects/:id/settings?section=credentials` |
+| `external` | URL | New tab for URLs |
 
 ## 2. Questions
 
@@ -149,14 +149,9 @@ The acceptance review lists every scenario with requirement id, status and evide
 
 When a scenario cannot be executed (e.g. depends on a third-party system), the AI asks how acceptance should treat it (exclude with documented reason vs keep as Not Tested). If it stays Not Tested it is also listed under unresolved issues. Scenarios that failed and were fixed during the run are reported in the conversation.
 
-## 7. Stage 8 — credentials
+## 7. Stage 8 — no credentials
 
-- The AI names the required credentials (names only) and links to Settings → Credentials; it states it cannot create them or read their values.
-- Settings → Credentials lists *Identified by the factory* requirements with Provided/Missing and an *Add credential* shortcut that pre-fills the name.
-- Credential form: name (UPPER_SNAKE_CASE, `^[A-Z][A-Z0-9_]{1,63}$`), optional description, secret value (password field, `autocomplete="new-password"`). The form is unmounted when the dialog closes so the value never lingers in component state.
-- Values are **write-only**: the UI shows "•••••••• Value set"; entries can have their value replaced or be deleted, never revealed.
-- Per-target status (GitHub Actions, AWS Secrets Manager): `configured | pending | not_configured`; the list polls every 1.2 s while any target is pending.
-- The AI then asks for confirmation ("Credentials have been added" / "Proceed without them and list them as handoff prerequisites"). If entries are still missing it lists them and asks again; deferring adds a warning to the stage review.
+Org Brain UI collects no secrets (owner decision, 10 Dec 2026; #32). The organization connects its hosting once, and the Release workflow deploys through that connection. The AI says so in the conversation, then drafts the stage documents and opens the review.
 
 ## 8. Stage 9 — handoff and finalization
 

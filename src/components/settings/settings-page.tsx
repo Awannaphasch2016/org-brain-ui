@@ -1,31 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, CheckCircle2, CircleAlert, GitBranch, KeyRound, Loader2, Lock, Plus, Trash2, Users, Settings2 } from "lucide-react";
-import type { CredentialEntry, CredentialRequirement } from "@/domain/types";
+import { ArrowLeft, GitBranch, Loader2, Lock, Users, Settings2 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
-import { useProjectLive } from "@/hooks/use-live";
 import { useProject } from "@/components/project/project-context";
 import { useSession } from "@/components/app/session";
 import { UserAvatar } from "@/components/common/user-avatar";
-import { EmptyState, ErrorState, LoadingState, errorMessage } from "@/components/common/states";
+import { ErrorState, errorMessage } from "@/components/common/states";
 import { StatusBadge } from "@/components/common/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,14 +25,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ServiceError, isServiceError } from "@/services/errors";
+import { ServiceError } from "@/services/errors";
 import { cn } from "@/lib/utils";
 
 const SECTIONS = [
   { id: "general", Icon: Settings2 },
   { id: "members", Icon: Users },
   { id: "repositories", Icon: GitBranch },
-  { id: "credentials", Icon: KeyRound },
 ] as const;
 type Section = (typeof SECTIONS)[number]["id"];
 
@@ -104,7 +92,6 @@ export function SettingsPage() {
             {section === "general" && <GeneralSection />}
             {section === "members" && <MembersSection />}
             {section === "repositories" && <RepositoriesSection />}
-            {section === "credentials" && <CredentialsSection />}
           </div>
         </main>
       </div>
@@ -247,278 +234,5 @@ function RepositoriesSection() {
         ))}
       </ul>
     </Card>
-  );
-}
-
-function CredentialsSection() {
-  const { t, relativeTime } = useI18n();
-  const services = useServices();
-  const { project, can } = useProject();
-  const canManage = can("credentials.manage");
-  const { data, loading, reload } = useProjectLive<{ entries: CredentialEntry[]; reqs: CredentialRequirement[] }>(
-    project.id,
-    async () => {
-      const [entries, reqs] = await Promise.all([services.credentials.list(project.id), services.credentials.listRequirements(project.id)]);
-      return { entries, reqs };
-    },
-    [],
-    ["credentials.updated", "project.updated"],
-  );
-  const [adding, setAdding] = useState<string | null | false>(false);
-  const [replacing, setReplacing] = useState<CredentialEntry | null>(null);
-  const [deleting, setDeleting] = useState<CredentialEntry | null>(null);
-
-  // Target configuration status is asynchronous; refresh while pending.
-  const pending = data?.entries.some((e) => e.targets.some((x) => x.status === "pending"));
-  useEffect(() => {
-    if (!pending) return;
-    const timer = setInterval(reload, 1200);
-    return () => clearInterval(timer);
-  }, [pending, reload]);
-
-  if (loading || !data) return <LoadingState />;
-
-  return (
-    <div className="space-y-6">
-      <Card title={t("settings.credentials")} description={t("settings.credentialsHint")}>
-        {data.reqs.length > 0 && (
-          <div className="mb-5">
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("settings.requiredByFactory")}</h3>
-            <ul className="space-y-1.5">
-              {data.reqs.map((r) => (
-                <li key={r.name} className="flex items-center gap-3 text-sm">
-                  {r.satisfied ? <CheckCircle2 className="size-4 text-success" aria-hidden /> : <CircleAlert className="size-4 text-warning" aria-hidden />}
-                  <span className="font-mono">{r.name}</span>
-                  <span className="min-w-0 flex-1 truncate text-muted-foreground">{r.purpose}</span>
-                  {r.satisfied ? (
-                    <span className="text-xs text-success">{t("settings.satisfied")}</span>
-                  ) : canManage ? (
-                    <Button size="xs" variant="outline" onClick={() => setAdding(r.name)}>
-                      <Plus aria-hidden />
-                      {t("settings.addCredential")}
-                    </Button>
-                  ) : (
-                    <span className="text-xs text-warning">{t("settings.missing")}</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {data.entries.length === 0 ? (
-          <EmptyState icon={KeyRound} title={t("settings.noCredentials")} className="rounded-md border border-dashed" />
-        ) : (
-          <table className="w-full text-sm">
-            <caption className="sr-only">{t("settings.credentials")}</caption>
-            <thead>
-              <tr className="border-b text-left text-xs text-muted-foreground">
-                <th scope="col" className="py-2 font-medium">{t("settings.credentialName")}</th>
-                <th scope="col" className="py-2 font-medium">{t("settings.credentialValue")}</th>
-                <th scope="col" className="py-2 font-medium">GitHub / AWS</th>
-                <th scope="col" className="py-2"><span className="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {data.entries.map((e) => (
-                <tr key={e.id} className="align-top">
-                  <td className="py-3 pr-3">
-                    <div className="font-mono text-[13px]">{e.name}</div>
-                    {e.description && <div className="text-xs text-muted-foreground">{e.description}</div>}
-                    <div className="text-xs text-muted-foreground">{relativeTime(e.updatedAt)}</div>
-                  </td>
-                  <td className="py-3 pr-3">
-                    <span className="inline-flex items-center gap-1.5 text-xs">
-                      <Lock className="size-3" aria-hidden />
-                      <span aria-hidden>••••••••</span>
-                      <span>{t("settings.valueSet")}</span>
-                    </span>
-                  </td>
-                  <td className="py-3 pr-3">
-                    <ul className="space-y-0.5">
-                      {e.targets.map((x) => (
-                        <li key={x.system} className="flex items-center gap-1.5 text-xs">
-                          {x.status === "configured" ? (
-                            <CheckCircle2 className="size-3.5 text-success" aria-hidden />
-                          ) : x.status === "pending" ? (
-                            <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-hidden />
-                          ) : (
-                            <CircleAlert className="size-3.5 text-warning" aria-hidden />
-                          )}
-                          {t(`settings.${x.system}`)}:{" "}
-                          {x.status === "configured" ? t("settings.configured") : x.status === "pending" ? t("settings.pendingConfig") : t("settings.notConfigured")}
-                          {x.status !== "not_configured" && <span className="text-muted-foreground">({t("common.simulated").toLowerCase()})</span>}
-                        </li>
-                      ))}
-                    </ul>
-                  </td>
-                  <td className="py-3 text-right">
-                    {canManage && (
-                      <div className="flex justify-end gap-1">
-                        <Button size="xs" variant="outline" onClick={() => setReplacing(e)}>
-                          {t("settings.replaceValue")}
-                        </Button>
-                        <Button size="icon-xs" variant="ghost" onClick={() => setDeleting(e)} aria-label={`${t("settings.deleteCredential")}: ${e.name}`}>
-                          <Trash2 aria-hidden />
-                        </Button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {canManage && (
-          <Button className="mt-4" onClick={() => setAdding("")}>
-            <Plus aria-hidden />
-            {t("settings.addCredential")}
-          </Button>
-        )}
-      </Card>
-      <CredentialDialog open={adding !== false} presetName={adding || ""} onOpenChange={(o) => !o && setAdding(false)} />
-      <CredentialDialog open={Boolean(replacing)} replace={replacing} onOpenChange={(o) => !o && setReplacing(null)} />
-      <AlertDialog open={Boolean(deleting)} onOpenChange={(o) => !o && setDeleting(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("settings.deleteCredential")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("settings.deleteCredentialConfirm", { name: deleting?.name ?? "" })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={async () => {
-                if (!deleting) return;
-                try {
-                  await services.credentials.remove(project.id, deleting.id);
-                } catch (e) {
-                  toast.error(errorMessage(t, e));
-                }
-              }}
-            >
-              {t("common.delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
-  );
-}
-
-/** Add a credential, or replace the value of an existing one. Values are write-only. */
-type CredentialDialogProps = {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  presetName?: string;
-  replace?: CredentialEntry | null;
-};
-
-function CredentialDialog(props: CredentialDialogProps) {
-  return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent>
-        {/* Unmounted while closed: the write-only value never lingers in state. */}
-        <CredentialForm {...props} />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function CredentialForm({ onOpenChange, presetName = "", replace }: CredentialDialogProps) {
-  const { t } = useI18n();
-  const services = useServices();
-  const { project } = useProject();
-  const id = useId();
-  const [name, setName] = useState(presetName);
-  const [description, setDescription] = useState("");
-  const [value, setValue] = useState("");
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const errs: Record<string, string> = {};
-    if (!replace && !/^[A-Z][A-Z0-9_]{1,63}$/.test(name.trim())) errs.name = t("settings.errorFormat");
-    if (!value) errs.value = t("settings.errorValue");
-    setErrors(errs);
-    if (Object.keys(errs).length) return;
-    setBusy(true);
-    try {
-      if (replace) await services.credentials.replaceValue(project.id, replace.id, value);
-      else await services.credentials.create(project.id, { name: name.trim(), description, value });
-      setValue("");
-      onOpenChange(false);
-    } catch (err) {
-      if (isServiceError(err, "conflict")) setErrors({ name: t("settings.errorDuplicate") });
-      else if (isServiceError(err, "validation") && err.details?.fieldErrors?.name) setErrors({ name: t("settings.errorFormat") });
-      else toast.error(errorMessage(t, err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-        <form onSubmit={submit} noValidate autoComplete="off">
-          <DialogHeader>
-            <DialogTitle>{replace ? `${t("settings.replaceValue")}: ${replace.name}` : t("settings.addCredential")}</DialogTitle>
-            <DialogDescription>{t("settings.credentialValueHint")}</DialogDescription>
-          </DialogHeader>
-          <div className="my-4 space-y-4">
-            {!replace && (
-              <>
-                <div>
-                  <Label htmlFor={`${id}-name`} className="mb-1.5">
-                    {t("settings.credentialName")}
-                  </Label>
-                  <Input
-                    id={`${id}-name`}
-                    value={name}
-                    onChange={(e) => setName(e.target.value.toUpperCase())}
-                    className="font-mono"
-                    aria-invalid={Boolean(errors.name) || undefined}
-                    aria-describedby={`${id}-name-hint`}
-                  />
-                  <p id={`${id}-name-hint`} className={cn("mt-1 text-xs", errors.name ? "text-destructive" : "text-muted-foreground")} role={errors.name ? "alert" : undefined}>
-                    {errors.name ?? t("settings.credentialNameHint")}
-                  </p>
-                </div>
-                <div>
-                  <Label htmlFor={`${id}-desc`} className="mb-1.5">
-                    {t("settings.credentialDescription")} <span className="font-normal text-muted-foreground">({t("common.optional")})</span>
-                  </Label>
-                  <Textarea id={`${id}-desc`} rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
-                </div>
-              </>
-            )}
-            <div>
-              <Label htmlFor={`${id}-value`} className="mb-1.5">
-                {t("settings.credentialValue")}
-              </Label>
-              <Input
-                id={`${id}-value`}
-                type="password"
-                autoComplete="new-password"
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                aria-invalid={Boolean(errors.value) || undefined}
-                aria-describedby={errors.value ? `${id}-value-err` : undefined}
-              />
-              {errors.value && (
-                <p id={`${id}-value-err`} role="alert" className="mt-1 text-xs text-destructive">
-                  {errors.value}
-                </p>
-              )}
-            </div>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              {t("common.cancel")}
-            </Button>
-            <Button type="submit" disabled={busy}>
-              {busy && <Loader2 className="animate-spin" aria-hidden />}
-              {t("common.save")}
-            </Button>
-          </DialogFooter>
-        </form>
   );
 }

@@ -20,7 +20,6 @@ export type ReviewId = string;
 export type DocumentId = string;
 export type InputNodeId = string;
 export type PreviewBuildId = string;
-export type CredentialId = string;
 export type ISODateString = string;
 
 // ---------------------------------------------------------------------------
@@ -62,7 +61,6 @@ export type Capability =
   | "document.edit"
   | "inputs.manage"
   | "design.instruct"
-  | "credentials.manage"
   | "settings.view";
 
 export interface ProjectAccess {
@@ -241,7 +239,6 @@ export type ConversationEvent =
   | { type: "inputs.updated"; projectId: ProjectId }
   | { type: "preview.updated"; projectId: ProjectId }
   | { type: "code.updated"; projectId: ProjectId }
-  | { type: "credentials.updated"; projectId: ProjectId }
   | { type: "handoff.updated"; projectId: ProjectId };
 
 export interface DesignInstructionInput {
@@ -541,27 +538,6 @@ export type RepositoryRole = "application" | "iso_deliverables";
 export interface RepositoryValidation {
   ok: boolean;
   checks: { id: "accessible" | "private" | "empty" | "naming"; passed: boolean }[];
-}
-
-// ---------------------------------------------------------------------------
-// Credentials (write-only secrets)
-// ---------------------------------------------------------------------------
-
-export type CredentialTargetSystem = "github_actions" | "aws_secrets_manager";
-
-export interface CredentialEntry {
-  id: CredentialId;
-  name: string;
-  description?: string;
-  hasValue: boolean;
-  targets: { system: CredentialTargetSystem; status: "configured" | "pending" | "not_configured" }[];
-  updatedAt: ISODateString;
-}
-
-export interface CredentialRequirement {
-  name: string;
-  purpose: string;
-  satisfied: boolean;
 }
 
 // ---------------------------------------------------------------------------
