@@ -86,7 +86,29 @@ Send `If-None-Match` with the last `ETag`; `304` means nothing changed.
 
 There is no stored state ID. Slack's state-transition IDs (`ST-SRS-03` …) are mapped on the web from step key + state where needed (`docs/frontend/slack-parity.json`).
 
-Asked on #37, not yet in the shape: the open card's checks, open items and deliverables (D2's gate and the "Approve is off because …" line), and the latest agent run (D3).
+The latest agent run is `run: { state: "running" | "stalled" | "waiting" | "failed" | "done" | "decision" | "revision" | …, step, final, since, canRetry, canCheck }` (org-brain #438). `stalled` is Slack's "may have stopped"; `canCheck` is true then. `failed` sets `canRetry`.
+
+### `GET /web/projects/:id/cards/:cardId?org=<id>` (org-brain #434)
+
+A separate call because checks cost several GitHub reads; the project view stays cheap.
+
+```ts
+{
+  id: string; stage: string; step: StepKey;
+  state: "open" | "decided" | "replaced"; decision: string | null;
+  pullRequest: number; headSha: string; postedAt: string;
+  summary: string;                // the card's text as Slack posted it
+  document: { path: string; title: string; url: string };   // one document per card
+  links: { label: string; url: string }[];                  // same links and order as the Slack card
+  readiness: { state: "running" | "passed" | "failed"; passed: number; total: number;
+               checks: { name: string; label: string; status: "passed" | "running" | "failed"; url?: string }[] } | null;
+  openItems: { id: string; text: string; dueBy: StepKey }[];
+  canApprove: boolean;            // the server's view at read time; the decision call checks again
+  approveBlockedBy: "checks" | "open_items" | null;
+}
+```
+
+A decided or replaced card has `readiness: null` and no open items.
 
 interface AgentRun {
   sessionId: string;
@@ -156,45 +178,44 @@ Questions the agent asks (`ask_question`) come as `kind: "question"` with:
 
 A web decision is signed by the Org Brain user (`web:<organizationId>:<userId>`; owner's decision, 10 Dec 2026). The answer comes once the decision is recorded; merge and recording continue after it, so the web shows `recording` from the project view. A web decision also closes the Slack card for the same step.
 
-## 4. Replies and Try again
+## 4. Replies, Try again and Check now (org-brain #438, issue #39)
 
-### `POST /web/projects/:id/replies` (multipart/form-data)
+| Route | Body | Answers |
+|---|---|---|
+| `POST /web/projects/:id/replies?org=<id>` | `{ text, files?: { name, text }[] }` | `202 { started: true }`; `409 card_waiting` (+ `stage`, `pullRequest`); `409 not_started` + `message`; `400` with `files[{ name, reason }]` |
+| `POST /web/projects/:id/runs/retry?org=<id>` | none | `202 { started: true }`; `409 not_started` + `message` |
+| `POST /web/projects/:id/runs/check?org=<id>` | none | `200 { checked: true, message }` |
 
-```ts
-// fields
-text: string;                     // may be empty when files are attached
-questionId?: string;              // when answering a question card
-optionIds?: string[];             // for choice questions
-idempotencyKey: string;
-files[]: File;                    // up to 5; .md .txt .csv .json; UTF-8; 1 MB each
-// response: 201 with the created message
+- Files: `.md .txt .csv .json`, UTF-8, at most 1 MB each and 5 per reply. The browser reads each file and sends its text in JSON. They are kept on the project's replies branch, as on Slack.
+- The composer is off while a card waits; `card_waiting` is the server's backstop.
+- `202` means the run started. The web follows it through `run` in the project view and the event stream.
+- A reply also appears in the Slack thread ("<person> replied on Org Brain UI").
+- All three routes, and decisions that start agent work (Approve, Request revision, Reject draft), can answer `409 slack_account_needed` or `409 no_thread`. Under discussion with the owner (#38).
+
+## 5. Events: `GET /web/projects/:id/events?org=<id>` (org-brain #439, issue #41)
+
+Server-sent events. Org Brain UI's server proxies the stream and adds a fresh Clerk token on each reconnect, because the browser's `EventSource` can't send an `Authorization` header.
+
+```
+retry: 3000
+
+id: 42
+event: message
+data: { …same shape as GET /web/projects/:id/messages… }
+
+event: step
+data: {"step":"srs","state":"in_review"}
+
+event: run
+data: {"state":"stalled","step":"srs","final":false}
+
+: still here
 ```
 
-Refusals: `409 reply_blocked_by_card` while an approval card waits (the web disables the composer and says why, so this is a backstop). `400` with `reason` `file_type`, `file_size` or `file_count` and `fieldErrors` naming the file. The web checks the same rule before upload.
-
-### `POST /web/projects/:id/agent-run/check` and `POST /web/projects/:id/agent-run/retry`
-
-```ts
-// request
-{ sessionId: string; idempotencyKey: string }
-// response: 200 with the updated AgentRun
-```
-
-## 5. Events: `GET /web/projects/:id/events` (server-sent events)
-
-Each event is one JSON object on a `data:` line with an `id:` line. The web reconnects with `Last-Event-ID` whenever the stream closes, as you described. A closed stream is not an error.
-
-```ts
-type WebEvent =
-  | { type: "message.created"; messageId: string }
-  | { type: "question.updated"; questionId: string }
-  | { type: "card.updated"; cardId: string }
-  | { type: "agent_run.updated"; sessionId: string }
-  | { type: "step"; step: StepKey; state: StepState }   // derived state, so the tab updates without a re-read
-  | { type: "project.updated" };
-```
-
-Event `id` is `run_messages.seq`, which only increases; the stream resumes from `Last-Event-ID` (org-brain #431). Each new message is an event. Other events say what changed; the web re-reads the resource with `ETag`, and after a reconnect it re-reads the project once.
+- `id` is `run_messages.seq`, which only increases. Reconnect with `Last-Event-ID` (or `?after=<seq>`); nothing is lost or sent twice.
+- The stream ends after about 4½ minutes on purpose (Vercel function limit). That is not an error.
+- After a `step` event, re-read the card if its checks are shown. After a reconnect, re-read the project once (`ETag`).
+- `message` events with `kind: "event"` are not shown in the conversation; `run` and `step` events carry the same facts.
 
 ## 6. Setup and Create
 
