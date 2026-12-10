@@ -11,13 +11,13 @@
     },
     "counts": {
       "states": {
-        "mapped": 15,
-        "partial": 53,
+        "mapped": 13,
+        "partial": 55,
         "missing": 61
       },
       "transitions": {
-        "partial": 38,
-        "mapped": 48,
+        "partial": 40,
+        "mapped": 46,
         "missing": 115,
         "server-only": 2
       }
@@ -611,11 +611,12 @@
       "id": "GT-02",
       "name": "Card: ready",
       "web": {
-        "status": "mapped",
+        "status": "partial",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Approve, Request revision, Reject buttons",
         "feedback": "Card with enabled Approve",
-        "discrepancy": "D1"
+        "discrepancy": "D1",
+        "reason": "Matches once D1 is implemented"
       }
     },
     {
@@ -1694,7 +1695,7 @@
       "id": "ST-UAT-08",
       "name": "Asking for the walkthrough link and sign-in",
       "web": {
-        "status": "mapped",
+        "status": "partial",
         "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → question card (question-card.tsx)",
         "interaction": "Type the walkthrough link and sign-in details",
         "feedback": "Question card (free text)",
@@ -3008,11 +3009,12 @@
       "actor": "Member not named for the step",
       "effects": "Refused privately; nothing recorded",
       "web": {
-        "status": "mapped",
+        "status": "partial",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
         "feedback": "Decision buttons not shown (canDecide false); the server refuses",
-        "discrepancy": "D6"
+        "discrepancy": "D6",
+        "reason": "Matches once D6 is implemented"
       }
     },
     {
@@ -3040,11 +3042,12 @@
       "actor": "SA, AE or Dev",
       "effects": "Refused privately",
       "web": {
-        "status": "mapped",
+        "status": "partial",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
         "feedback": "Decision buttons not shown for non-PMs (canDecide false)",
-        "discrepancy": "D6"
+        "discrepancy": "D6",
+        "reason": "Matches once D6 is implemented"
       }
     },
     {

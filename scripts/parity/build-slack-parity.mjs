@@ -226,7 +226,7 @@ set("ST-BLD-08", "partial", `${where("BLD")} → ${C.review}`, "Wait, or decide 
 set("ST-BLD-09", "missing", `${where("BLD")} → ${C.run}`, "—", "\"Defect-fix build\" round of Implementation", "D12");
 set("ST-TST-08", "missing", `${where("TST")} → ${C.run}`, "—", "\"Waiting for browser verification, minute N of up to 30\"", "D3");
 set("ST-TST-09", "missing", `${where("TST")} → ${C.review}`, "—", "\"Approved with open defects; a fix build runs next\"", "D12");
-set("ST-UAT-08", "mapped", `${where("UAT")} → ${C.question}`, "Type the walkthrough link and sign-in details", "Question card (free text)", undefined, "Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field");
+set("ST-UAT-08", "partial", `${where("UAT")} → ${C.question}`, "Type the walkthrough link and sign-in details", "Question card (free text)", undefined, "Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field");
 set("ST-REL-08", "missing", "—", "—", "—", "D9", "No Release stage; the web's scope statement also says it never deploys to production");
 set("ST-CLS-08", "missing", "—", "—", "—", "D9", noStage());
 set("ST-ISS-08", "missing", "—", "—", "—", "D9", "No web stage: GitHub issues, hosting and database set up after the Feature-issue plan is approved");
@@ -292,6 +292,14 @@ for (const t of slack.transitions.filter((t) => t.id.startsWith("TR-L0-"))) {
 // Everything else is missing.
 for (const x of [...slack.states, ...slack.transitions])
   if (!m[x.id]) set(x.id, "missing", "—", "—", "—", undefined, "Not mapped yet");
+
+// "mapped" describes the web today. A row whose match depends on a
+// discrepancy the web hasn't implemented yet stays partial until it lands.
+for (const r of Object.values(m))
+  if (r.status === "mapped" && r.discrepancy) {
+    r.status = "partial";
+    r.reason ??= `Matches once ${r.discrepancy} is implemented`;
+  }
 
 // ---------------------------------------------------------------------------
 const states = slack.states.map((s) => ({ id: s.id, name: s.name, workflows: s.workflows, web: m[s.id] }));

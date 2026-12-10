@@ -8,8 +8,8 @@ Generated, with `slack-parity.json` beside it, by `node scripts/parity/build-sla
 
 | Status | Meaning | States | Transitions |
 |---|---|---|---|
-| mapped | Org Brain UI has an element with the same logic today (mock). | 15 | 48 |
-| partial | An element exists but the logic or feedback differs; see its discrepancy. | 53 | 38 |
+| mapped | Org Brain UI has an element with the same logic today (mock). | 13 | 46 |
+| partial | An element exists but the logic or feedback differs; see its discrepancy. | 55 | 40 |
 | missing | Nothing on the web yet; the reason says why. | 61 | 115 |
 | server-only | Enforced inside Org Brain; nothing for the web to show. | 0 | 2 |
 
@@ -459,7 +459,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 | `ST-UAT-05` | User acceptance (UAT) approved, recording | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
 | `ST-UAT-06` | User acceptance (UAT) recording blocked | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
 | `ST-UAT-07` | User acceptance (UAT) rejected | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Rejected, nothing merged; the project stops | missing (D1) |
-| `ST-UAT-08` | Asking for the walkthrough link and sign-in | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → question card (question-card.tsx) | Type the walkthrough link and sign-in details | Question card (free text) | mapped: Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field |
+| `ST-UAT-08` | Asking for the walkthrough link and sign-in | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → question card (question-card.tsx) | Type the walkthrough link and sign-in details | Question card (free text) | partial: Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
@@ -535,7 +535,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
 | `GT-01` | Card: checks running | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Approve disabled with "Checks running (x of y)" | missing (D2): Checks don't gate Approve today |
-| `GT-02` | Card: ready | Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject buttons | Card with enabled Approve | mapped (D1) |
+| `GT-02` | Card: ready | Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject buttons | Card with enabled Approve | partial (D1): Matches once D1 is implemented |
 | `GT-03` | Card: checks failed | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Checks failed" in place of Approve | missing (D2): Failed checks don't block Approve today |
 | `GT-04` | Card: writing a reason | Reject dialog (review-card.tsx RejectDialog) | Dialog with a required reason; Cancel | Inline error when the reason is empty | partial (D1): One dialog serves both revision and reject today |
 | `GT-05` | Card: approvals partial | Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Reviewer list with each decision; policy line "all reviewers must approve" | partial (D1): No "Approvals: n of m" count |
@@ -609,9 +609,9 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 | `TR-X-04` | SU-07 → SU-07 | prohibited | Next | Inline error: nobody may approve the first step | missing (D6) |
 | `TR-X-05` | SU-08 → SU-08 | prohibited | — | Locked tick with "PM only" | missing (D6) |
 | `TR-X-06` | GT-02 → GT-02 | prohibited | — | Approve not offered until checks pass; the server refuses | missing (D2) |
-| `TR-X-07` | GT-02 → GT-02 | prohibited | — | Decision buttons not shown (canDecide false); the server refuses | mapped (D6) |
+| `TR-X-07` | GT-02 → GT-02 | prohibited | — | Decision buttons not shown (canDecide false); the server refuses | partial (D6): Matches once D6 is implemented |
 | `TR-X-08` | GT-02 → GT-02 | prohibited | Double-click a decision | Buttons disabled while sending; no idempotency key | partial (D8) |
-| `TR-X-14` | ST-CLS-03 → ST-CLS-03 | prohibited | — | Decision buttons not shown for non-PMs (canDecide false) | mapped (D6) |
+| `TR-X-14` | ST-CLS-03 → ST-CLS-03 | prohibited | — | Decision buttons not shown for non-PMs (canDecide false) | partial (D6): Matches once D6 is implemented |
 | `TR-X-16` | GT-06 → GT-10 | prohibited | Decision on a closed card | Generic conflict toast | partial (D8) |
 | `TR-X-17` | GT-02 → GT-10 | prohibited | — | — | server-only: Cards from before 9 Dec exist only in Slack |
 | `TR-X-18` | GT-02 → GT-02 | prohibited | — | Composer disabled while a card waits, with the reason | missing (D4) |
