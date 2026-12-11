@@ -2058,7 +2058,7 @@
       "web": {
         "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "Upload a refused file (not .md/.txt, several, over 1 MB)",
+        "interaction": "Upload a refused file (not .md/.txt, several, over 1 MB, not UTF-8)",
         "feedback": "The reason; nothing is kept"
       }
     },

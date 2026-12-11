@@ -239,7 +239,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 | `TR-SU-07` | SU-03 → SU-03 | valid | Choose the workflow | The card shows the choice | mapped |
 | `TR-SU-08` | SU-03 → SU-05 | valid | Next with ISO chosen | "Workflow: ISO. It has 10 approval steps."; the TOR step follows | mapped |
 | `TR-SU-09` | SU-04 → SU-05 | valid | Use this text, or upload one .md/.txt file | TOR received: title, source and first lines | mapped |
-| `TR-SU-10` | SU-04 → SU-06 | failure | Upload a refused file (not .md/.txt, several, over 1 MB) | The reason; nothing is kept | mapped |
+| `TR-SU-10` | SU-04 → SU-06 | failure | Upload a refused file (not .md/.txt, several, over 1 MB, not UTF-8) | The reason; nothing is kept | mapped |
 | `TR-SU-11` | SU-05 → SU-04 | valid | Clear and give another | Back to the empty TOR step | mapped |
 | `TR-SU-12` | SU-05 → SU-07 | valid | Next | The TOR is used; the name will come from its title | mapped |
 | `TR-SU-13` | SU-07 → SU-08 | valid | Approvals on a member | The member's approvals dialog with role-limited ticks | mapped |
