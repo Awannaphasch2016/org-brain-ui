@@ -245,7 +245,8 @@ function toDocSummary(db: MockDb, d: DocumentContent): DocumentSummary {
 function toInputNode(db: MockDb, n: MockInputNode): InputNode {
   const { text: _t, dataUrl: _d, binary: _b, deleted: _x, readyAt: _r, escalated: _e, ...rest } = n;
   const canManage = capabilities(db, n.projectId).includes("inputs.manage");
-  return { ...rest, editable: Boolean(n.kind === "file" && !n.binary && canManage) };
+  // The TOR (ISO-4) is kept unchanged: stored nodes marked editable: false stay read-only.
+  return { ...rest, editable: Boolean(n.kind === "file" && !n.binary && n.editable !== false && canManage) };
 }
 
 function liveInputs(db: MockDb, pid: ProjectId) {
@@ -871,6 +872,7 @@ export function createMockServices(): WeWebPlusServices {
         require(db, pid, "inputs.manage");
         const node = db.inputs[nid];
         if (!node || node.deleted || node.kind !== "file") throw new ServiceError("not_found", "File no longer available");
+        if (node.editable === false) throw new ServiceError("permission", "The TOR is kept unchanged");
         Object.assign(node, newFileNode(pid, node.parentId, { ...file, name: node.name }), { id: node.id });
         commit({ type: "inputs.updated", projectId: pid });
         return latency(toInputNode(db, node), 200);
@@ -880,6 +882,7 @@ export function createMockServices(): WeWebPlusServices {
         require(db, pid, "inputs.manage");
         const node = db.inputs[nid];
         if (!node || node.deleted || node.binary) throw new ServiceError("not_found", "File no longer available");
+        if (node.editable === false) throw new ServiceError("permission", "The TOR is kept unchanged");
         node.text = text;
         node.size = text.length;
         node.processing = "not_ready";

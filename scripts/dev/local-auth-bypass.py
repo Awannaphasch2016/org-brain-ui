@@ -7,7 +7,7 @@
 
 Commit your real work BEFORE `apply`, and never `git add -A` while it is applied.
 `tsc` reports type errors while it is applied (the stub user is null); `next dev` still runs.
-`restore` uses `git checkout` on the files it touched, so uncommitted edits to them are lost.
+`restore` undoes only the bypass's own changes; other edits made meanwhile are kept, except in src/app/layout.tsx and src/proxy.ts, which it checks out from git.
 """
 import os, subprocess, sys
 
@@ -45,13 +45,23 @@ def apply():
 
 
 def restore():
-    touched = subprocess.run(["git", "diff", "--name-only", "--", "src"], cwd=ROOT, capture_output=True, text=True).stdout.split()
-    if touched:
-        subprocess.run(["git", "checkout", "--", *touched], cwd=ROOT, check=True)
+    """Undo only the bypass's own changes, so other edits made while it was applied survive."""
+    restored = 0
+    for d, _, fs in os.walk(SRC):
+        for f in fs:
+            p = os.path.join(d, f)
+            if not p.endswith((".ts", ".tsx")) or p == STUB:
+                continue
+            s = open(p).read()
+            if 'from "@/lib/clerk-stub"' in s:
+                open(p, "w").write(s.replace('from "@/lib/clerk-stub"', 'from "@clerk/nextjs"'))
+                restored += 1
+    # layout.tsx and proxy.ts are rewritten by apply; put them back from git.
+    for rel in ("src/app/layout.tsx", "src/proxy.ts"):
+        subprocess.run(["git", "checkout", "--", rel], cwd=ROOT, check=True)
     if os.path.exists(STUB):
         os.remove(STUB)
-    print("restored", len(touched), "files")
-
+    print("restored", restored + 2, "files")
 
 if __name__ == "__main__":
     {"apply": apply, "restore": restore}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: sys.exit(__doc__))()
