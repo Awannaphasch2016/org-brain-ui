@@ -425,6 +425,11 @@ export function createMockServices(): WeWebPlusServices {
         if (uncovered.length) throw new ServiceError("validation", "A step has no approver", { reason: "no_approver", stages: uncovered });
         for (const m of p.members) m.approverFor = STAGE_KEYS.filter((k) => (byUser.get(m.userId) ?? []).includes(k));
         p.stagePolicies = { ...p.stagePolicies, ...input.policies };
+        // As in Slack (org-brain #492): "all" is kept only for a step with two or more approvers.
+        for (const k of STAGE_KEYS) {
+          const count = p.members.filter((m) => m.approverFor?.includes(k)).length;
+          if (count < 2 && (p.stagePolicies[k] ?? p.approvalPolicy) === "all") p.stagePolicies[k] = "any";
+        }
         p.updatedAt = nowIso();
         // A card already waiting follows the change, but the change never decides it (Org Brain, #24).
         refreshWaitingCards(db, pid, me(db));

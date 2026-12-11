@@ -358,17 +358,23 @@ function ApprovalsEditor({ editable, readOnly }: { editable: boolean; readOnly: 
     Object.fromEntries(
       project.members.map((m) => [m.userId, STAGE_KEYS.filter((k) => (project.stageApprovers?.[k] ?? []).includes(m.userId))]),
     );
-  const initialPolicies = (): Record<StageKey, ApprovalPolicy> =>
-    Object.fromEntries(STAGE_KEYS.map((k) => [k, project.stagePolicies?.[k] ?? project.approvalPolicy])) as Record<StageKey, ApprovalPolicy>;
+  // As in Slack (org-brain #492): "All" needs two or more approvers; with fewer, a step's rule is "Any one".
+  const policiesFor = (tk: Ticks, chosen: (k: StageKey) => ApprovalPolicy) =>
+    Object.fromEntries(
+      STAGE_KEYS.map((k) => [k, project.members.filter((m) => tk[m.userId]?.includes(k)).length < 2 ? "any" : chosen(k)]),
+    ) as Record<StageKey, ApprovalPolicy>;
+  const initialPolicies = () => policiesFor(initialTicks(), (k) => project.stagePolicies?.[k] ?? project.approvalPolicy);
   const [ticks, setTicks] = useState<Ticks>(initialTicks);
   const [policies, setPolicies] = useState(initialPolicies);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const done = new Set(project.stages.filter((s) => s.status === "completed").map((s) => s.key));
+  const single = (k: StageKey) => project.members.filter((m) => ticks[m.userId]?.includes(k)).length < 2;
+  const effective = policiesFor(ticks, (k) => policies[k]);
   const uncovered = STAGE_KEYS.filter((k) => !done.has(k) && !project.members.some((m) => ticks[m.userId]?.includes(k)));
   const dirty =
-    JSON.stringify(ticks) !== JSON.stringify(initialTicks()) || JSON.stringify(policies) !== JSON.stringify(initialPolicies());
+    JSON.stringify(ticks) !== JSON.stringify(initialTicks()) || JSON.stringify(effective) !== JSON.stringify(initialPolicies());
   const stepName = (k: StageKey) => `${STAGE_KEYS.indexOf(k) + 1}. ${t(`stages.${k}`)}`;
 
   function toggle(userId: UserId, k: StageKey, on: boolean) {
@@ -385,7 +391,7 @@ function ApprovalsEditor({ editable, readOnly }: { editable: boolean; readOnly: 
     try {
       await services.projects.updateApprovals(project.id, {
         approvers: project.members.map((m) => ({ userId: m.userId, approverFor: ticks[m.userId] ?? [] })),
-        policies,
+        policies: effective,
       });
       toast.success(t("settings.approvalsSaved"));
     } catch (err) {
@@ -463,11 +469,14 @@ function ApprovalsEditor({ editable, readOnly }: { editable: boolean; readOnly: 
                 })}
                 <td className="px-3 py-2">
                   <Select
-                    value={policies[k]}
-                    disabled={!editable || saving}
+                    value={effective[k]}
+                    disabled={!editable || saving || single(k)}
                     onValueChange={(v) => setPolicies((prev) => ({ ...prev, [k]: v as ApprovalPolicy }))}
                   >
-                    <SelectTrigger className="h-8 w-28" aria-label={`${t("settings.approvalsPolicy")}: ${stepName(k)}`} data-testid={`policy-${k}`}>
+                    <SelectTrigger className="h-8 w-28" aria-label={`${t("settings.approvalsPolicy")}: ${stepName(k)}${single(k) ? ` (${t("settings.approvalsPolicySingle")})` : ""}`}
+                      title={single(k) ? t("settings.approvalsPolicySingle") : undefined}
+                      data-testid={`policy-${k}`}
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
