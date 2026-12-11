@@ -338,9 +338,10 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     }
   }
 
-  /** `setup_blocked` covers a broken connection and a step nobody may approve: read the setup to tell which. */
+  /** `setup_blocked` covers a broken connection and a step nobody may approve: check the connections again to tell which
+   *  (only start and …/check answer with `blockedConnections`). */
   async function blockedReason(id: string, message: string): Promise<ServiceError> {
-    const s = await call<WireSetup>("GET", await setupPath(`/${id}`));
+    const s = await call<WireSetup>("POST", await setupPath(`/${id}/check`));
     if (s.blockedConnections?.length) return new ServiceError("validation", message, { reason: "connections_missing" });
     const steps = (s.uncovered ?? []).map((stage) => STEP_OF_STAGE[stage] ?? stage);
     if (steps.includes("tor")) return new ServiceError("validation", message, { reason: "no_first_step_approver", stages: steps });
