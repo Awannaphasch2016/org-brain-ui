@@ -15,6 +15,8 @@ import type {
   AttentionItem,
   CodeFile,
   CodeTreeNode,
+  CostRange,
+  CostReport,
   ConnectionState,
   ConversationEvent,
   CreateProjectInput,
@@ -249,6 +251,11 @@ export interface AttentionService {
   subscribe(listener: () => void): Unsubscribe;
 }
 
+/** Admins only (`org.manage`): the ISO workflow cost dashboard's figures. Real data only: the mock answers with an empty report. */
+export interface CostService {
+  get(organizationId: OrganizationId, range?: CostRange): Promise<CostReport>;
+}
+
 export interface SystemService {
   getConnectionState(): ConnectionState;
   subscribeConnection(listener: (state: ConnectionState) => void): Unsubscribe;
@@ -280,6 +287,7 @@ export interface WeWebPlusServices {
   github: GitHubIntegrationService;
   handoff: HandoffService;
   attention: AttentionService;
+  costs: CostService;
   system: SystemService;
   localization: LocalizationService;
 }
