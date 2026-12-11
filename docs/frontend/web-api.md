@@ -259,3 +259,44 @@ Org Brain sends invitation and sign-in links that point to `https://org-brain-ui
 ```
 
 The web shows `invitation_closed` as "This invitation has been used, has expired, or is for someone else. Ask an admin for a new link." Other errors use the usual error text. After a successful accept the web goes to `/` and re-reads the session.
+
+## 8. Costs (org-brain #465; admin-only Costs area)
+
+The ISO workflow cost dashboard (`/costs`, `/costs/execution`, `/costs/budget`) reads one organisation's model cost. Only organization admins (`org.manage`) see it, because it shows each person's spend; the web hides the nav link and the pages for everyone else, and Org Brain refuses with `403`.
+
+```ts
+// GET /web/orgs/:orgId/costs?since=<ISO>&until=<ISO>   (org.manage; 403 otherwise)
+// since/until are optional; 400 when they are not ISO dates or since >= until
+{
+  organization: { id: string; name: string };
+  since: string; until: string;
+  dataSince: string | null;            // this organisation's first recorded model call
+  runs: {                              // one per project: its calls from first to last
+    projectKey: string;
+    architecture: string;              // "v1-claude-routine" | "v2-eve" | "v1-claude-routine,v2-eve"
+    status: "complete" | "in-progress" | "abandoned";   // complete once Closure is approved
+    startedAt: string; endedAt: string;
+    userId: string | null; userName: string | null;     // who started the project
+    calls: number; inputTokens: number; outputTokens: number; cachedTokens: number; durationMs: number;
+    costUsd: number; callsWithoutCost: number; failedCalls: number;
+    basis: "measured" | "estimated";
+  }[];
+  steps: {                             // one agent's calls in a run, or one step-runner run
+    projectKey: string; architecture: string;
+    stage: string;                     // Org Brain's stage id: tor, project-plan, srs, uiux, architecture, planning, implementation, testing, uat, release, closure
+    agent: string; revisions: number;  // Revise decisions at the gate on this stage
+    startedAt: string; endedAt: string;
+    /* the same sums as a run */
+  }[];
+  users: { userId: string | null; userName: string; runs: number; calls: number; costUsd: number; callsWithoutCost: number; basis: "measured" | "estimated" }[];
+  architectures: {                     // cost per complete run, complete runs only
+    architecture: string; n: number;
+    mean: number; median: number; sd: number; p75: number; p90: number; p95: number; min: number; max: number;
+    basis: "measured" | "estimated";
+  }[];
+  runsNotComplete: number;
+  unattributed: /* steps */ [];        // calls that belong to no project
+}
+```
+
+Model cost only: sandbox and platform costs are not recorded per run, and the pages say so. Real data only: the mock adapter answers with an empty report, so every card shows its empty state rather than sample numbers.

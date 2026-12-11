@@ -238,6 +238,15 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       list: () => call("GET", "/me/attention"),
       subscribe: (listener) => sse("/events/attention", () => listener()),
     },
+    costs: {
+      get: (orgId, range) => {
+        const query = new URLSearchParams();
+        if (range?.since) query.set("since", range.since);
+        if (range?.until) query.set("until", range.until);
+        const q = query.toString();
+        return call("GET", `/web/orgs/${enc(orgId)}/costs${q ? `?${q}` : ""}`);
+      },
+    },
     system: {
       getConnectionState: () => connection,
       subscribeConnection: (listener) => {
