@@ -60,7 +60,7 @@ export const DOCUMENTS: Record<string, DocSpec> = {
       `# การตีความขอบเขตงาน (Statement of Work) — {project}
 
 ${NOTE_TH}## 1. วัตถุประสงค์
-บันทึกนี้แสดงการตีความข้อมูลนำเข้าของโครงการที่ผู้ว่าจ้างจัดส่งให้ โดยโรงงานซอฟต์แวร์ สำหรับโครงการ **{project}** เอกสารต้นฉบับของผู้ว่าจ้างจัดเก็บไว้เป็นข้อมูลนำเข้าของโครงการ และไม่มีการอ้างอิงข้ามจากผลงานฉบับนี้
+บันทึกนี้แสดงการตีความ TOR ของผู้ว่าจ้างโดยโรงงานซอฟต์แวร์ สำหรับโครงการ **{project}** ตัว TOR จัดเก็บไว้โดยไม่แก้ไขที่ intake/tor-source.md
 
 ## 2. สรุปผลิตภัณฑ์
 เว็บไซต์สาธารณะสองภาษาสำหรับพิพิธภัณฑ์ พร้อมระบบจัดการเนื้อหา (CMS) ที่ช่วยให้เจ้าหน้าที่พิพิธภัณฑ์เผยแพร่นิทรรศการ ข้อมูลการเยี่ยมชม และข่าวสารได้โดยไม่ต้องพึ่งนักพัฒนา
@@ -82,7 +82,7 @@ ${NOTE_TH}## 1. วัตถุประสงค์
       `# Statement of Work Interpretation — {project}
 
 ${NOTE_EN}## 1. Purpose
-This record captures how the Software Factory interpreted the client-supplied project inputs for **{project}**. Original client documents are kept as Project Inputs and are not cross-referenced from this work product.
+This record captures how the Software Factory interpreted the client's terms of reference for **{project}**. The TOR itself is kept unchanged as intake/tor-source.md.
 
 ## 2. Product summary
 A public bilingual website for the museum, with a content management system (CMS) that allows museum staff to publish exhibitions, visiting information and news without developer involvement.

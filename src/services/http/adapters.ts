@@ -325,16 +325,10 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     inputs: {
       list: (id) => call("GET", `/projects/${enc(id)}/inputs`),
       get: (id, nid) => call("GET", `/projects/${enc(id)}/inputs/${enc(nid)}`),
-      createFolder: (id, parentId, name) => call("POST", `/projects/${enc(id)}/inputs/folders`, { parentId, name }),
-      upload: (id, parentId, files, strategy) => call("POST", `/projects/${enc(id)}/inputs/files`, { parentId, files, strategy }),
       uploadAnswerAttachment: (id, file) => call("POST", `/projects/${enc(id)}/inputs/answer-attachments`, file),
-      rename: (id, nid, name) => call("PATCH", `/projects/${enc(id)}/inputs/${enc(nid)}`, { name }),
-      move: (id, nid, parentId) => call("PATCH", `/projects/${enc(id)}/inputs/${enc(nid)}`, { parentId }),
-      remove: (id, nid) => call("DELETE", `/projects/${enc(id)}/inputs/${enc(nid)}`),
       replaceFile: (id, nid, file) => call("PUT", `/projects/${enc(id)}/inputs/${enc(nid)}/content`, file),
       saveText: (id, nid, text) => call("PUT", `/projects/${enc(id)}/inputs/${enc(nid)}/text`, { text }),
       download: (id, nid) => blobCall(`/projects/${enc(id)}/inputs/${enc(nid)}/download`),
-      proposeOrganization: (files) => call("POST", "/setup/inputs/organize", { files }),
     },
     previews: {
       get: (id, target, buildId) => call("GET", `/projects/${enc(id)}/previews/${target}${buildId ? `?build=${enc(buildId)}` : ""}`),

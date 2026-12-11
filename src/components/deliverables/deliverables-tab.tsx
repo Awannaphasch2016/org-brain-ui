@@ -9,10 +9,10 @@ import { useServices } from "@/services/provider";
 import { useProjectLive } from "@/hooks/use-live";
 import { useWorkspace } from "@/components/workspace/workspace-context";
 import { EmptyState, LoadingState } from "@/components/common/states";
-import { InputsManager } from "@/components/inputs/inputs-manager";
+import { TorView } from "@/components/inputs/tor-view";
 import { cn } from "@/lib/utils";
 
-/** Deliverables tab: factory-generated ISO work products and original Project Inputs, kept separate. */
+/** Deliverables tab: the ISO work products, and the project's TOR (ISO-4) kept separate. */
 export function DeliverablesTab() {
   const { t } = useI18n();
   const ws = useWorkspace();
@@ -38,7 +38,7 @@ export function DeliverablesTab() {
         ))}
       </div>
       <div className="flex-1 overflow-y-auto p-3 scrollbar-thin">
-        {view === "iso" ? <IsoTree /> : <InputsManager inputHref={ws.inputHref} />}
+        {view === "iso" ? <IsoTree /> : <TorView inputHref={ws.inputHref} />}
       </div>
     </div>
   );

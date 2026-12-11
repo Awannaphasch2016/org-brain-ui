@@ -28,7 +28,6 @@ import {
   type Review,
   type StageKey,
   type StageView,
-  type StagedInputNode,
   type UploadInputFile,
   type WorkspaceTab,
 } from "@/domain/types";
@@ -246,18 +245,12 @@ function toDocSummary(db: MockDb, d: DocumentContent): DocumentSummary {
 function toInputNode(db: MockDb, n: MockInputNode): InputNode {
   const { text: _t, dataUrl: _d, binary: _b, deleted: _x, readyAt: _r, escalated: _e, ...rest } = n;
   const canManage = capabilities(db, n.projectId).includes("inputs.manage");
-  return { ...rest, editable: Boolean(n.kind === "file" && !n.binary && canManage) };
+  // The TOR (ISO-4) is kept unchanged: stored nodes marked editable: false stay read-only.
+  return { ...rest, editable: Boolean(n.kind === "file" && !n.binary && n.editable !== false && canManage) };
 }
 
 function liveInputs(db: MockDb, pid: ProjectId) {
   return Object.values(db.inputs).filter((n) => n.projectId === pid && !n.deleted);
-}
-
-function validateName(name: string) {
-  const n = name.trim();
-  if (!n) throw new ServiceError("validation", "Name is required", { fieldErrors: { name: "required" } });
-  if (/[\\/:*?"<>|]/.test(n)) throw new ServiceError("validation", "Name contains invalid characters", { fieldErrors: { name: "invalid" } });
-  return n;
 }
 
 function uniqueName(siblings: MockInputNode[], name: string) {
@@ -469,7 +462,8 @@ export function createMockServices(): WeWebPlusServices {
             size: new Blob([torText]).size,
             processing: "not_ready",
             readyAt: Date.now() + PROCESSING_MS,
-            editable: true,
+            // Org Brain keeps the TOR unchanged (intake/tor-source.md); it is read-only here.
+            editable: false,
             text: torText,
             binary: false,
             updatedAt: nowIso(),
@@ -860,36 +854,6 @@ export function createMockServices(): WeWebPlusServices {
         if (!n || n.projectId !== pid || n.deleted) throw new ServiceError("not_found", "File no longer available");
         return latency({ node: toInputNode(db, n), text: n.text ?? null }, 0);
       },
-      async createFolder(pid, parentId, name) {
-        const db = getDb();
-        require(db, pid, "inputs.manage");
-        const n = validateName(name);
-        if (siblingsOf(db, pid, parentId).some((s) => s.name === n)) throw new ServiceError("conflict", "An item with this name already exists");
-        const node: MockInputNode = { id: nextId("in"), projectId: pid, parentId, kind: "folder", name: n, editable: false, updatedAt: nowIso() };
-        db.inputs[node.id] = node;
-        commit({ type: "inputs.updated", projectId: pid });
-        return latency(toInputNode(db, node));
-      },
-      async upload(pid, parentId, files, strategy) {
-        const db = getDb();
-        require(db, pid, "inputs.manage");
-        const created: MockInputNode[] = [];
-        for (const f of files) {
-          const siblings = siblingsOf(db, pid, parentId);
-          const existing = siblings.find((s) => s.name === f.name && s.kind === "file");
-          if (existing && !strategy) throw new ServiceError("conflict", `"${f.name}" already exists`, { conflictId: existing.id });
-          if (existing && strategy === "replace") {
-            Object.assign(existing, newFileNode(pid, parentId, f), { id: existing.id });
-            created.push(existing);
-            continue;
-          }
-          const node = newFileNode(pid, parentId, { ...f, name: uniqueName(siblings, f.name) });
-          db.inputs[node.id] = node;
-          created.push(node);
-        }
-        commit({ type: "inputs.updated", projectId: pid });
-        return latency(created.map((n) => toInputNode(db, n)), 200);
-      },
       async uploadAnswerAttachment(pid, file) {
         const db = getDb();
         require(db, pid, "question.answer");
@@ -903,53 +867,12 @@ export function createMockServices(): WeWebPlusServices {
         commit({ type: "inputs.updated", projectId: pid });
         return latency(toInputNode(db, node), 200);
       },
-      async rename(pid, nid, name) {
-        const db = getDb();
-        require(db, pid, "inputs.manage");
-        const node = db.inputs[nid];
-        if (!node || node.deleted) throw new ServiceError("not_found", "File no longer available");
-        if (node.system) throw new ServiceError("validation", "System folders cannot be renamed");
-        const n = validateName(name);
-        if (siblingsOf(db, pid, node.parentId, nid).some((s) => s.name === n)) throw new ServiceError("conflict", "An item with this name already exists");
-        node.name = n;
-        node.updatedAt = nowIso();
-        commit({ type: "inputs.updated", projectId: pid });
-        return latency(toInputNode(db, node));
-      },
-      async move(pid, nid, newParentId) {
-        const db = getDb();
-        require(db, pid, "inputs.manage");
-        const node = db.inputs[nid];
-        if (!node || node.deleted) throw new ServiceError("not_found", "File no longer available");
-        if (node.system) throw new ServiceError("validation", "System folders cannot be moved");
-        for (let cur = newParentId; cur; cur = db.inputs[cur]?.parentId ?? null) {
-          if (cur === nid) throw new ServiceError("validation", "A folder cannot be moved into itself");
-        }
-        if (siblingsOf(db, pid, newParentId, nid).some((s) => s.name === node.name)) throw new ServiceError("conflict", "An item with this name already exists in the destination");
-        node.parentId = newParentId;
-        node.updatedAt = nowIso();
-        commit({ type: "inputs.updated", projectId: pid });
-        return latency(toInputNode(db, node));
-      },
-      async remove(pid, nid) {
-        const db = getDb();
-        require(db, pid, "inputs.manage");
-        const node = db.inputs[nid];
-        if (!node || node.deleted) throw new ServiceError("not_found", "File no longer available");
-        if (node.system) throw new ServiceError("validation", "System folders cannot be deleted");
-        const drop = (id: string) => {
-          db.inputs[id].deleted = true;
-          liveInputs(db, pid).filter((c) => c.parentId === id).forEach((c) => drop(c.id));
-        };
-        drop(nid);
-        commit({ type: "inputs.updated", projectId: pid });
-        await latency(null);
-      },
       async replaceFile(pid, nid, file) {
         const db = getDb();
         require(db, pid, "inputs.manage");
         const node = db.inputs[nid];
         if (!node || node.deleted || node.kind !== "file") throw new ServiceError("not_found", "File no longer available");
+        if (node.editable === false) throw new ServiceError("permission", "The TOR is kept unchanged");
         Object.assign(node, newFileNode(pid, node.parentId, { ...file, name: node.name }), { id: node.id });
         commit({ type: "inputs.updated", projectId: pid });
         return latency(toInputNode(db, node), 200);
@@ -959,6 +882,7 @@ export function createMockServices(): WeWebPlusServices {
         require(db, pid, "inputs.manage");
         const node = db.inputs[nid];
         if (!node || node.deleted || node.binary) throw new ServiceError("not_found", "File no longer available");
+        if (node.editable === false) throw new ServiceError("permission", "The TOR is kept unchanged");
         node.text = text;
         node.size = text.length;
         node.processing = "not_ready";
@@ -981,30 +905,6 @@ export function createMockServices(): WeWebPlusServices {
           return { filename: `${n.name}.extracted-text.txt`, blob: new Blob([tx(n.text, currentLang())], { type: "text/plain" }) };
         }
         return { filename: n.name, blob: new Blob([tx(n.text, currentLang())], { type: n.mimeType ?? "text/plain" }) };
-      },
-      async proposeOrganization(files) {
-        // SIMULATED one-time AI organization. Existing folder structures are kept;
-        // loose top-level files are grouped by keywords and file type.
-        const th = currentLang() === "th";
-        const groups: Record<string, RegExp> = {
-          [th ? "ขอบเขตงาน (TOR)" : "Terms of Reference"]: /(^|[^a-z])tor([^a-z]|$)|terms|reference|rfp|scope|contract|ขอบเขต|ทีโออาร์|สัญญา/i,
-          [th ? "ความต้องการและข้อกำหนด" : "Requirements & Specifications"]: /req|spec|feature|story|annex|functional|ความต้องการ|ข้อกำหนด|ภาคผนวก/i,
-          [th ? "แบรนด์และการออกแบบ" : "Brand & Design"]: /brand|design|logo|style|figma|guideline|แบรนด์|อัตลักษณ์|ออกแบบ|\.(png|jpe?g|svg|fig)$/i,
-          [th ? "ข้อมูลและเนื้อหา" : "Data & Content"]: /\.(csv|xlsx?|json)$|sitemap|content|inventory|analytics|เนื้อหา|แผนผัง|สถิติ/i,
-        };
-        const other = th ? "เอกสารอ้างอิงอื่น ๆ" : "Other References";
-        const out: StagedInputNode[] = files.filter((f) => f.kind === "folder" || f.parentTempId !== null);
-        const folderIds: Record<string, string> = {};
-        for (const f of files.filter((x) => x.kind === "file" && x.parentTempId === null)) {
-          const group = Object.keys(groups).find((g) => groups[g].test(f.name)) ?? other;
-          const existing = out.find((n) => n.kind === "folder" && n.parentTempId === null && n.name === group);
-          if (!folderIds[group]) {
-            folderIds[group] = existing?.tempId ?? `tmp_${Math.random().toString(36).slice(2, 9)}`;
-            if (!existing) out.push({ tempId: folderIds[group], parentTempId: null, kind: "folder", name: group });
-          }
-          out.push({ ...f, parentTempId: folderIds[group] });
-        }
-        return new Promise((r) => setTimeout(() => r(out), 1200));
       },
     },
 

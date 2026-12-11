@@ -116,7 +116,7 @@
       "slack": "Five persisted, shared steps: connections check, workflow choice, brief (text or one .md/.txt file of at most 1 MB), team with per-step approvers limited by role, then name and Create. Org Brain creates one repository. Anyone with project.create can continue someone else's setup.",
       "web": "Org Brain's five steps (#23): connections (GitHub and hosting, with Check again), the ISO workflow, one TOR (pasted, or one .md/.txt file of at most 1 MB), the team with per-step approval ticks limited by job role, then the name (from the TOR's title) and Create. The server makes one repository; Try again reuses the setup's idempotency key. The setup lives in one browser until Create, so nobody else continues it (TR-SU-27).",
       "proposal": "Rebuild the web wizard on Slack's steps once the owner decides the model: Connections (read-only check), Workflow, Brief, Team and approvals, Create. Keep it client-side until Create unless the owner wants a setup that several people continue (TR-SU-27). In that case setups need the persisted project_setups row through the API.",
-      "action": "Done (#23) in the mock: SetupService.checkConnections (GET /web/setup/connections) and POST /web/projects { name, workflow, tor, team[].approverFor, idempotencyKey } (web-api.md §6). Next: the project's Inputs become the TOR view (ISO-4)."
+      "action": "Done (#23) in the mock: SetupService.checkConnections (GET /web/setup/connections) and POST /web/projects { name, workflow, tor, team[].approverFor, idempotencyKey } (web-api.md §6). The project's Inputs are a read-only TOR view (ISO-4)."
     },
     {
       "id": "D6",
@@ -245,18 +245,18 @@
       "title": "Repositories",
       "ids": [],
       "slack": "One repository per project, created by Org Brain through its GitHub App.",
-      "web": "Two repositories chosen by the person: the application and `<app>-iso-29110-deliverables`.",
+      "web": "One repository per project, made by the server at Create (#23). Settings shows it as the project repository; projects made before keep their two.",
       "proposal": "Follow Org Brain.",
-      "action": "Owner decided (10 Dec): follow Org Brain."
+      "action": "Done (#23)."
     },
     {
       "id": "ISO-4",
       "title": "Input",
       "ids": [],
       "slack": "The terms of reference: text or one .md/.txt file.",
-      "web": "A folder tree of client files, organized by the AI.",
+      "web": "One TOR given at setup (pasted, or one .md/.txt file of at most 1 MB), kept unchanged as intake/tor-source.md. The Deliverables tab's TOR view shows it read-only with Download; files attached to answers are listed below it. No folder upload, AI organizing or file manager.",
       "proposal": "Follow Org Brain.",
-      "action": "Owner decided (10 Dec): follow Org Brain."
+      "action": "Done (#23)."
     },
     {
       "id": "ISO-5",

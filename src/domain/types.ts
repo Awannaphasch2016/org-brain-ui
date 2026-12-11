@@ -678,19 +678,6 @@ export interface InputFileContent {
   text: string | null;
 }
 
-/** Client-side staged node used during project setup before approval. */
-export interface StagedInputNode {
-  tempId: string;
-  parentTempId: string | null;
-  kind: "folder" | "file";
-  name: string;
-  mimeType?: string;
-  size?: number;
-  text?: string | null;
-}
-
-export type DuplicateStrategy = "replace" | "rename";
-
 export interface UploadInputFile {
   name: string;
   mimeType: string;

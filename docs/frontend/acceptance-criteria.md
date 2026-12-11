@@ -14,7 +14,7 @@ Checklist of the product acceptance criteria as implemented by this frontend. "V
 - [ ] **Org Brain's ten ISO steps in fixed order** (ISO-1): TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing, User acceptance (UAT), Release, Closure; URLs use the backend's step keys (`/stages/tor` … `/stages/cls`); completed stages viewable read-only, future stages locked. *Verify:* the tracker shows ten pills labelled TOR, Plan, Requirements, Architecture, Issues, Build, Testing, UAT, Release, Closure; open a completed stage (history banner) and a locked stage URL (locked message).
 - [ ] **Stages advance automatically** after approval. *Verify:* approve Stage 1 → completion divider and Stage 2 starts.
 - [ ] **Project sidebar** ordered by recent access, searchable, collapsible to an icon rail with tooltips, shows pending indicators. *Verify:* create a second project, switch between them, collapse and hover.
-- [ ] **Project creation**: details, members, two validated GitHub repositories, inputs, one-time AI organization with staged edits, "Approve & Begin Stage 1". *Verify:* pick `marketing-site` (fails Private/Empty) then `customer-portal` + its ISO repo (passes).
+- [ ] **Project setup** (#23): connections check, the ISO workflow, one TOR (text or one .md/.txt file, 1 MB), team with per-step approval ticks limited by job role, then the name (from the TOR) and Create; one repository made by the server. *Verify:* `__wewebplus.setSetupConnection("hosting", false)` blocks setup until Check again after setting it back; a .pdf TOR is refused; Done is refused with nobody ticked for TOR; `failNextCreate()` then Try again makes one project.
 - [ ] **Cancellation** is permanent, confirmed by typing the project name, and leaves the project read-only. *Verify:* Settings → General → Cancel project.
 - [ ] **Scope**: the production deployment happens at Release, after its approval, and the UI never says it happened before. *Verify:* the Release card says the deployment "Starts when Release is approved"; after Approve, "Production deployment started for … goes live when the build finishes."; in the mock, "Mock mode: nothing was actually deployed."
 
@@ -26,7 +26,7 @@ Checklist of the product acceptance criteria as implemented by this frontend. "V
 - [ ] **Question types** free text, yes/no, single choice, multi choice, with optional note, explanation, references, suggested answer. *Verify:* Stages 1–3 questions.
 - [ ] **Answer lifecycle** open → answered (editable during grace) → locked; closed when no longer relevant. *Verify:* submit, quickly click *Edit answer* and resubmit; after ~3.5 s the lock note appears.
 - [ ] **Drafts** auto-save per user and restore after reload. *Verify:* type a free-text answer, reload, text is restored ("Draft saved").
-- [ ] **Attachments** go to the root "Human Answer Attachments" folder and the AI waits until they are Ready. *Verify:* attach a file to *Content migration volume*; check Project Inputs; attach `corrupt.txt` and observe the AI keeps waiting.
+- [ ] **Attachments** go to the root "Human Answer Attachments" folder and the AI waits until they are Ready. *Verify:* attach a file to *Content migration volume*; check the TOR view's "Files attached to answers"; attach `corrupt.txt` and observe the AI keeps waiting.
 - [ ] **Grouped questions** render as one card. *Verify:* Stage 1 (TOR) clarifying questions.
 - [ ] **Deep links** from Waiting on You scroll to, focus and flash the exact card. *Verify:* click an item; focus ring + pulse on the card.
 - [ ] **Approve is gated on checks and open items, not on opening documents** (D2); policy all/any shown; simulated co-reviewer clearly flagged. *Verify:* a new card shows "Checks running (x of y)" with Approve disabled, then Approve enables without opening any deliverable; no "Open every deliverable" text anywhere.
@@ -39,13 +39,13 @@ Checklist of the product acceptance criteria as implemented by this frontend. "V
 
 ## 3. Documents
 
-- [ ] **ISO deliverables and Project Inputs are separate** views in the Deliverables tab. *Verify:* toggle ISO Deliverables / Project Inputs.
+- [ ] **ISO deliverables and the TOR are separate** views in the Deliverables tab. *Verify:* toggle ISO Deliverables / TOR.
 - [ ] **Representative ISO structure** consumed from `getStructure()` and flagged as representative. *Verify:* notice above the tree.
 - [ ] **Full-width viewer/editor** with Markdown split preview, versioning, download, Back to the originating view. *Verify:* open a document from a review card, edit, save ("Saved as version N"), Back returns to the same stage/tab.
 - [ ] **AI lock and Ready/Not Ready** states visible; locked documents not editable. *Verify:* while "Drafting …" is shown, open the document.
 - [ ] **Completed-stage documents are read-only.** *Verify:* open a Stage 1 document during Stage 2.
 - [ ] **Optimistic concurrency** conflict message. *Verify:* edit the same document in two tabs and save both.
-- [ ] **Project Inputs management**: upload files/folders, drag-and-drop, new folder, rename, move, delete (folder recursive), replace, download, duplicate-name resolution. *Verify:* upload the same file twice → Replace / Keep both.
+- [ ] **TOR view** (ISO-4): `intake/tor-source.md` shown read-only with Download and Open; no upload, folders, rename or edit. *Verify:* the file page has no Edit or Replace.
 - [ ] **Deleted files** show "File no longer available" from historical references. *Verify:* delete an input referenced in Stage 1 messages, click the reference.
 - [ ] **Unsaved-change guards** on editors and the setup wizard (links, Back/Forward, tab close). *Verify:* edit, then click a stage pill → confirm dialog.
 
