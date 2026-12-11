@@ -22,10 +22,24 @@ const STATUS_TO_CODE: Record<number, ServiceErrorCode> = {
   503: "unavailable",
 };
 
+type ClerkGlobal = { loaded?: boolean; session?: { getToken(): Promise<string | null> } | null };
+const clerkOf = () => (window as unknown as { Clerk?: ClerkGlobal }).Clerk;
+
+/**
+ * Clerk loads after the page's first render, and a page that asks Org Brain at once
+ * (Costs) would otherwise send no token and get 401. Waits up to 10 s for it.
+ */
+async function loadedClerk(): Promise<ClerkGlobal | undefined> {
+  for (let waited = 0; waited < 10_000 && !clerkOf()?.loaded; waited += 100) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return clerkOf();
+}
+
 /** The signed-in user's Clerk session token, sent to Org Brain as `Authorization: Bearer`. */
 async function authorization(): Promise<Record<string, string>> {
   if (typeof window === "undefined") return {};
-  const clerk = (window as unknown as { Clerk?: { session?: { getToken(): Promise<string | null> } | null } }).Clerk;
+  const clerk = await loadedClerk();
   const token = await clerk?.session?.getToken().catch(() => null);
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
@@ -348,14 +362,19 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         const q = query.toString();
         return call("GET", `/web/orgs/${enc(orgId)}/costs${q ? `?${q}` : ""}`);
       },
-      scope: async () => {
+      scope: async (organizationId) => {
         const me = await call<{
           organizations: { id: string; name: string }[];
           activeOrganizationId: string;
           capabilities: string[];
-        }>("GET", "/web/me");
+        }>("GET", `/web/me${organizationId ? `?org=${enc(organizationId)}` : ""}`);
         const org = me.organizations.find((o) => o.id === me.activeOrganizationId);
-        return { organizationId: me.activeOrganizationId, organizationName: org?.name ?? "", canView: me.capabilities.includes("org.manage") };
+        return {
+          organizationId: me.activeOrganizationId,
+          organizationName: org?.name ?? "",
+          canView: me.capabilities.includes("org.manage"),
+          organizations: me.organizations.map((o) => ({ id: o.id, name: o.name })),
+        };
       },
     },
     system: {
