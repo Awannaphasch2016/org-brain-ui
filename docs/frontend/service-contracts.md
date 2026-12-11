@@ -32,13 +32,13 @@ class ServiceError extends Error {
 
 `fieldErrors` tokens used by the UI/mock: `name: required|invalid|format|duplicate`, `members: min_one`, `repositories: required|naming`, `answer: required|min_one`, `reason: required`, `value: required`.
 
-`details.reason` carries the backend's machine-readable reason. The UI maps `not_ready` → "Approve isn't available yet: checks are running or failed, or open items are due.", `card_closed` / `card_replaced` → "This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.", `slack_account_needed` / `no_thread` → "This action isn't available on the web yet."; other errors fall back to the `code` message.
+`details.reason` carries the backend's machine-readable reason. The UI maps `not_ready` → "Approve isn't available yet: checks are running or failed, or open items are due.", `card_closed` / `card_replaced` → "This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.", `run_changed` → "This run has changed since you looked. The status line shows where it is now.", `slack_account_needed` / `no_thread` → "This action isn't available on the web yet."; other errors fall back to the `code` message.
 
 ## 3. Capabilities
 
 ```ts
 type Capability = "project.view" | "project.cancel" | "question.answer" | "stage.review"
-  | "document.edit" | "inputs.manage" | "settings.view";
+  | "document.edit" | "inputs.manage" | "settings.view" | "run.continue";
 interface ProjectAccess { projectId; userId; roleId; capabilities: Capability[] }
 ```
 
@@ -55,6 +55,7 @@ interface ProjectAccess { projectId; userId; roleId; capabilities: Capability[] 
 | `document.edit` | Document *Edit* (plus: stage active, not `lockedByAi`, project not completed/cancelled/rejected) |
 | `inputs.manage` | Upload, new folder, rename, move, delete, replace; backend also reflects it in `InputNode.editable` |
 | `settings.view` | Settings link in the project header |
+| `run.continue` | *Check now* and *Try again* on the agent-run status line (D3): members who may reply in the thread, as Slack's `thread.reply`. Others see the run's state without the buttons |
 
 Other server-computed per-viewer flags: `ReviewerContext.canDecide`, `DocumentSummary.editable`, `InputNode.editable`, `Question.assigneeIds`, `Review.eligibleReviewerIds`, `ProjectSummary.pendingForMe`.
 
@@ -137,6 +138,33 @@ Each decision method takes an optional `{ idempotencyKey }` (`DecisionOptions`).
 `ReviewStatus = pending | approved | revision_requested | draft_rejected | rejected | superseded`. A card replaced by a newer one is `superseded` with `Review.replacedById` naming the newer card (D8). `ReviewDecision.decision = approved | revision_requested | draft_rejected | rejected`. `ReviewDecision.simulated` must never be set by a real backend.
 
 Server-computed on every `Review`: `verification` (the mandatory checks; `outcome: running | pass | warning | fail | info`), `openItems: { id, text, dueBy }[]`, `canApprove`, `approveBlockedBy?: { reason: checks_running | checks_failed | open_items; detail }` (`detail`: "x of y" finished, the failed check's name, or the number of items due), `autoFixesLeft` (automatic send-backs left after a failed check, at most 2 per step) and `allowsRejectDraft`. `ProjectStatus` includes the terminal `rejected`.
+
+### RunService (agent runs, D3)
+
+| Method | → | HTTP | Semantics |
+|---|---|---|---|
+| `getCurrent(projectId)` | `AgentRun \| null` | `GET /web/projects/:id` (its `run`) | The latest agent run of the project's current step |
+| `checkNow(runId)` | `RunCheckResult` (`{ message }`) | `POST /web/projects/:id/runs/check` → `200 { checked, message }` | Requires `run.continue`. On a run that may have stopped: starts it again, or finds it still running; `message` says which and is shown as given |
+| `retry(runId)` | `void` | `POST /web/projects/:id/runs/retry` → `202 { started }` | Requires `run.continue`. On a `failed` or `stopped_before_start` run: the agent continues in a new run, followed through `run.updated`. `409 not_started` + `message` when it could not start |
+
+Both actions answer `conflict` reason `run_changed` when the run is no longer the step's current run (or, for `retry`, has not stopped). The HTTP adapter learns each run's project from `getCurrent` (Org Brain's routes are per project).
+
+```ts
+type AgentRunStatus = "starting" | "running" | "waiting_for_answer" | "may_have_stopped"
+  | "failed" | "stopped_before_start" | "finished";
+interface AgentRun {
+  id: RunId;                       // Org Brain: the agent session id
+  projectId: ProjectId;
+  step: StageKey;
+  status: AgentRunStatus;
+  progress?: { current: number; total: number; label: string };   // "stage k of n: <label>"
+  startedAt: ISODateString;        // elapsed time is shown from here
+  lastActivityAt: ISODateString;   // may_have_stopped: no activity for 10 minutes
+  error?: string;                  // failed: shown with Try again
+}
+```
+
+The adapter maps Org Brain's project-view states (`running`, `stalled`, `waiting`, `failed`, `workflow_unknown`) to `AgentRunStatus`; anything else (`done`, `decision`, `revision`) is `finished`, which shows no line.
 
 ### DocumentService (ISO work products)
 
@@ -228,7 +256,8 @@ type ConversationEvent =
   | { type: "review.updated"; projectId; reviewId }
   | { type: "stage.updated"; projectId; stage }
   | { type: "project.updated" | "documents.updated" | "inputs.updated" | "preview.updated"
-      | "code.updated" | "handoff.updated"; projectId };
+      | "code.updated" | "handoff.updated"; projectId }
+  | { type: "run.updated"; projectId; runId };
 ```
 
 **Events are invalidation signals.** The UI does not patch state from event payloads (it ignores `delta`); it re-runs the relevant `list`/`get` calls, coalescing bursts into one reload per microtask and discarding stale responses. Therefore every read endpoint must reflect the new state by the time the event is delivered.
@@ -245,10 +274,11 @@ type ConversationEvent =
 | New preview build or build-in-progress flag | `preview.updated` | Preview tab |
 | Generated code changed | `code.updated` | Code explorer |
 | Handoff record changed | `handoff.updated` | Finalization card |
+| Agent run started, changed state or stage, stopped, resumed | `run.updated` | Agent-run status line |
 
 Project list and attention streams (`/events/projects`, `/events/attention`) carry no required payload; any message triggers a reload.
 
-**SSE format (HTTP adapter).** `EventSource` with `withCredentials: true`; only the default `message` event is handled; each `data:` line must be one JSON `ConversationEvent`. Named SSE events are ignored. The browser's native reconnection is relied upon; a reconnect does not replay missed events, so the backend should send a `project.updated` (or the UI should be extended to reload) after reconnect.
+**SSE format (HTTP adapter).** `EventSource` with `withCredentials: true`; the default `message` event carries one JSON `ConversationEvent` per `data:` line. Of the named SSE events, only Org Brain's `event: run` is handled: it becomes `run.updated` (with an empty `runId`; the status line re-reads the run). Other named events are ignored. The browser's native reconnection is relied upon; a reconnect does not replay missed events, so the backend should send a `project.updated` (or the UI should be extended to reload) after reconnect.
 
 ## 6. HTTP adapter conventions
 
@@ -274,6 +304,8 @@ Project list and attention streams (`/events/projects`, `/events/attention`) car
 | GET / PUT / DELETE | `/questions/:qid/draft` |
 | GET | `/reviews/:rid`, `/reviews/:rid/me` |
 | POST | `/web/projects/:id/cards/:rid/decision` |
+| GET | `/web/projects/:id` (agent run) |
+| POST | `/web/projects/:id/runs/check`, `/web/projects/:id/runs/retry` |
 | GET | `/projects/:id/deliverables/structure`, `/projects/:id/documents`, `/projects/:id/documents/:did`, `/projects/:id/documents/:did/download` |
 | PUT | `/projects/:id/documents/:did` |
 | GET | `/projects/:id/inputs`, `/projects/:id/inputs/:nid`, `/projects/:id/inputs/:nid/download` |

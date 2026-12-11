@@ -11,14 +11,14 @@
     },
     "counts": {
       "states": {
-        "mapped": 39,
-        "partial": 64,
-        "missing": 26
+        "mapped": 54,
+        "partial": 51,
+        "missing": 24
       },
       "transitions": {
-        "partial": 42,
-        "mapped": 99,
-        "missing": 61,
+        "partial": 40,
+        "mapped": 106,
+        "missing": 56,
         "server-only": 1
       }
     }
@@ -76,9 +76,9 @@
         "TR-AR-13"
       ],
       "slack": "A run with no activity for 10 minutes shows \"may have stopped\" with Check now; a failed turn shows the error with Try again; a run that can't tell its project stops before doing anything, with Try again.",
-      "web": "Only a project-wide status (running or failed). No per-run status, no Check now, no Try again.",
+      "web": "An agent-run status line under the current step's conversation (RunStatusLine), from AgentRun and the run.updated event, with Slack's wording: \"<Step> started.\"; \"<Step> running · stage k of n: <what it is doing>\" with a progress bar and the elapsed time; \"<Step>: waiting for an answer below.\"; \"<Step> may have stopped: no activity for 10 minutes.\" with Check now; \"<Step> stopped with an error: <error>.\" with Try again; \"<Step> stopped before doing any work: its session could not tell which project and workflow it is for, and the AI does not guess. Nothing was changed.\" with Try again. Check now and Try again need run.continue; others see the state without the buttons. Check now answers in a toast; Try again logs \"<name> pressed Try again. The agent continues.\" and starts a new run. Contract: RunService.getCurrent / checkNow / retry (Org Brain's runs/check and runs/retry).",
       "proposal": "An AgentRun status line in the conversation, with the same states (starting, running with stage k of n and elapsed time, waiting for an answer, may have stopped, failed, stopped before starting) and Check now / Try again buttons gated by a thread.reply-equivalent capability (run.continue). Contract: AgentRun type, a run.updated event, and RunService.checkNow / retry.",
-      "action": "Fix in the UI once the contract is agreed in #16; the mock can simulate it before then."
+      "action": "Done (#21) in the mock. Org Brain's project-view run should also carry the session id, progress, last activity and error (web-api.md §2, proposed)."
     },
     {
       "id": "D4",
@@ -684,24 +684,20 @@
       "id": "AR-01",
       "name": "Agent starting",
       "web": {
-        "status": "partial",
-        "element": "Conversation timeline → status message (message-item.tsx)",
+        "status": "mapped",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
-        "feedback": "\"<Stage> started\" status message",
-        "discrepancy": "D3",
-        "reason": "No per-run record; the project status carries it"
+        "feedback": "\"<Step> started.\""
       }
     },
     {
       "id": "AR-02",
       "name": "Agent running",
       "web": {
-        "status": "partial",
-        "element": "Conversation timeline → status message (message-item.tsx)",
+        "status": "mapped",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
-        "feedback": "Streaming message and the project's Running status",
-        "discrepancy": "D3",
-        "reason": "No \"stage k of n\" or elapsed time"
+        "feedback": "\"<Step> running · stage k of n: …\" with a progress bar and the elapsed time"
       }
     },
     {
@@ -718,24 +714,22 @@
       "id": "AR-04",
       "name": "Agent may have stopped",
       "web": {
-        "status": "missing",
-        "element": "Conversation timeline → agent-run status line (new)",
+        "status": "mapped",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "Check now",
-        "feedback": "\"May have stopped\" line",
-        "discrepancy": "D3",
-        "reason": "No liveness state on the web"
+        "feedback": "\"<Step> may have stopped: no activity for 10 minutes.\" with the last activity and Check now",
+        "reason": "The web has no \"reply continue\" yet (D4)"
       }
     },
     {
       "id": "AR-05",
       "name": "Agent failed",
       "web": {
-        "status": "partial",
-        "element": "Conversation timeline → agent-run status line (new)",
+        "status": "mapped",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "Try again",
-        "feedback": "Project status Failed",
-        "discrepancy": "D3",
-        "reason": "No per-run error or Try again"
+        "feedback": "\"<Step> stopped with an error: <error>.\" with Try again; the project status is unchanged",
+        "reason": "The web has no \"reply continue\" yet (D4)"
       }
     },
     {
@@ -764,11 +758,11 @@
       "id": "AR-08",
       "name": "Agent stopped: project or workflow unknown",
       "web": {
-        "status": "missing",
-        "element": "Conversation timeline → agent-run status line (new)",
+        "status": "mapped",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "Try again",
-        "feedback": "\"Stopped before doing any work\"",
-        "discrepancy": "D3"
+        "feedback": "\"<Step> stopped before doing any work: … Nothing was changed.\" with Try again",
+        "reason": "The web has no \"reply continue\" yet (D4)"
       }
     },
     {
@@ -785,11 +779,10 @@
       "id": "ST-TOR-01",
       "name": "TOR running",
       "web": {
-        "status": "partial",
-        "element": "Stage TOR (/projects/:id/stages/tor) → Conversation timeline → status message (message-item.tsx)",
+        "status": "mapped",
+        "element": "Stage TOR (/projects/:id/stages/tor) → Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
-        "feedback": "Stage active; status message and streaming reply",
-        "discrepancy": "D3"
+        "feedback": "Stage active; the agent-run status line (\"<Step> running · stage k of n: …\", bar and elapsed time) and the streaming reply"
       }
     },
     {
@@ -861,11 +854,10 @@
       "id": "ST-PLN-01",
       "name": "Project plan running",
       "web": {
-        "status": "partial",
-        "element": "Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → status message (message-item.tsx)",
+        "status": "mapped",
+        "element": "Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
-        "feedback": "Stage active; status message and streaming reply",
-        "discrepancy": "D3"
+        "feedback": "Stage active; the agent-run status line (\"<Step> running · stage k of n: …\", bar and elapsed time) and the streaming reply"
       }
     },
     {
@@ -927,11 +919,10 @@
       "id": "ST-SRS-01",
       "name": "Requirements (SRS) running",
       "web": {
-        "status": "partial",
-        "element": "Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → status message (message-item.tsx)",
+        "status": "mapped",
+        "element": "Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
-        "feedback": "Stage active; status message and streaming reply",
-        "discrepancy": "D3"
+        "feedback": "Stage active; the agent-run status line (\"<Step> running · stage k of n: …\", bar and elapsed time) and the streaming reply"
       }
     },
     {
@@ -1003,11 +994,10 @@
       "id": "ST-ARC-01",
       "name": "Architecture running",
       "web": {
-        "status": "partial",
-        "element": "Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → status message (message-item.tsx)",
+        "status": "mapped",
+        "element": "Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
-        "feedback": "Stage active; status message and streaming reply",
-        "discrepancy": "D3"
+        "feedback": "Stage active; the agent-run status line (\"<Step> running · stage k of n: …\", bar and elapsed time) and the streaming reply"
       }
     },
     {
@@ -1079,11 +1069,10 @@
       "id": "ST-ISS-01",
       "name": "Feature-issue plan running",
       "web": {
-        "status": "partial",
-        "element": "Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → status message (message-item.tsx)",
+        "status": "mapped",
+        "element": "Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
-        "feedback": "Stage active; status message and streaming reply",
-        "discrepancy": "D3"
+        "feedback": "Stage active; the agent-run status line (\"<Step> running · stage k of n: …\", bar and elapsed time) and the streaming reply"
       }
     },
     {
@@ -1155,11 +1144,10 @@
       "id": "ST-BLD-01",
       "name": "Build running",
       "web": {
-        "status": "partial",
-        "element": "Stage Build (/projects/:id/stages/bld) → Conversation timeline → status message (message-item.tsx)",
+        "status": "mapped",
+        "element": "Stage Build (/projects/:id/stages/bld) → Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
-        "feedback": "Stage active; status message and streaming reply",
-        "discrepancy": "D3"
+        "feedback": "Stage active; the agent-run status line (\"<Step> running · stage k of n: …\", bar and elapsed time) and the streaming reply"
       }
     },
     {
@@ -1231,11 +1219,10 @@
       "id": "ST-TST-01",
       "name": "Testing running",
       "web": {
-        "status": "partial",
-        "element": "Stage Testing (/projects/:id/stages/tst) → Conversation timeline → status message (message-item.tsx)",
+        "status": "mapped",
+        "element": "Stage Testing (/projects/:id/stages/tst) → Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
-        "feedback": "Stage active; status message and streaming reply",
-        "discrepancy": "D3"
+        "feedback": "Stage active; the agent-run status line (\"<Step> running · stage k of n: …\", bar and elapsed time) and the streaming reply"
       }
     },
     {
@@ -1307,11 +1294,10 @@
       "id": "ST-UAT-01",
       "name": "User acceptance (UAT) running",
       "web": {
-        "status": "partial",
-        "element": "Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → status message (message-item.tsx)",
+        "status": "mapped",
+        "element": "Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
-        "feedback": "Stage active; status message and streaming reply",
-        "discrepancy": "D3"
+        "feedback": "Stage active; the agent-run status line (\"<Step> running · stage k of n: …\", bar and elapsed time) and the streaming reply"
       }
     },
     {
@@ -1383,11 +1369,10 @@
       "id": "ST-REL-01",
       "name": "Release running",
       "web": {
-        "status": "partial",
-        "element": "Stage Release (/projects/:id/stages/rel) → Conversation timeline → status message (message-item.tsx)",
+        "status": "mapped",
+        "element": "Stage Release (/projects/:id/stages/rel) → Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
-        "feedback": "Stage active; status message and streaming reply",
-        "discrepancy": "D3"
+        "feedback": "Stage active; the agent-run status line (\"<Step> running · stage k of n: …\", bar and elapsed time) and the streaming reply"
       }
     },
     {
@@ -1459,11 +1444,10 @@
       "id": "ST-CLS-01",
       "name": "Closure running",
       "web": {
-        "status": "partial",
-        "element": "Stage Closure (/projects/:id/stages/cls) → Conversation timeline → status message (message-item.tsx)",
+        "status": "mapped",
+        "element": "Stage Closure (/projects/:id/stages/cls) → Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
-        "feedback": "Stage active; status message and streaming reply",
-        "discrepancy": "D3"
+        "feedback": "Stage active; the agent-run status line (\"<Step> running · stage k of n: …\", bar and elapsed time) and the streaming reply"
       }
     },
     {
@@ -1536,7 +1520,7 @@
       "name": "TOR did not start",
       "web": {
         "status": "missing",
-        "element": "Conversation timeline → agent-run status line (new)",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "Try again",
         "feedback": "\"The first step did not start\" with Try again",
         "discrepancy": "D3",
@@ -1602,7 +1586,7 @@
       "name": "Defect-fix build",
       "web": {
         "status": "missing",
-        "element": "Stage Build (/projects/:id/stages/bld) → Conversation timeline → agent-run status line (new)",
+        "element": "Stage Build (/projects/:id/stages/bld) → Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
         "feedback": "\"Defect-fix build\" round of Build",
         "discrepancy": "D12"
@@ -1613,7 +1597,7 @@
       "name": "Waiting for browser verification",
       "web": {
         "status": "missing",
-        "element": "Stage Testing (/projects/:id/stages/tst) → Conversation timeline → agent-run status line (new)",
+        "element": "Stage Testing (/projects/:id/stages/tst) → Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
         "feedback": "\"Waiting for browser verification, minute N of up to 30\"",
         "discrepancy": "D3"
@@ -2485,11 +2469,10 @@
       "actor": "Agent",
       "effects": "Status edited with stage and time",
       "web": {
-        "status": "partial",
-        "element": "Conversation timeline → status message (message-item.tsx)",
-        "interaction": "message.delta / run.updated event",
-        "feedback": "Status updates in place",
-        "discrepancy": "D3"
+        "status": "mapped",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
+        "interaction": "run.updated event",
+        "feedback": "The line changes from started to running in place"
       }
     },
     {
@@ -2547,11 +2530,10 @@
       "actor": "Phase watch",
       "effects": "Status: may have stopped, with Check now",
       "web": {
-        "status": "missing",
-        "element": "Conversation timeline → agent-run status line (new)",
+        "status": "mapped",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "run.updated event",
-        "feedback": "\"May have stopped\" with Check now",
-        "discrepancy": "D3"
+        "feedback": "\"<Step> may have stopped: no activity for 10 minutes.\" with Check now"
       }
     },
     {
@@ -2563,11 +2545,10 @@
       "actor": "Project member / phase watch",
       "effects": "Status: running again since…",
       "web": {
-        "status": "missing",
-        "element": "Conversation timeline → agent-run status line (new)",
-        "interaction": "Check now",
-        "feedback": "Status back to running",
-        "discrepancy": "D3"
+        "status": "mapped",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
+        "interaction": "Check now (run.continue)",
+        "feedback": "Toast with what the check found; the line is back to running"
       }
     },
     {
@@ -2579,11 +2560,10 @@
       "actor": "Agent",
       "effects": "Status: stopped with an error",
       "web": {
-        "status": "partial",
-        "element": "Conversation timeline → agent-run status line (new)",
+        "status": "mapped",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "run.updated event",
-        "feedback": "Project status Failed",
-        "discrepancy": "D3"
+        "feedback": "\"<Step> stopped with an error: <error>.\" with Try again"
       }
     },
     {
@@ -2595,11 +2575,10 @@
       "actor": "Project member (thread.reply)",
       "effects": "Acknowledged and logged as a decision (\"continue (Try again)\"); a new status message; the agent continues",
       "web": {
-        "status": "missing",
-        "element": "Conversation timeline → agent-run status line (new)",
-        "interaction": "Try again",
-        "feedback": "New status line; the run continues",
-        "discrepancy": "D3"
+        "status": "mapped",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
+        "interaction": "Try again (run.continue)",
+        "feedback": "\"<name> pressed Try again. The agent continues.\" in the conversation; a new run: \"<Step> started.\", then running"
       }
     },
     {
@@ -2982,11 +2961,10 @@
       "trigger": "The run's session cannot tell which project and workflow it is for",
       "actor": "Agent harness",
       "web": {
-        "status": "missing",
-        "element": "Conversation timeline → agent-run status line (new)",
+        "status": "mapped",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "run.updated event",
-        "feedback": "\"Stopped before doing any work\" with Try again",
-        "discrepancy": "D3"
+        "feedback": "\"<Step> stopped before doing any work: …\" with Try again"
       }
     },
     {
@@ -2997,11 +2975,10 @@
       "trigger": "Try again, or reply \"continue\"",
       "actor": "Project member (thread.reply)",
       "web": {
-        "status": "missing",
-        "element": "Conversation timeline → agent-run status line (new)",
-        "interaction": "Try again",
-        "feedback": "Run continues",
-        "discrepancy": "D3"
+        "status": "mapped",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
+        "interaction": "Try again (run.continue)",
+        "feedback": "\"<name> pressed Try again. The agent continues.\"; a new run starts and continues"
       }
     },
     {
@@ -4465,7 +4442,7 @@
       "actor": "System",
       "web": {
         "status": "missing",
-        "element": "Conversation timeline → agent-run status line (new)",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
         "feedback": "\"The first step did not start\" with Try again",
         "discrepancy": "D3"
@@ -4480,7 +4457,7 @@
       "actor": "Project member (thread.reply)",
       "web": {
         "status": "missing",
-        "element": "Conversation timeline → agent-run status line (new)",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "Try again",
         "feedback": "The run starts",
         "discrepancy": "D3"
@@ -4613,7 +4590,7 @@
       "actor": "Agent",
       "web": {
         "status": "missing",
-        "element": "Conversation timeline → agent-run status line (new)",
+        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "run.updated event",
         "feedback": "\"Waiting for browser verification\"",
         "discrepancy": "D3"
@@ -4782,8 +4759,8 @@
         "status": "mapped",
         "element": "Conversation timeline and stage tracker",
         "interaction": "—",
-        "feedback": "The stage tracker shows the step; \"AI is working…\" under the conversation; question cards say \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\"",
-        "reason": "No /help on the web (D10). \"May have stopped\" follows D3"
+        "feedback": "The stage tracker shows the step; the agent-run status line under the conversation; question cards say \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\"",
+        "reason": "No /help on the web (D10)"
       }
     },
     {

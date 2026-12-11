@@ -4,7 +4,7 @@
 import type { WeWebPlusServices } from "../contracts";
 import { createMockServices, simulateOutage } from "./adapters";
 import { getDb, registerSeed, resetDb } from "./db";
-import { failNextChecks, failNextFinalization, raceNextDecision, replaceCard, simulateFailure, startEngine } from "./engine";
+import { failNextChecks, failNextFinalization, forceRunState, raceNextDecision, replaceCard, simulateFailure, startEngine } from "./engine";
 import { createSeed } from "./seed";
 
 export function initMockBackend(): WeWebPlusServices {
@@ -22,6 +22,9 @@ export function initMockBackend(): WeWebPlusServices {
       //   __wewebplus.simulateOutage(ms)           blocking connection-error screen
       //   __wewebplus.replaceCard(id)              a newer card replaces the open card (people added commits)
       //   __wewebplus.raceNextDecision(id, kind)   the next decision press is refused: "replaced" (card_replaced) or "decided" (card_closed)
+      //   __wewebplus.stallRun(id, quiet?)         the step's run may have stopped (no activity for 10 min); quiet: it is only quiet
+      //   __wewebplus.failRun(id, error?)          the step's run failed with an error (Try again)
+      //   __wewebplus.stopRunBeforeStart(id)       the step's run stopped before doing any work (Try again)
       //   __wewebplus.services                     the mock service adapters (test scripting)
       (window as unknown as { __wewebplus: unknown }).__wewebplus = {
         reset: resetDb,
@@ -31,6 +34,9 @@ export function initMockBackend(): WeWebPlusServices {
         simulateOutage,
         replaceCard,
         raceNextDecision,
+        stallRun: (id: string, quiet = false) => forceRunState(id, quiet ? "quiet" : "may_have_stopped"),
+        failRun: (id: string, error?: string) => forceRunState(id, "failed", error),
+        stopRunBeforeStart: (id: string) => forceRunState(id, "stopped_before_start"),
         services,
       };
     }

@@ -12,6 +12,7 @@
  */
 import {
   STAGE_KEYS,
+  type AgentRunStatus,
   type ConversationEvent,
   type Message,
   type ProjectId,
@@ -22,7 +23,7 @@ import {
   type UatScenario,
   type VerificationResult,
 } from "@/domain/types";
-import { emit, getDb, nextId, nowIso, persist, type MockDb, type MockDocument, type MockMessage, type MockReview } from "./db";
+import { emit, getDb, nextId, nowIso, persist, type MockDb, type MockDocument, type MockMessage, type MockReview, type MockRun } from "./db";
 import { createDesignModel } from "./design-model";
 import type { EngineState, HandlerName, Step } from "./engine-types";
 import { DOCUMENTS, STAGE_DOCUMENTS } from "./scenario/documents";
@@ -1111,7 +1112,7 @@ function deriveStatus(db: MockDb, pid: ProjectId, st: EngineState) {
   }
 }
 
-function runProject(db: MockDb, pid: ProjectId, now: number): boolean {
+function advanceProject(db: MockDb, pid: ProjectId, now: number): boolean {
   const st = db.engine[pid];
   const project = db.projects[pid];
   if (!st || !project || st.halted) return false;
@@ -1165,8 +1166,19 @@ function runProject(db: MockDb, pid: ProjectId, now: number): boolean {
     return changed;
   }
   execute(db, pid, st, step, now);
+  noteRunActivity(db, pid, step, now);
   deriveStatus(db, pid, db.engine[pid]);
   return true;
+}
+
+function runProject(db: MockDb, pid: ProjectId, now: number): boolean {
+  const st = db.engine[pid];
+  if (!st || !db.projects[pid]) return false;
+  if (st.halted) return deriveRun(db, pid, now);
+  const pre = prepareRun(db, pid, st, now);
+  if (pre.paused) return pre.changed;
+  const changed = advanceProject(db, pid, now);
+  return deriveRun(db, pid, now) || pre.changed || changed;
 }
 
 /** Simulated ingestion of uploaded Project Inputs (Ready / Not Ready). */
@@ -1182,6 +1194,214 @@ function tickInputs(db: MockDb, now: number) {
     }
   }
   return changed;
+}
+
+// ---------------------------------------------------------------------------
+// Agent runs (D3)
+// ---------------------------------------------------------------------------
+
+/** Slack's status message counts the agent's work on a step in stages ("stage k of 4"). */
+const RUN_STAGES = [
+  L("อ่านข้อมูลนำเข้าและขั้นก่อนหน้า", "Reading the inputs and earlier steps"),
+  L("จัดทำเอกสาร", "Drafting the documents"),
+  L("ตรวจสอบงาน", "Checking the work"),
+  L("เตรียมการ์ดสำหรับการตรวจทาน", "Preparing the card for review"),
+];
+/** A new run shows "starting" this long before the agent's first step. */
+const RUN_START_MS = 1200;
+/** After Try again, "starting" stays a little longer, so the new run is visible. */
+const RUN_RETRY_START_MS = 2500;
+/** As Slack's phase watch: a run with no activity for this long may have stopped. */
+export const RUN_STALL_MS = 10 * 60 * 1000;
+/** States the engine does not leave by itself: the agent waits for Check now or Try again. */
+const HELD: ReadonlySet<AgentRunStatus> = new Set(["may_have_stopped", "failed", "stopped_before_start"]);
+const DEFAULT_RUN_ERROR = L("เซสชันของเอเจนต์จบลงโดยไม่คาดคิด (จำลอง)", "the agent's session ended unexpectedly (simulated)");
+
+/** What the development helpers can force a run into. "quiet": may have stopped, but the agent is only quiet. */
+export type ForcedRunState = "may_have_stopped" | "quiet" | "failed" | "stopped_before_start";
+
+type StoredRun = MockRun & { startsAt?: number };
+
+export function currentRun(db: MockDb, pid: ProjectId): StoredRun | undefined {
+  const id = db.engine[pid]?.runId;
+  return id ? (db.runs[id] as StoredRun | undefined) : undefined;
+}
+
+const emitRun = (pid: ProjectId, run: MockRun) => emitP({ type: "run.updated", projectId: pid, runId: run.id });
+
+function startRun(db: MockDb, pid: ProjectId, st: EngineState, now: number, startMs = RUN_START_MS): StoredRun {
+  const run: StoredRun = {
+    id: nextId("run"),
+    projectId: pid,
+    step: st.stage,
+    status: "starting",
+    progress: { current: 1, total: RUN_STAGES.length, label: RUN_STAGES[0] },
+    startedAt: new Date(now).toISOString(),
+    lastActivityAt: new Date(now).toISOString(),
+    startsAt: now + startMs,
+  };
+  db.runs ??= {};
+  db.runs[run.id] = run;
+  st.runId = run.id;
+  st.nextAt = Math.max(st.nextAt, now + startMs);
+  emitRun(pid, run);
+  return run;
+}
+
+/** Ends a message that is still streaming at once (the agent stopped). */
+function endStream(db: MockDb, pid: ProjectId, st: EngineState) {
+  if (!st.stream) return;
+  const m = db.messages[st.stream.messageId];
+  if (m) {
+    m.streaming = false;
+    delete m.streamStartAt;
+    delete m.streamEndAt;
+    emitP({ type: "message.updated", projectId: pid, messageId: m.id });
+  }
+  st.stream = null;
+}
+
+function forceRun(db: MockDb, pid: ProjectId, st: EngineState, kind: ForcedRunState, now: number) {
+  let run = currentRun(db, pid);
+  if (!run || run.step !== st.stage) run = startRun(db, pid, st, now);
+  endStream(db, pid, st);
+  delete run.startsAt;
+  delete run.paused;
+  delete run.error;
+  if (kind === "may_have_stopped" || kind === "quiet") {
+    run.status = "may_have_stopped";
+    run.lastActivityAt = new Date(now - RUN_STALL_MS).toISOString();
+    run.paused = kind === "quiet" ? "quiet" : "stopped";
+  } else if (kind === "failed") {
+    run.status = "failed";
+    run.error = typeof st.vars.forceRunError === "string" && st.vars.forceRunError ? st.vars.forceRunError : DEFAULT_RUN_ERROR;
+  } else {
+    run.status = "stopped_before_start";
+    run.progress = undefined;
+  }
+  delete st.vars.forceRunError;
+  emitRun(pid, run);
+}
+
+/**
+ * Before the engine advances a project: applies a forced run state (development
+ * helpers, or `vars.forceRun` in the stored DB), starts a run when the step has
+ * work and no current run, and holds the project while its run waits for Check
+ * now or Try again.
+ */
+function prepareRun(db: MockDb, pid: ProjectId, st: EngineState, now: number): { paused: boolean; changed: boolean } {
+  const forced = st.vars.forceRun;
+  if (typeof forced === "string") {
+    delete st.vars.forceRun;
+    forceRun(db, pid, st, forced as ForcedRunState, now);
+    return { paused: true, changed: true };
+  }
+  const run = currentRun(db, pid);
+  if (run && run.step === st.stage && HELD.has(run.status)) return { paused: true, changed: false };
+  const busy = st.queue.length > 0 || Boolean(st.stream);
+  if (!st.wait && busy && (!run || run.step !== st.stage || run.status === "finished")) {
+    startRun(db, pid, st, now);
+    return { paused: false, changed: true };
+  }
+  return { paused: false, changed: false };
+}
+
+/** After the engine advanced: the run's status follows what the agent is doing. */
+function deriveRun(db: MockDb, pid: ProjectId, now: number): boolean {
+  const st = db.engine[pid];
+  const run = currentRun(db, pid);
+  if (!st || !run) return false;
+  const project = db.projects[pid];
+  const over = st.halted || ["completed", "cancelled", "failed", "rejected"].includes(project.status) || run.step !== st.stage;
+  if (!over && HELD.has(run.status)) return false;
+  let status: AgentRunStatus;
+  if (over || st.wait?.type === "review") status = "finished";
+  else if (run.startsAt && now < run.startsAt) status = "starting";
+  else if (st.wait?.type === "questions") status = "waiting_for_answer";
+  else if (!st.queue.length && !st.stream) status = "finished";
+  else status = "running";
+  if (status === run.status) return false;
+  run.status = status;
+  if (status !== "starting") delete run.startsAt;
+  if (status === "finished") delete run.paused;
+  emitRun(pid, run);
+  return true;
+}
+
+/** Each step the agent takes counts as activity, and moves "stage k of n" on. */
+function noteRunActivity(db: MockDb, pid: ProjectId, step: Step, now: number) {
+  const st = db.engine[pid];
+  const run = currentRun(db, pid);
+  if (!st || !run || run.step !== st.stage) return;
+  run.lastActivityAt = new Date(now).toISOString();
+  const next = st.queue[0]?.t === "review" || step.t === "review" ? 4 : step.t === "docs.finish" ? 3 : step.t === "docs" ? 2 : 1;
+  const current = run.progress?.current ?? 1;
+  if (next > current) {
+    run.progress = { current: next, total: RUN_STAGES.length, label: RUN_STAGES[next - 1] };
+    emitRun(pid, run);
+  }
+}
+
+/**
+ * Check now (TR-AR-06): a run that may have stopped is started again, or is
+ * found still running. Returns what the check found, for the person who pressed it.
+ */
+export function checkRun(runId: string): string {
+  const db = getDb();
+  const run = db.runs[runId] as StoredRun;
+  const st = db.engine[run.projectId];
+  const now = Date.now();
+  let message: string;
+  if (run.status === "may_have_stopped") {
+    message =
+      run.paused === "quiet"
+        ? L("เอเจนต์ยังทำงานอยู่ เพียงแต่เงียบไปสักพัก ไม่มีสิ่งใดสูญหาย", "The agent is still running. It was only quiet for a while; nothing was lost.")
+        : L("เอเจนต์หยุดไปแล้ว ระบบเริ่มให้ใหม่และทำต่อจากจุดที่หยุด", "The agent had stopped. It was started again and continues where it stopped.");
+    delete run.paused;
+    run.status = "running";
+    run.lastActivityAt = new Date(now).toISOString();
+    if (st) st.nextAt = Math.max(st.nextAt, now + STEP_GAP_MS);
+    emitRun(run.projectId, run);
+    deriveRun(db, run.projectId, now);
+    persist();
+  } else if (run.status === "failed" || run.status === "stopped_before_start") {
+    message = L("เอเจนต์หยุดแล้ว กด ลองอีกครั้ง เพื่อให้ทำต่อ", "The agent has stopped. Press Try again to continue.");
+  } else if (run.status === "waiting_for_answer") {
+    message = L("เอเจนต์กำลังรอคำตอบของคำถามด้านบน", "The agent is waiting for an answer to its question.");
+  } else if (run.status === "finished") {
+    message = L("เอเจนต์ทำงานขั้นนี้เสร็จแล้ว", "The agent has finished this step.");
+  } else {
+    message = L("เอเจนต์ยังทำงานอยู่", "The agent is still running.");
+  }
+  return message;
+}
+
+/**
+ * Try again (TR-AR-08, TR-AR-13): the agent continues in a new run from where it
+ * stopped. Logged in the conversation, as Slack logs "continue (Try again)".
+ */
+export function retryRun(runId: string, userName: string) {
+  const db = getDb();
+  const run = db.runs[runId];
+  const st = db.engine[run.projectId];
+  const now = Date.now();
+  postMessage(db, run.projectId, st.stage, {
+    kind: "status",
+    content: L(`${userName} กด ลองอีกครั้ง เอเจนต์ทำงานต่อ`, `${userName} pressed Try again. The agent continues.`),
+  });
+  const next = startRun(db, run.projectId, st, now, RUN_RETRY_START_MS);
+  next.progress = run.progress ?? next.progress;
+  touchProject(db, run.projectId);
+  persist();
+}
+
+/** Development helper: force the project's current run into a state (D3). */
+export function forceRunState(pid: ProjectId, kind: ForcedRunState = "may_have_stopped", error?: string) {
+  const st = getDb().engine[pid];
+  if (!st) return;
+  st.vars.forceRun = kind;
+  if (error) st.vars.forceRunError = error;
+  persist();
 }
 
 // ---------------------------------------------------------------------------

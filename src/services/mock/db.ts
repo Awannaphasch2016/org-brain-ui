@@ -7,6 +7,7 @@
  */
 import {
   STAGE_KEYS,
+  type AgentRun,
   type Capability,
   type CodeFile,
   type ConversationEvent,
@@ -59,6 +60,16 @@ export type MockReview = Omit<Review, "canApprove" | "approveBlockedBy" | "autoF
   autoFixesUsed?: number;
 };
 
+/**
+ * Stored agent run (D3). `paused` is set while the run is forced into
+ * may_have_stopped by the development helper: "stopped" — the agent really
+ * stopped (Check now starts it again); "quiet" — it was only quiet (Check now
+ * reports it is still running).
+ */
+export interface MockRun extends AgentRun {
+  paused?: "stopped" | "quiet";
+}
+
 export interface MockDocument extends DocumentContent {
   folderId: string;
 }
@@ -90,7 +101,7 @@ export interface PreviewBuild {
 }
 
 export interface MockDb {
-  version: 7;
+  version: 8;
   organization: Organization;
   currentUserId: string;
   users: User[];
@@ -112,6 +123,8 @@ export interface MockDb {
   code: Record<ProjectId, Record<string, CodeFile>>;
   handoff: Record<ProjectId, HandoffRecord>;
   engine: Record<ProjectId, EngineState>;
+  /** Agent runs (D3), one or more per step; the engine state names the current one. */
+  runs: Record<string, MockRun>;
   /** Decision idempotency keys (D8): the result recorded for each key, returned again on a repeat. */
   decisionKeys: Record<string, { reviewId: string; result: Review }>;
   seq: number;
@@ -134,7 +147,7 @@ function load(): MockDb {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as MockDb;
-        if (parsed.version === 7) return parsed;
+        if (parsed.version === 8) return parsed;
       }
     } catch {
       // Corrupt or unavailable storage: fall back to a fresh seed.

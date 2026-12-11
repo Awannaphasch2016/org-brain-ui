@@ -35,7 +35,8 @@ All feature components are client components that obtain services via `useServic
 
 | Component | Responsibility | Key props |
 |---|---|---|
-| `ConversationPanel` | Loads messages, questions and reviews for the stage; live updates; stick-to-bottom; deep-link focus (`?question=`/`?review=`); live-region announcements; read-only hint | — |
+| `ConversationPanel` | Loads messages, questions and reviews for the stage; live updates; stick-to-bottom; deep-link focus (`?question=`/`?review=`); live-region announcements; read-only hint; the current step's `RunStatusLine` below the timeline, in place of "AI is working…" | — |
+| `RunStatusLine` | The agent-run status line (D3): Slack's wording per `AgentRunStatus`, progress bar and elapsed time while running, last activity while it may have stopped; *Check now* / *Try again* for `run.continue` only (toast with the check's answer; `run_changed` toast). Renders nothing for `finished`. `useCurrentRun(projectId)` loads `RunService.getCurrent` and reloads on `run.updated` | `run: AgentRun` |
 | `MessageItem` | Renders one message by `kind` | `message`, `data: ConversationData` |
 | `QuestionGroup` | Single card or titled group of questions | `ids`, `data`, `title?` |
 | `QuestionCard` | Answer form by type, suggestion, explanation, attachments, drafts, edit-during-grace, status pill; while open, the who-can line "You can answer this question." / "You cannot answer this question. Who can: <names>." (D10) | `question`, `nested?` |

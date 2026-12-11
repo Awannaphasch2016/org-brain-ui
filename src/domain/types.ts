@@ -20,6 +20,7 @@ export type ReviewId = string;
 export type DocumentId = string;
 export type InputNodeId = string;
 export type PreviewBuildId = string;
+export type RunId = string;
 export type ISODateString = string;
 
 // ---------------------------------------------------------------------------
@@ -69,7 +70,9 @@ export type Capability =
   | "stage.review"
   | "document.edit"
   | "inputs.manage"
-  | "settings.view";
+  | "settings.view"
+  /** Check now and Try again on the step's agent run: members who may reply in the thread (Slack thread.reply). */
+  | "run.continue";
 
 export interface ProjectAccess {
   projectId: ProjectId;
@@ -251,7 +254,51 @@ export type ConversationEvent =
   | { type: "inputs.updated"; projectId: ProjectId }
   | { type: "preview.updated"; projectId: ProjectId }
   | { type: "code.updated"; projectId: ProjectId }
-  | { type: "handoff.updated"; projectId: ProjectId };
+  | { type: "handoff.updated"; projectId: ProjectId }
+  | { type: "run.updated"; projectId: ProjectId; runId: RunId };
+
+// ---------------------------------------------------------------------------
+// Agent runs (D3)
+// ---------------------------------------------------------------------------
+
+/**
+ * The agent's work on a step, as Slack's status message shows it (AR-01 to AR-08).
+ *
+ * starting             — the run was started (AR-01)
+ * running              — working: stage k of n, elapsed time (AR-02)
+ * waiting_for_answer   — waiting for an answer to its question (AR-03)
+ * may_have_stopped     — no activity for 10 minutes; Check now (AR-04)
+ * failed               — the turn failed; the error is shown with Try again (AR-05)
+ * stopped_before_start — it could not tell its project or workflow and did nothing; Try again (AR-08)
+ * finished             — replied or posted its card (AR-06, AR-07); no status line
+ */
+export type AgentRunStatus =
+  | "starting"
+  | "running"
+  | "waiting_for_answer"
+  | "may_have_stopped"
+  | "failed"
+  | "stopped_before_start"
+  | "finished";
+
+export interface AgentRun {
+  /** Org Brain: the agent session id. */
+  id: RunId;
+  projectId: ProjectId;
+  step: StageKey;
+  status: AgentRunStatus;
+  /** While running: "stage k of n" and what the agent is doing. */
+  progress?: { current: number; total: number; label: string };
+  startedAt: ISODateString;
+  lastActivityAt: ISODateString;
+  /** With failed: the error, shown with Try again. */
+  error?: string;
+}
+
+/** The answer to Check now: what the check found, said to the person who pressed it. */
+export interface RunCheckResult {
+  message: string;
+}
 
 // ---------------------------------------------------------------------------
 // Questions

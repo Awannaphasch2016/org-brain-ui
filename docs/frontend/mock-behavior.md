@@ -7,7 +7,7 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 | File | Role |
 |---|---|
 | `index.ts` | `initMockBackend()`: registers the seed, creates services, loads the DB, starts the engine, installs dev helpers |
-| `db.ts` | Single JSON document persisted in `localStorage["wewebplus.mock.v1"]` (schema `version: 7`: the ten ISO step keys, the Closure card kind and the card facts (#27); a stored DB with another version is replaced by a fresh seed); throttled save (250 ms, flushed on `beforeunload`); cross-tab sync via the `storage` event (`db.reloaded`); in-process event emitter |
+| `db.ts` | Single JSON document persisted in `localStorage["wewebplus.mock.v1"]` (schema `version: 8`: the ten ISO step keys, the Closure card kind and the card facts (#27), and agent runs (`runs`, D3); a stored DB with another version is replaced by a fresh seed); throttled save (250 ms, flushed on `beforeunload`); cross-tab sync via the `storage` event (`db.reloaded`); in-process event emitter |
 | `seed.ts` | Organization, users, roles, role→capability table, GitHub fixtures, the single sample project at Stage 1 (TOR) |
 | `adapters.ts` | Service implementations (validation, permissions, capabilities, attention items, `STAGE_TABS`) |
 | `engine.ts`, `engine-types.ts` | Simulation engine: persisted step queue, waits, streaming, handlers |
@@ -23,9 +23,9 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 
 | Role | Capabilities |
 |---|---|
-| Project Lead (`role_lead`) | all seven |
-| Reviewer (`role_reviewer`) | view, question.answer, stage.review, settings.view |
-| Contributor (`role_contributor`) | view, question.answer, document.edit, inputs.manage, settings.view |
+| Project Lead (`role_lead`) | all eight |
+| Reviewer (`role_reviewer`) | view, question.answer, stage.review, settings.view, run.continue |
+| Contributor (`role_contributor`) | view, question.answer, document.edit, inputs.manage, settings.view, run.continue |
 | Observer (`role_observer`) | view, settings.view |
 
 - One project, **Riverside Museum Website & CMS** (`prj_riverside`), members Nida (Lead), Arthit (Reviewer), Ploy (Contributor); approval policy `all`; repositories `riverside-museum/riverside-museum-web` and `…-iso-29110-deliverables`; inputs: *Terms of Reference* (TOR PDF, Annex B DOCX — extracted text only), *Brand & Design* (`brand-notes.md`), *Current Site* (`sitemap-current.csv`). It starts at Stage 1 (TOR) with status `running`.
@@ -44,6 +44,10 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 - **Simulated co-members.** Other members act only once they are the blocker, after a random **1–3 s**:
   - *Reviews*: after the signed-in user approves, every remaining eligible reviewer (e.g. Arthit) approves. Decisions carry `simulated: true` and the review card labels them "simulated reviewer".
   - *Questions*: a question with `assignRole` goes only to members with that role (Stage 1 "Content sign-off owner" → the contributor, Ploy; falls back to everyone if no member has the role). The card shows "Waiting for … to answer"; once the signed-in user's own questions in the batch are answered, the member answers (`answer.simulated: true`, tagged "Simulated").
+- **Agent runs (D3).** Each step's work is an `AgentRun` (`db.runs`, named by `EngineState.runId`). A run starts when the step starts, and again when the agent goes back to work after a card decision; it shows `starting` for 1.2 s before the agent's first step. Its status follows the engine: `waiting_for_answer` while questions wait, `finished` while a card waits or when the step is done, otherwise `running`. "Stage k of 4" moves on with the agent's steps: 1 *Reading the inputs and earlier steps*, 2 *Drafting the documents* (documents started), 3 *Checking the work* (documents ready), 4 *Preparing the card for review* (the card is next). Every step counts as activity (`lastActivityAt`). Each change emits `run.updated`. The mock never stalls or fails a run by itself; the helpers below force it, and the project then waits (no steps, no simulated co-members) until Check now or Try again:
+  - *may have stopped*: `lastActivityAt` is set 10 minutes back. **Check now** starts it again ("The agent had stopped. It was started again and continues where it stopped.") or, after `stallRun(id, true)`, finds it only quiet ("The agent is still running. It was only quiet for a while; nothing was lost."); either way the run goes back to running. On a run in any other state, Check now only reports it.
+  - *failed* (error "the agent's session ended unexpectedly (simulated)" unless given) and *stopped before starting*: **Try again** logs "<name> pressed Try again. The agent continues.", starts a new run (shown as `starting` for 2.5 s) and the agent continues from where it stopped.
+  - Check now and Try again need `run.continue` and the step's current run (`conflict` `run_changed` otherwise); Try again also needs a failed or stopped-before-starting run.
 - **Other timings**: input ingestion 1.6 s; document save re-processing 0.9 s; closing the project (publish, then verify) 2.5 s each.
 
 ## Simulated integrations
@@ -162,7 +166,12 @@ Installed on `window.__wewebplus` only when `NODE_ENV !== "production"` (i.e. `n
 | `__wewebplus.failNextFinalization("prj_riverside")` | Make closing the project fail (call before approving Closure) → Fail card + failure state |
 | `__wewebplus.simulateOutage(ms)` | Connection state `unavailable` for `ms` milliseconds → blocking connection screen; most service calls throw `unavailable` meanwhile |
 | `__wewebplus.replaceCard("prj_riverside")` | As when people add commits after a card was posted (Slack GT-09): the open card becomes *Superseded* with `replacedById`, and a new card for the same step (next round, checks running again, "This card replaces an earlier one: people added commits after it.") replaces it |
+| `__wewebplus.stallRun("prj_riverside", quiet?)` | The step's run may have stopped (AR-04): "No activity for 10 minutes" with *Check now*. `quiet = true`: the agent was only quiet, so Check now reports it still running |
+| `__wewebplus.failRun("prj_riverside", error?)` | The step's run failed (AR-05): the error with *Try again* |
+| `__wewebplus.stopRunBeforeStart("prj_riverside")` | The step's run stopped before doing any work (AR-08) with *Try again* |
 | `__wewebplus.raceNextDecision("prj_riverside", kind)` | The next decision pressed on the project's open card arrives just after someone else changed it, and is refused. `"replaced"` (default): the card is replaced first → `conflict` `card_replaced` with `newestCardId`. `"decided"`: another eligible member decides it first (approves with policy `any`, otherwise requests a revision, flagged simulated) → `conflict` `card_closed` (with `newestCardId` only when another card is open). In a production build, set `engine.<projectId>.vars.raceNextDecision` in the stored DB instead |
+
+In a production build, force a run state by setting `engine.<projectId>.vars.forceRun` in the stored DB to `"may_have_stopped"`, `"quiet"`, `"failed"` (optional message in `vars.forceRunError`) or `"stopped_before_start"`; the engine applies it on its next tick.
 
 ## Decisions: closed cards and idempotency (D8)
 

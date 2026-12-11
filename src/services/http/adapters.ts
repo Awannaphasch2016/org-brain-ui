@@ -7,7 +7,7 @@
  * components never import this file directly; select it with
  * NEXT_PUBLIC_WEWEBPLUS_ADAPTER=http.
  */
-import type { ConnectionState, ConversationEvent, ProjectId, Review, ReviewId } from "@/domain/types";
+import type { AgentRun, AgentRunStatus, ConnectionState, ConversationEvent, ProjectId, Review, ReviewId, RunId, StageKey } from "@/domain/types";
 import type { DecisionOptions, Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError, type ServiceErrorCode } from "../errors";
 import { newIdempotencyKey } from "../idempotency";
@@ -35,6 +35,47 @@ type DecisionAction = "approve" | "revise" | "reject" | "reject-draft";
 
 /** Error body: `{ error: { code, message, reason?, fieldErrors?, newestCardId? } }` (older endpoints send the fields flat). */
 type ErrorBody = { message?: string; reason?: string; fieldErrors?: Record<string, string>; conflictId?: string; newestCardId?: string };
+
+/**
+ * The latest agent run as GET /web/projects/:id returns it (web-api.md §2): either the
+ * AgentRun shape, or the project view's `run: { state, step, since, error?, progress?, … }`.
+ */
+type WireRun = {
+  sessionId?: string;
+  step: StageKey;
+  status?: AgentRunStatus;
+  state?: string;
+  progress?: AgentRun["progress"];
+  startedAt?: string;
+  since?: string;
+  lastActivityAt?: string;
+  error?: string;
+};
+
+/** Org Brain's run states (org-brain #438) → the web's AgentRunStatus. */
+const RUN_STATES: Record<string, AgentRunStatus> = {
+  starting: "starting",
+  running: "running",
+  waiting: "waiting_for_answer",
+  stalled: "may_have_stopped",
+  failed: "failed",
+  workflow_unknown: "stopped_before_start",
+  stopped_before_start: "stopped_before_start",
+};
+
+function toAgentRun(projectId: ProjectId, run: WireRun): AgentRun {
+  const startedAt = run.startedAt ?? run.since ?? new Date(0).toISOString();
+  return {
+    id: run.sessionId ?? `${projectId}:${run.step}:${startedAt}`,
+    projectId,
+    step: run.step,
+    status: run.status ?? RUN_STATES[run.state ?? ""] ?? "finished",
+    progress: run.progress,
+    startedAt,
+    lastActivityAt: run.lastActivityAt ?? startedAt,
+    error: run.error,
+  };
+}
 
 export function createHttpServices(baseUrl: string): WeWebPlusServices {
   let connection: ConnectionState = "online";
@@ -104,9 +145,11 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     return { filename, blob: await res.blob() };
   }
 
-  function sse<T>(path: string, listener: (event: T) => void) {
+  /** `named` maps named SSE events (`event: run`) to the listener's events. */
+  function sse<T>(path: string, listener: (event: T) => void, named?: Record<string, (data: unknown) => T>) {
     const source = new EventSource(`${baseUrl}${path}`, { withCredentials: true });
     source.onmessage = (e) => listener(JSON.parse(e.data) as T);
+    for (const [name, map] of Object.entries(named ?? {})) source.addEventListener(name, (e) => listener(map(JSON.parse((e as MessageEvent<string>).data))));
     return () => source.close();
   }
 
@@ -143,6 +186,14 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     return getReview(rid);
   }
 
+  /** Run id → project id, learned from reads; Check now and Try again are posted under the project. */
+  const runProjects = new Map<RunId, ProjectId>();
+  const runPath = (runId: RunId, action: "check" | "retry") => {
+    const projectId = runProjects.get(runId);
+    if (!projectId) throw new ServiceError("not_found", "Run not found");
+    return `/web/projects/${enc(projectId)}/runs/${action}`;
+  };
+
   return {
     adapter: "http",
     projects: {
@@ -171,7 +222,11 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     },
     conversation: {
       listMessages: (id, stage) => call("GET", `/projects/${enc(id)}/stages/${stage}/messages`),
-      subscribe: (id, listener) => sse<ConversationEvent>(`/projects/${enc(id)}/events`, listener),
+      subscribe: (id, listener) =>
+        sse<ConversationEvent>(`/projects/${enc(id)}/events`, listener, {
+          // Org Brain's `run` event carries the run's state, not its id: re-read it through runs.getCurrent.
+          run: () => ({ type: "run.updated", projectId: id, runId: "" }),
+        }),
     },
     questions: {
       get: (qid) => call("GET", `/questions/${enc(qid)}`),
@@ -189,6 +244,25 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       requestRevision: (rid, reason, options) => decide(rid, "revise", reason, options),
       reject: (rid, reason, options) => decide(rid, "reject", reason, options),
       rejectDraft: (rid, reason, options) => decide(rid, "reject-draft", reason, options),
+    },
+    runs: {
+      // GET /web/projects/:id carries the latest agent run (web-api.md §2); null when there is none.
+      getCurrent: async (id) => {
+        const view = await call<{ run?: WireRun | null }>("GET", `/web/projects/${enc(id)}`);
+        if (!view.run) return null;
+        const run = toAgentRun(id, view.run);
+        runProjects.set(run.id, id);
+        return run;
+      },
+      // POST /web/projects/:id/runs/check → 200 { checked: true, message } (web-api.md §4).
+      checkNow: async (runId) => {
+        const res = await call<{ checked: boolean; message: string }>("POST", runPath(runId, "check"));
+        return { message: res.message };
+      },
+      // POST /web/projects/:id/runs/retry → 202 { started: true }; 409 not_started + message.
+      retry: async (runId) => {
+        await call("POST", runPath(runId, "retry"));
+      },
     },
     documents: {
       getStructure: (id) => call("GET", `/projects/${enc(id)}/deliverables/structure`),

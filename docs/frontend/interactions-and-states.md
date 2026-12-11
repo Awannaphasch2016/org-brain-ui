@@ -4,8 +4,28 @@
 
 - **The AI initiates.** Every conversation item is produced by the factory: text and status messages, question cards, review cards, stage-completion dividers, and the closing-the-project card after Closure. Humans respond only through the controls inside those cards.
 - **The conversation is read-only** for humans, in every stage. A hint reads "The AI asks when it needs you. Answer questions and approvals in the cards below."
-- **Streaming.** AI text messages arrive with `streaming: true` and grow until `streaming: false`; a caret is shown while streaming and a polite live region announces each finished AI message (first 160 characters). A "AI is working…" / "AI is writing…" indicator shows while the project is `running`/`finalizing` in the viewed stage or a message is streaming.
+- **Streaming.** AI text messages arrive with `streaming: true` and grow until `streaming: false`; a caret is shown while streaming and a polite live region announces each finished AI message (first 160 characters). A "AI is working…" / "AI is writing…" indicator shows while the project is `running`/`finalizing` in the viewed stage or a message is streaming, unless the agent-run status line below takes its place.
 - **Scrolling.** The panel sticks to the bottom while the reader is at the bottom; otherwise a "New messages" pill appears.
+
+### Agent-run status line (D3)
+
+Under the conversation of the **current** step (never on a past step), the step's latest `AgentRun` (`RunService.getCurrent`, re-read on `run.updated`) is shown as one status line, with Slack's wording (AR-01 to AR-08). While it shows, it replaces "AI is working…". `<Step>` is the step's name.
+
+| `AgentRunStatus` | Tone | Line | Right side | Button (`run.continue` only) |
+|---|---|---|---|---|
+| `starting` (AR-01) | blue, spinner | "<Step> started." | — | — |
+| `running` (AR-02) | blue, spinner, progress bar k/n | "<Step> running · stage k of n: <what it is doing>" | elapsed: "under a minute", "n min" | — |
+| `waiting_for_answer` (AR-03) | grey | "<Step>: waiting for an answer below." | — | — |
+| `may_have_stopped` (AR-04) | orange, warning icon | "<Step> may have stopped: no activity for 10 minutes." + "Press Check now." | "Last activity n min ago" | **Check now** (outline) |
+| `failed` (AR-05) | red, error icon | "<Step> stopped with an error: <error>." + "Press Try again; if it fails the same way, ask an admin to start this step again." | — | **Try again** (primary) |
+| `stopped_before_start` (AR-08) | red, error icon | "<Step> stopped before doing any work: its session could not tell which project and workflow it is for, and the AI does not guess. Nothing was changed." + "Press Try again; if it fails the same way, ask an admin to start this step again." | — | **Try again** (primary) |
+| `finished` (AR-06, AR-07) | — | no line: the reply or the card follows | — | — |
+
+- **Who can press.** Check now and Try again need `run.continue` (members who may reply in the thread, as Slack's `thread.reply`). Others see the same state without the button; the second sentence reads "A project member who can continue the agent can press Check now." / "… can press Try again." instead.
+- **Check now** (TR-AR-06) shows "Checking…" while it runs, then the server's answer as a toast, for example "The agent had stopped. It was started again and continues where it stopped." or "The agent is still running. It was only quiet for a while; nothing was lost." The line goes back to running.
+- **Try again** (TR-AR-08, TR-AR-13) shows "Starting…", then a new run starts: the line reads "<Step> started." and the conversation logs "<name> pressed Try again. The agent continues." (as Slack logs "continue (Try again)").
+- A press on a run that is no longer the step's current one, or no longer stopped, is refused with `conflict` `run_changed`: toast "This run has changed since you looked. The status line shows where it is now."
+- A failed run does not change the project status: the project stays `running` (or waiting) and the run line carries the failure. Project-level failure (§11) is different: automatic recovery is exhausted and the project stops.
 
 ### Message kinds
 

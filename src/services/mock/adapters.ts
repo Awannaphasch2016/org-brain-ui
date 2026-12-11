@@ -7,6 +7,7 @@
  */
 import {
   STAGE_KEYS,
+  type AgentRun,
   type AttentionItem,
   type Capability,
   type CodeTreeNode,
@@ -32,8 +33,8 @@ import {
 } from "@/domain/types";
 import type { DecisionOptions, Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError } from "../errors";
-import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode, type MockMessage, type MockQuestion, type MockReview } from "./db";
-import { MAX_AUTO_FIXES, applyDecision, decideElsewhere, haltProject, rejectProject, replaceCard } from "./engine";
+import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode, type MockMessage, type MockQuestion, type MockReview, type MockRun } from "./db";
+import { MAX_AUTO_FIXES, applyDecision, checkRun, currentRun, decideElsewhere, haltProject, rejectProject, replaceCard, retryRun } from "./engine";
 import { L, currentLang, localizeDeep, tx } from "./l10n";
 import { instantiateProject } from "./seed";
 
@@ -336,6 +337,22 @@ async function once(rid: string, options: DecisionOptions | undefined, decide: (
     persist();
   }
   return latency(result);
+}
+
+/** The step's current run, which the signed-in user may continue (`run.continue`). */
+function continuable(runId: string): MockRun {
+  const db = getDb();
+  const run = db.runs?.[runId];
+  if (!run) throw new ServiceError("not_found", "Run not found");
+  require(db, run.projectId, "run.continue");
+  if (currentRun(db, run.projectId)?.id !== runId)
+    throw new ServiceError("conflict", "This run is no longer the step's current run", { reason: "run_changed" });
+  return run;
+}
+
+function toRun(run: MockRun): AgentRun {
+  const { paused: _p, startsAt: _s, ...rest } = run as MockRun & { startsAt?: number };
+  return rest;
 }
 
 function requireReason(reason: string) {
@@ -645,6 +662,27 @@ export function createMockServices(): WeWebPlusServices {
           if (!reason?.trim()) throw new ServiceError("validation", "Say why: a reason is needed.");
           return toReview(applyDecision(rid, me(getDb()), "draft_rejected", reason.trim()));
         });
+      },
+    },
+
+    runs: {
+      async getCurrent(pid) {
+        const db = getDb();
+        project(db, pid);
+        const run = currentRun(db, pid);
+        return latency(run ? toRun(run) : null, 0);
+      },
+      async checkNow(runId) {
+        continuable(runId);
+        return latency({ message: checkRun(runId) });
+      },
+      async retry(runId) {
+        const db = getDb();
+        const run = continuable(runId);
+        if (run.status !== "failed" && run.status !== "stopped_before_start")
+          throw new ServiceError("conflict", "The run has not stopped", { reason: "run_changed" });
+        retryRun(runId, db.users.find((u) => u.id === me(db))!.name);
+        return latency(undefined);
       },
     },
 

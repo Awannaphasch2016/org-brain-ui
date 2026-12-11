@@ -25,9 +25,9 @@ const discrepancies = [
     action: "Done (#20)." },
   { id: "D3", title: "Agent runs have no stalled, failed or retry states", ids: ["AR-04", "AR-05", "AR-08", "TR-AR-05", "TR-AR-06", "TR-AR-07", "TR-AR-08", "TR-AR-12", "TR-AR-13"],
     slack: "A run with no activity for 10 minutes shows \"may have stopped\" with Check now; a failed turn shows the error with Try again; a run that can't tell its project stops before doing anything, with Try again.",
-    web: "Only a project-wide status (running or failed). No per-run status, no Check now, no Try again.",
+    web: "An agent-run status line under the current step's conversation (RunStatusLine), from AgentRun and the run.updated event, with Slack's wording: \"<Step> started.\"; \"<Step> running · stage k of n: <what it is doing>\" with a progress bar and the elapsed time; \"<Step>: waiting for an answer below.\"; \"<Step> may have stopped: no activity for 10 minutes.\" with Check now; \"<Step> stopped with an error: <error>.\" with Try again; \"<Step> stopped before doing any work: its session could not tell which project and workflow it is for, and the AI does not guess. Nothing was changed.\" with Try again. Check now and Try again need run.continue; others see the state without the buttons. Check now answers in a toast; Try again logs \"<name> pressed Try again. The agent continues.\" and starts a new run. Contract: RunService.getCurrent / checkNow / retry (Org Brain's runs/check and runs/retry).",
     proposal: "An AgentRun status line in the conversation, with the same states (starting, running with stage k of n and elapsed time, waiting for an answer, may have stopped, failed, stopped before starting) and Check now / Try again buttons gated by a thread.reply-equivalent capability (run.continue). Contract: AgentRun type, a run.updated event, and RunService.checkNow / retry.",
-    action: "Fix in the UI once the contract is agreed in #16; the mock can simulate it before then." },
+    action: "Done (#21) in the mock. Org Brain's project-view run should also carry the session id, progress, last activity and error (web-api.md §2, proposed)." },
   { id: "D4", title: "No way to reply to the agent", ids: ["AR-06", "TR-AR-04", "TR-AR-11", "TR-TM-01", "TR-X-18"],
     slack: "Members reply in the thread: a typed answer to a question, an instruction after a reply without a card, \"continue\". While an approval card waits, a typed message is held and the person is told privately to use the card.",
     web: "Members can only answer structured question cards. There is no free-text composer (the Stage 4 design-instruction composer was removed in #31).",
@@ -91,7 +91,7 @@ const C = {
   review: "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
   question: "Conversation timeline → question card (question-card.tsx)",
   status: "Conversation timeline → status message (message-item.tsx)",
-  run: "Conversation timeline → agent-run status line (new)",
+  run: "Conversation timeline → agent-run status line (run-status-line.tsx)",
   toast: "Toast (sonner)",
   wizard: "New project wizard (create-project-wizard.tsx)",
 };
@@ -121,27 +121,27 @@ set("TR-GT-08", "mapped", "Reject confirmation dialog", "Submit the reason (Reje
 set("TR-GT-09", "mapped", C.review, "Click on a card whose pull request moved", "Refused (card_replaced): \"This card is no longer open. Use the newest card.\" with \"Go to the newest card\"; the new card replaces it; nothing decided");
 
 // Shared: agent run
-set("AR-01", "partial", C.status, "—", "\"<Stage> started\" status message", "D3", "No per-run record; the project status carries it");
-set("AR-02", "partial", C.status, "—", "Streaming message and the project's Running status", "D3", "No \"stage k of n\" or elapsed time");
+set("AR-01", "mapped", C.run, "—", "\"<Step> started.\"");
+set("AR-02", "mapped", C.run, "—", "\"<Step> running · stage k of n: …\" with a progress bar and the elapsed time");
 set("AR-03", "mapped", C.question, "Choose an option or type the answer, then Submit", "Card shows Answered; Waiting on You lists it until answered");
-set("AR-04", "missing", C.run, "Check now", "\"May have stopped\" line", "D3", "No liveness state on the web");
-set("AR-05", "partial", C.run, "Try again", "Project status Failed", "D3", "No per-run error or Try again");
+set("AR-04", "mapped", C.run, "Check now", "\"<Step> may have stopped: no activity for 10 minutes.\" with the last activity and Check now", undefined, "The web has no \"reply continue\" yet (D4)");
+set("AR-05", "mapped", C.run, "Try again", "\"<Step> stopped with an error: <error>.\" with Try again; the project status is unchanged", undefined, "The web has no \"reply continue\" yet (D4)");
 set("AR-06", "partial", C.status, "Reply in the composer", "The agent's reply", "D4", "No composer to reply with an instruction");
 set("AR-07", "mapped", C.review, "The card's buttons", "Review card appears; Waiting on You lists it for its reviewers");
-set("AR-08", "missing", C.run, "Try again", "\"Stopped before doing any work\"", "D3");
-set("TR-AR-01", "partial", C.status, "message.delta / run.updated event", "Status updates in place", "D3");
+set("AR-08", "mapped", C.run, "Try again", "\"<Step> stopped before doing any work: … Nothing was changed.\" with Try again", undefined, "The web has no \"reply continue\" yet (D4)");
+set("TR-AR-01", "mapped", C.run, "run.updated event", "The line changes from started to running in place");
 set("TR-AR-02", "mapped", C.question, "question.updated event", "Question card appears; Waiting on You count rises");
 set("TR-AR-03", "mapped", C.question, "Choose an option, Submit", "Card shows the answer; the run continues");
 set("TR-AR-04", "mapped", C.question, "Type in the card's answer field (free text or note), Submit", "Card shows the answer", undefined, "The web takes typed answers in the card, not in a thread");
-set("TR-AR-05", "missing", C.run, "run.updated event", "\"May have stopped\" with Check now", "D3");
-set("TR-AR-06", "missing", C.run, "Check now", "Status back to running", "D3");
-set("TR-AR-07", "partial", C.run, "run.updated event", "Project status Failed", "D3");
-set("TR-AR-08", "missing", C.run, "Try again", "New status line; the run continues", "D3");
+set("TR-AR-05", "mapped", C.run, "run.updated event", "\"<Step> may have stopped: no activity for 10 minutes.\" with Check now");
+set("TR-AR-06", "mapped", C.run, "Check now (run.continue)", "Toast with what the check found; the line is back to running");
+set("TR-AR-07", "mapped", C.run, "run.updated event", "\"<Step> stopped with an error: <error>.\" with Try again");
+set("TR-AR-08", "mapped", C.run, "Try again (run.continue)", "\"<name> pressed Try again. The agent continues.\" in the conversation; a new run: \"<Step> started.\", then running");
 set("TR-AR-09", "mapped", C.status, "message.created event", "The agent's reply in the timeline");
 set("TR-AR-10", "mapped", C.review, "review.updated event", "Review card appears");
 set("TR-AR-11", "missing", "Conversation composer (new)", "Send an instruction", "Message appears; the run continues", "D4");
-set("TR-AR-12", "missing", C.run, "run.updated event", "\"Stopped before doing any work\" with Try again", "D3");
-set("TR-AR-13", "missing", C.run, "Try again", "Run continues", "D3");
+set("TR-AR-12", "mapped", C.run, "run.updated event", "\"<Step> stopped before doing any work: …\" with Try again");
+set("TR-AR-13", "mapped", C.run, "Try again (run.continue)", "\"<name> pressed Try again. The agent continues.\"; a new run starts and continues");
 
 // Setup
 for (const s of slack.states.filter((s) => s.id.startsWith("SU-")))
@@ -164,7 +164,7 @@ set("TR-SU-25", "mapped", C.wizard, "Cancel / leave the wizard", "Nothing is cre
 set("TR-HP-01", "mapped", "Home page and Waiting on You", "Open the app", "Projects, your role in each and what waits for you", undefined, "No /help on the web (D10): the facts are on the screens");
 set("TR-HP-02", "mapped", C.wizard, "—", "The step is shown in the wizard; only the person who started it continues it", undefined, "No /help on the web (D10). The wizard stores nothing before Create, so nobody else can continue it (D5)");
 set("TR-HP-03", "mapped", C.review, "—", "\"You can approve this step.\" or \"You cannot approve this step. Who can: <names>.\" on the card; the stage tracker shows the step", undefined, "No /help on the web (D10)");
-set("TR-HP-04", "mapped", "Conversation timeline and stage tracker", "—", "The stage tracker shows the step; \"AI is working…\" under the conversation; question cards say \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\"", undefined, "No /help on the web (D10). \"May have stopped\" follows D3");
+set("TR-HP-04", "mapped", "Conversation timeline and stage tracker", "—", "The stage tracker shows the step; the agent-run status line under the conversation; question cards say \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\"", undefined, "No /help on the web (D10)");
 set("TR-HP-05", "mapped", "Project page (completed)", "—", "Banner: \"Nothing is waiting for anyone. The project is complete.\"", undefined, "No /help on the web (D10)");
 set("TR-HP-06", "mapped", "Home page", "—", "Home explains how to start a project; nothing is created", undefined, "No top-level mention on the web");
 set("TR-TM-01", "missing", "Conversation composer (new)", "Type a message", "While a card waits: composer disabled with the reason; while a run is active: sent to the agent", "D4");
@@ -202,7 +202,7 @@ const noStage = () => "No web stage for this step (ISO-1, D9)";
 const where = (code) => (STEPS[code] ? `Stage ${STEPS[code].label} (/projects/:id/stages/${STEPS[code].stage})` : "—");
 const stepRe = /^ST-([A-Z]+)-(\d\d)$/;
 const core = {
-  "01": ["partial", C.status, "—", "Stage active; status message and streaming reply", "D3"],
+  "01": ["mapped", C.run, "—", "Stage active; the agent-run status line (\"<Step> running · stage k of n: …\", bar and elapsed time) and the streaming reply"],
   "02": ["partial", C.status, "—", "The agent's reply explaining why no card was opened", "D4"],
   "03": ["partial", C.review, "Approve, Request revision, Reject", "Review card with the deliverable and verification", "D2"],
   "04": ["partial", C.review, "—", "Card shows the reason; a new round follows", "D1"],

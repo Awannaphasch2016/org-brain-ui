@@ -11,6 +11,7 @@
  * unavailable. Subscriptions return an unsubscribe function.
  */
 import type {
+  AgentRun,
   AttentionItem,
   CodeFile,
   CodeTreeNode,
@@ -50,6 +51,8 @@ import type {
   ReviewId,
   ReviewerContext,
   Role,
+  RunCheckResult,
+  RunId,
   SaveDocumentInput,
   SlackSignInLinksResult,
   StageKey,
@@ -144,6 +147,23 @@ export interface ApprovalService {
   rejectDraft(reviewId: ReviewId, reason?: string, options?: DecisionOptions): Promise<Review>;
 }
 
+/**
+ * Agent runs (D3). The run's state arrives through `getCurrent` and the
+ * `run.updated` event; Check now and Try again need the `run.continue`
+ * capability. Both are refused with conflict (reason `run_changed`) when the
+ * run is no longer the step's current run, and Try again also when the run has
+ * not failed or stopped before starting. Org Brain may refuse Try again with
+ * conflict `not_started` and a message, which the UI shows as given.
+ */
+export interface RunService {
+  /** The latest agent run of the project's current step, or null when there is none. */
+  getCurrent(projectId: ProjectId): Promise<AgentRun | null>;
+  /** "Check now" on a run that may have stopped: resumes it, or reports that it is still running. */
+  checkNow(runId: RunId): Promise<RunCheckResult>;
+  /** "Try again" on a failed run, or one that stopped before starting: the agent continues in a new run. */
+  retry(runId: RunId): Promise<void>;
+}
+
 export interface DocumentService {
   getStructure(projectId: ProjectId): Promise<DeliverableStructure>;
   list(projectId: ProjectId): Promise<DocumentSummary[]>;
@@ -232,6 +252,7 @@ export interface WeWebPlusServices {
   conversation: ConversationService;
   questions: QuestionService;
   approvals: ApprovalService;
+  runs: RunService;
   documents: DocumentService;
   inputs: ProjectInputService;
   previews: PreviewService;

@@ -46,6 +46,8 @@ export interface EngineState {
   nextAt: number;
   stream: { messageId: string; startedAt?: number } | null;
   halted: boolean;
+  /** The step's current agent run (D3); a new run starts with each step and after Try again. */
+  runId?: string;
   /** Simulated co-reviewer decisions (clearly marked as simulated). */
   simulatedDecisions?: { reviewId: string; userId: string; at: number }[];
   /** Simulated answers by co-members for questions assigned only to them. */
