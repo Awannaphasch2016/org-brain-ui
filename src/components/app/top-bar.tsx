@@ -70,7 +70,7 @@ export function TopBar() {
         ))}
       </nav>
       <div className="ml-auto flex items-center gap-2">
-        {services.adapter === "mock" && (
+        {services.adapter === "mock" && !(pathname.startsWith("/costs") && services.live?.includes("costs")) && (
           <Tooltip>
             <TooltipTrigger asChild>
               <span

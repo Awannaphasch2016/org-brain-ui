@@ -42,30 +42,55 @@ const PAGES = [
  * mirrors that check so a member sees why instead of an error.
  */
 export function CostsShell({ children }: { children: ReactNode }) {
-  const { t } = useI18n();
-  const { session } = useSession();
-  const isAdmin = session.capabilities.includes("org.manage");
-
+  const services = useServices();
   return (
     <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto bg-surface outline-none">
-      {isAdmin ? (
-        // Keyed by organization: switching organization starts from nothing, so no figure of the previous one stays on screen.
-        <CostsData key={session.organization.id} organizationId={session.organization.id} organizationName={session.organization.name}>
-          {children}
-        </CostsData>
-      ) : (
-        <div className="mx-auto max-w-6xl px-8 py-10">
-          <div className="rounded-xl border bg-card px-6 py-10 text-center">
-            <Lock className="mx-auto size-6 text-muted-foreground" aria-hidden />
-            <h1 className="mt-3 text-lg font-semibold">{t("costs.adminOnly")}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">{t("costs.adminOnlyHint", { org: session.organization.name })}</p>
-            <Button asChild variant="outline" className="mt-5">
-              <Link href="/">{t("costs.backHome")}</Link>
-            </Button>
-          </div>
-        </div>
-      )}
+      {services.costs.scope ? <LiveScope>{children}</LiveScope> : <SessionScope>{children}</SessionScope>}
     </main>
+  );
+}
+
+/** Organization and admin check from the app session (mock, or the whole app on http). */
+function SessionScope({ children }: { children: ReactNode }) {
+  const { session } = useSession();
+  return (
+    <CostsGate organizationId={session.organization.id} organizationName={session.organization.name} canView={session.capabilities.includes("org.manage")}>
+      {children}
+    </CostsGate>
+  );
+}
+
+/** Only costs come from Org Brain: ask it which organization, and whether this user is its admin. */
+function LiveScope({ children }: { children: ReactNode }) {
+  const services = useServices();
+  const { data, error, loading, reload } = useLive(() => services.costs.scope!(), []);
+  if (loading && !data) return <LoadingState />;
+  if (!data) return <div className="mx-auto max-w-6xl px-8 py-10"><ErrorState error={error} onRetry={reload} /></div>;
+  return (
+    <CostsGate organizationId={data.organizationId} organizationName={data.organizationName} canView={data.canView}>
+      {children}
+    </CostsGate>
+  );
+}
+
+function CostsGate({ organizationId, organizationName, canView, children }: { organizationId: string; organizationName: string; canView: boolean; children: ReactNode }) {
+  const { t } = useI18n();
+  return canView ? (
+    // Keyed by organization: switching organization starts from nothing, so no figure of the previous one stays on screen.
+    <CostsData key={organizationId} organizationId={organizationId} organizationName={organizationName}>
+      {children}
+    </CostsData>
+  ) : (
+    <div className="mx-auto max-w-6xl px-8 py-10">
+      <div className="rounded-xl border bg-card px-6 py-10 text-center">
+        <Lock className="mx-auto size-6 text-muted-foreground" aria-hidden />
+        <h1 className="mt-3 text-lg font-semibold">{t("costs.adminOnly")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{t("costs.adminOnlyHint", { org: organizationName })}</p>
+        <Button asChild variant="outline" className="mt-5">
+          <Link href="/">{t("costs.backHome")}</Link>
+        </Button>
+      </div>
+    </div>
   );
 }
 

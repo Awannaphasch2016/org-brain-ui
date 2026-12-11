@@ -252,8 +252,22 @@ export interface AttentionService {
 }
 
 /** Admins only (`org.manage`): the ISO workflow cost dashboard's figures. Real data only: the mock answers with an empty report. */
+/** Who the Costs page is for, from Org Brain's own session (`GET /web/me`). */
+export interface CostScope {
+  organizationId: OrganizationId;
+  organizationName: string;
+  /** The org.manage capability: only admins may see costs. */
+  canView: boolean;
+}
+
 export interface CostService {
   get(organizationId: OrganizationId, range?: CostRange): Promise<CostReport>;
+  /**
+   * Present when costs come from Org Brain while the rest of the app is on the mock
+   * (NEXT_PUBLIC_WEWEBPLUS_HTTP_SERVICES=costs): the mock session's organization does
+   * not exist in Org Brain, so the page asks Org Brain which organization it is for.
+   */
+  scope?(): Promise<CostScope>;
 }
 
 export interface SystemService {
@@ -271,6 +285,8 @@ export interface LocalizationService {
 
 export interface WeWebPlusServices {
   adapter: "mock" | "http";
+  /** Services served by Org Brain while `adapter` is "mock" (see services/index.ts). */
+  live?: readonly "costs"[];
   projects: ProjectService;
   membership: MembershipService;
   invitations: InvitationService;

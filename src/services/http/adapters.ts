@@ -348,6 +348,15 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         const q = query.toString();
         return call("GET", `/web/orgs/${enc(orgId)}/costs${q ? `?${q}` : ""}`);
       },
+      scope: async () => {
+        const me = await call<{
+          organizations: { id: string; name: string }[];
+          activeOrganizationId: string;
+          capabilities: string[];
+        }>("GET", "/web/me");
+        const org = me.organizations.find((o) => o.id === me.activeOrganizationId);
+        return { organizationId: me.activeOrganizationId, organizationName: org?.name ?? "", canView: me.capabilities.includes("org.manage") };
+      },
     },
     system: {
       getConnectionState: () => connection,
