@@ -30,7 +30,7 @@ const discrepancies = [
     action: "Done (#21) in the mock. Org Brain's project-view run should also carry the session id, progress, last activity and error (web-api.md §2, proposed)." },
   { id: "D4", title: "No way to reply to the agent", ids: ["AR-06", "TR-AR-04", "TR-AR-11", "TR-TM-01", "TR-X-18"],
     slack: "Members reply in the thread: a typed answer to a question, an instruction after a reply without a card, \"continue\". While an approval card waits, a typed message is held and the person is told privately to use the card.",
-    web: "A conversation composer at the bottom of the current step (ReplyComposer), for members with run.reply. Enabled while the agent waits for an answer, replied without a card, or may have stopped, failed or stopped before starting; a reply continues the run (Slack's \"continue\"). While an approval card waits it is off with \"This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card.\"; while the agent works it is off with \"The agent is working. You can reply when it has finished or asks you something.\" Every reply can carry .md, .txt, .csv or .json files (UTF-8, at most 1 MB each and 5 per reply), shown as removable chips; anything else is refused before upload with a message naming the file and the reason. Sent replies show their files in the timeline. Enter sends, Shift+Enter adds a line; a reply needs text.",
+    web: "A conversation composer at the bottom of the current step (ReplyComposer), for members with run.reply. Enabled while the agent works (the message goes to the running agent, as in Slack: \"The agent is working. A message you send now goes to it while it works.\"), waits for an answer, replied without a card, or may have stopped, failed or stopped before starting; a reply continues the run (Slack's \"continue\"). While an approval card waits it is off with \"This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card.\" Every reply can carry .md, .txt, .csv or .json files (UTF-8, at most 1 MB each and 5 per reply), shown as removable chips; anything else is refused before upload with a message naming the file and the reason. Sent replies show their files in the timeline. Enter sends, Shift+Enter adds a line; a reply needs text.",
     proposal: "A conversation composer, gated by run.reply, that is enabled while an agent run is waiting or has replied without a card. While an approval card waits, the composer is disabled with the reason shown, instead of accepting a message and then holding it. That's the same rule, enforced before the person types rather than after.",
     action: "Done (#22) in the mock. ReplyService.send posts { text, files: { name, text }[] } to /web/projects/:id/replies (web-api.md §4)." },
   { id: "D5", title: "Setup is a different process", ids: ["SU-00", "SU-01", "SU-02", "SU-03", "SU-04", "SU-05", "SU-06", "SU-07", "SU-08", "SU-09", "SU-10", "SU-11", "SU-12", "SU-13"],
@@ -168,7 +168,7 @@ set("TR-HP-03", "mapped", C.review, "—", "\"You can approve this step.\" or \"
 set("TR-HP-04", "mapped", "Conversation timeline and stage tracker", "—", "The stage tracker shows the step; the agent-run status line under the conversation; question cards say \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\"", undefined, "No /help on the web (D10)");
 set("TR-HP-05", "mapped", "Project page (completed)", "—", "Banner: \"Nothing is waiting for anyone. The project is complete.\"", undefined, "No /help on the web (D10)");
 set("TR-HP-06", "mapped", "Home page", "—", "Home explains how to start a project; nothing is created", undefined, "No top-level mention on the web");
-set("TR-TM-01", "mapped", C.composer, "Type a message, Enter", "While a card waits: composer off with the reason; while the agent waits, replied or stopped: sent to the agent", undefined, "While the agent is working the composer is off (\"The agent is working. You can reply when it has finished or asks you something.\"); Slack passes such a message to the running agent. Logging in the decision log is server-side");
+set("TR-TM-01", "mapped", C.composer, "Type a message, Enter", "While the agent works: sent to the running agent (\"The agent is working. A message you send now goes to it while it works.\"); while it waits, replied or stopped: sent to the agent; while a card waits: composer off with the reason", undefined, "Logging in the decision log is server-side (#60)");
 
 // Refused actions
 set("TR-X-01", "missing", "New project button", "—", "Hidden, or disabled with the reason; the server refuses", "D7");
@@ -205,8 +205,8 @@ const stepRe = /^ST-([A-Z]+)-(\d\d)$/;
 const core = {
   "01": ["mapped", C.run, "—", "Stage active; the agent-run status line (\"<Step> running · stage k of n: …\", bar and elapsed time) and the streaming reply"],
   "02": ["mapped", `${C.status} and ${C.composer}`, "Reply in the composer with what is missing", "The agent's reply explaining why no card was opened; the composer is on"],
-  "03": ["partial", C.review, "Approve, Request revision, Reject", "Review card with the deliverable and verification", "D2"],
-  "04": ["partial", C.review, "—", "Card shows the reason; a new round follows", "D1"],
+  "03": ["mapped", C.review, "Approve, Request revision, Reject", "Review card with the deliverable and verification; Approve disabled while checks run, hidden when one fails, disabled while open items are due (D2)"],
+  "04": ["mapped", C.review, "—", "Card Revision requested with the reason; the agent restates it with a correction plan, then a new round card follows with changes since the last round (D1)"],
   "05": ["mapped", C.review, "—", "Card Approved with \"Recording the approval… <next> starts when it is recorded.\"; the step stays active"],
   "06": ["mapped", C.review, "—", "\"Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here.\" on the approved card, and a status line"],
   "07": ["mapped", C.review, "—", "Card Rejected; \"Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged.\"; the project stops"],
@@ -219,13 +219,14 @@ for (const s of slack.states) {
   const c = core[n];
   if (c && !(code === "PLN" && n === "07")) set(s.id, c[0], `${where(code)} → ${c[1]}`, c[2], c[3], c[4], STEPS[code].note);
 }
-set("ST-TOR-08", "missing", C.run, "Try again", "\"The first step did not start\" with Try again", "D3", "Slack recovers by a mention in the thread");
+set("ST-TOR-08", "mapped", `${where("TOR")} → ${C.run}`, "Try again, or a reply in the composer", "\"Terms of Reference stopped before doing any work: … Nothing was changed.\" with Try again (POST /runs/retry)", undefined, "Slack recovers by a mention in the thread; the web's reply in the composer does the same (#60)");
+set("ST-REV-01", "mapped", C.review, "Reply in the composer", "Card Revision requested with \"The revision request was recorded, but it did not reach the agent. Reply below to send it again.\"; a status line says the same; the composer hint says a reply sends it again", undefined, "A card state, not a step (#60)");
 set("ST-TOR-09", "mapped", `${where("TOR")} → ${C.question}`, "Choose an option or type the answer; Submit", "Question cards, grouped; Waiting on You lists them");
 set("ST-PLN-07", "mapped", `${where("PLN")} → ${C.question}`, "The assigned approver answers", "Question card assigned to one person", undefined, "See TR-X-20 for answers from someone else");
 set("ST-PLN-08", "mapped", `${where("PLN")} → ${C.review}`, "Reject draft (reason required)", "Card Draft rejected; \"The AI will draft the plan again.\" and a new round", undefined, "Slack posts nothing here and doesn't restart the planner (suspected gap on the Slack side); the web does what the decision intends");
-set("ST-BLD-08", "partial", `${where("BLD")} → ${C.review}`, "Wait, or decide on the card", "Verification list on the card; no \"reviewing build #N\" line", "D3");
+set("ST-BLD-08", "mapped", `${where("BLD")} → ${C.review}`, "Decide on the card", "\"No independent review ran on this build: the checks below are the agent's own.\" on the card (Review.independentReview = false)", undefined, "#60");
 set("ST-BLD-09", "mapped", `${where("BLD")} → ${C.run}`, "—", "\"Defect-fix build (round 2)\" on the run status line; tracker \"Build · round 2\"");
-set("ST-TST-08", "missing", `${where("TST")} → ${C.run}`, "—", "\"Waiting for browser verification, minute N of up to 30\"", "D3");
+set("ST-TST-08", "mapped", `${where("TST")} → ${C.run}`, "—", "\"Testing running · stage 3 of 4: Waiting for browser verification, minute N of up to 30\" on the run status line (progress.label)", undefined, "Org Brain sends the wait in progress.label (#60)");
 set("ST-TST-09", "mapped", `${where("TST")} → ${C.review}`, "—", "\"Approved with open defects; a fix build runs next.\" on the card; Testing shows needs review on the tracker");
 set("ST-UAT-08", "partial", `${where("UAT")} → ${C.question}`, "Type the walkthrough link and sign-in details", "Question card (free text)", undefined, "Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field");
 set("ST-ISS-08", "mapped", `${where("ISS")} → ${C.status}`, "—", "Status lines after Approve: \"GitHub issues created in <repo>: ISS-001 to ISS-006\", \"Hosting for `<id>`: UAT: Vercel preview deployments; release: Vercel production.\", \"Storage: Neon Postgres.\", \"A Neon database was created in <region>, with a production branch for production and a preview branch for the previews.\"", undefined, "The mock doesn't simulate the failure line (\"The build's GitHub issues were not created: …\"); a real failure arrives as a status message");
@@ -244,7 +245,7 @@ for (const t of slack.transitions) {
     "01>02": ["mapped", C.status, "message.created event", "The agent's reply; no status line; the composer is on"],
     "02>01": ["mapped", C.composer, "Reply to the agent, with files", "A new run starts; the agent answers"],
     "01>03": ["mapped", C.review, "review.updated event", "Review card appears; Waiting on You lists it for reviewers"],
-    "03>04": ["partial", C.review, "Request revision with a reason", "Card closed with the reason", "D1"],
+    "03>04": ["mapped", C.review, "Request revision with a reason", "Card Revision requested with the reason; the revision goes to the agent (if it can't, ST-REV-01)"],
     "04>03": ["mapped", C.review, "review.updated event", "A new round card, with changes since the last round highlighted"],
     "03>05": ["mapped", C.review, "Approve", "Card Approved"],
     "05>06": ["mapped", C.review, "stage.updated event", "\"Recording blocked: <reason>\" on the card; nothing starts"],
@@ -254,17 +255,17 @@ for (const t of slack.transitions) {
   else if ((a && a[2] === "05") || /^(SU-13|ST-ISS-08)$/.test(t.from))
     set(t.id, "mapped", `${W} → stage tracker`, "stage.updated event", "Once the approval is recorded, the stage becomes active and its run starts");
 }
-set("TR-TOR-10", "missing", C.run, "—", "\"The first step did not start\" with Try again", "D3");
-set("TR-TOR-11", "missing", C.run, "Try again", "The run starts", "D3");
+set("TR-TOR-10", "mapped", C.run, "run.updated event (state failed, reason workflow_unknown)", "\"Terms of Reference stopped before doing any work: … Nothing was changed.\" with Try again");
+set("TR-TOR-11", "mapped", C.run, "Try again, or a reply in the composer", "\"Terms of Reference started.\"; the run starts");
 set("TR-TOR-12", "mapped", C.question, "question.updated event", "Question card appears");
 set("TR-TOR-13", "mapped", C.question, "Choose an option or type the answer; Submit", "Card shows the answer; the run continues");
 set("TR-PLN-09", "mapped", "Reject draft dialog", "Reject draft (reason required)", "Card Draft rejected; a new draft round follows", undefined, "Slack doesn't restart the planner (suspected gap); the web does");
 set("TR-PLN-10", "mapped", C.question, "question.updated event", "Question card assigned to the pinned approver");
 set("TR-PLN-11", "mapped", C.question, "The assigned approver submits", "Card shows the answer; the run continues");
-set("TR-BLD-10", "partial", C.review, "review.updated event", "Card without a review line; no follow-up review message", "D3");
+set("TR-BLD-10", "mapped", C.review, "review.updated event", "Card shows \"No independent review ran on this build: the checks below are the agent's own.\"");
 set("TR-BLD-11", "mapped", C.review, "review.updated event", "Build card, round 2, with the fix listed under changes since the last round");
-set("TR-TST-10", "missing", C.run, "run.updated event", "\"Waiting for browser verification\"", "D3");
-set("TR-TST-11", "missing", C.review, "review.updated event", "Card shows the verification result, or that it was still running", "D3");
+set("TR-TST-10", "mapped", C.run, "run.updated event", "Run status line \"… Waiting for browser verification, minute N of up to 30\" (progress.label)");
+set("TR-TST-11", "mapped", C.review, "review.updated event", "Testing card appears with the verification result; a check still running shows \"Checks running (x of y)\"");
 set("TR-TST-12", "mapped", C.review, "Approve with open defects", "\"Approved with open defects; a fix build runs next.\"");
 set("TR-TST-13", "mapped", "Stage tracker", "stage.updated event", "Build active again (\"Build · round 2\"), Testing needs review");
 set("TR-ISS-10", "mapped", `${where("ISS")} → ${C.status}`, "Approve on the Feature-issue plan card", "Status lines: GitHub issues created, hosting, storage and the Neon database; then Build starts");

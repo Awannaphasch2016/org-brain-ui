@@ -75,6 +75,8 @@ type WireRun = {
   since?: string;
   lastActivityAt?: string;
   error?: string;
+  /** Why a failed run failed; "workflow_unknown" means it stopped before doing any work (TR-AR-12). */
+  reason?: string;
 };
 
 /** Org Brain's run states (org-brain #438) → the web's AgentRunStatus. */
@@ -94,7 +96,11 @@ function toAgentRun(projectId: ProjectId, run: WireRun): AgentRun {
     id: run.sessionId ?? `${projectId}:${run.step}:${startedAt}`,
     projectId,
     step: run.step,
-    status: run.status ?? RUN_STATES[run.state ?? ""] ?? "finished",
+    status:
+      run.status ??
+      (run.reason === "workflow_unknown" ? "stopped_before_start" : undefined) ??
+      RUN_STATES[run.state ?? ""] ??
+      "finished",
     progress: run.progress,
     startedAt,
     lastActivityAt: run.lastActivityAt ?? startedAt,

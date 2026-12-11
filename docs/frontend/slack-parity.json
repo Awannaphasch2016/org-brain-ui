@@ -11,14 +11,14 @@
     },
     "counts": {
       "states": {
-        "mapped": 87,
-        "partial": 30,
-        "missing": 12
+        "mapped": 111,
+        "partial": 9,
+        "missing": 9
       },
       "transitions": {
-        "partial": 19,
-        "mapped": 154,
-        "missing": 29,
+        "partial": 8,
+        "mapped": 169,
+        "missing": 25,
         "server-only": 1
       }
     }
@@ -91,7 +91,7 @@
         "TR-X-18"
       ],
       "slack": "Members reply in the thread: a typed answer to a question, an instruction after a reply without a card, \"continue\". While an approval card waits, a typed message is held and the person is told privately to use the card.",
-      "web": "A conversation composer at the bottom of the current step (ReplyComposer), for members with run.reply. Enabled while the agent waits for an answer, replied without a card, or may have stopped, failed or stopped before starting; a reply continues the run (Slack's \"continue\"). While an approval card waits it is off with \"This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card.\"; while the agent works it is off with \"The agent is working. You can reply when it has finished or asks you something.\" Every reply can carry .md, .txt, .csv or .json files (UTF-8, at most 1 MB each and 5 per reply), shown as removable chips; anything else is refused before upload with a message naming the file and the reason. Sent replies show their files in the timeline. Enter sends, Shift+Enter adds a line; a reply needs text.",
+      "web": "A conversation composer at the bottom of the current step (ReplyComposer), for members with run.reply. Enabled while the agent works (the message goes to the running agent, as in Slack: \"The agent is working. A message you send now goes to it while it works.\"), waits for an answer, replied without a card, or may have stopped, failed or stopped before starting; a reply continues the run (Slack's \"continue\"). While an approval card waits it is off with \"This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card.\" Every reply can carry .md, .txt, .csv or .json files (UTF-8, at most 1 MB each and 5 per reply), shown as removable chips; anything else is refused before upload with a message naming the file and the reason. Sent replies show their files in the timeline. Enter sends, Shift+Enter adds a line; a reply needs text.",
       "proposal": "A conversation composer, gated by run.reply, that is enabled while an agent run is waiting or has replied without a card. While an approval card waits, the composer is disabled with the reason shown, instead of accepting a message and then holding it. That's the same rule, enforced before the person types rather than after.",
       "action": "Done (#22) in the mock. ReplyService.send posts { text, files: { name, text }[] } to /web/projects/:id/replies (web-api.md §4)."
     },
@@ -794,22 +794,20 @@
       "id": "ST-TOR-03",
       "name": "TOR card",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage TOR (/projects/:id/stages/tor) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Approve, Request revision, Reject",
-        "feedback": "Review card with the deliverable and verification",
-        "discrepancy": "D2"
+        "feedback": "Review card with the deliverable and verification; Approve disabled while checks run, hidden when one fails, disabled while open items are due (D2)"
       }
     },
     {
       "id": "ST-TOR-04",
       "name": "TOR revision requested",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage TOR (/projects/:id/stages/tor) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card shows the reason; a new round follows",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the agent restates it with a correction plan, then a new round card follows with changes since the last round (D1)"
       }
     },
     {
@@ -866,22 +864,20 @@
       "id": "ST-PLN-03",
       "name": "Project plan card",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Approve, Request revision, Reject",
-        "feedback": "Review card with the deliverable and verification",
-        "discrepancy": "D2"
+        "feedback": "Review card with the deliverable and verification; Approve disabled while checks run, hidden when one fails, disabled while open items are due (D2)"
       }
     },
     {
       "id": "ST-PLN-04",
       "name": "Project plan revision requested",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card shows the reason; a new round follows",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the agent restates it with a correction plan, then a new round card follows with changes since the last round (D1)"
       }
     },
     {
@@ -928,22 +924,20 @@
       "id": "ST-SRS-03",
       "name": "Requirements (SRS) card",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Approve, Request revision, Reject",
-        "feedback": "Review card with the deliverable and verification",
-        "discrepancy": "D2"
+        "feedback": "Review card with the deliverable and verification; Approve disabled while checks run, hidden when one fails, disabled while open items are due (D2)"
       }
     },
     {
       "id": "ST-SRS-04",
       "name": "Requirements (SRS) revision requested",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card shows the reason; a new round follows",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the agent restates it with a correction plan, then a new round card follows with changes since the last round (D1)"
       }
     },
     {
@@ -1000,22 +994,20 @@
       "id": "ST-ARC-03",
       "name": "Architecture card",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Approve, Request revision, Reject",
-        "feedback": "Review card with the deliverable and verification",
-        "discrepancy": "D2"
+        "feedback": "Review card with the deliverable and verification; Approve disabled while checks run, hidden when one fails, disabled while open items are due (D2)"
       }
     },
     {
       "id": "ST-ARC-04",
       "name": "Architecture revision requested",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card shows the reason; a new round follows",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the agent restates it with a correction plan, then a new round card follows with changes since the last round (D1)"
       }
     },
     {
@@ -1072,22 +1064,20 @@
       "id": "ST-ISS-03",
       "name": "Feature-issue plan card",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Approve, Request revision, Reject",
-        "feedback": "Review card with the deliverable and verification",
-        "discrepancy": "D2"
+        "feedback": "Review card with the deliverable and verification; Approve disabled while checks run, hidden when one fails, disabled while open items are due (D2)"
       }
     },
     {
       "id": "ST-ISS-04",
       "name": "Feature-issue plan revision requested",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card shows the reason; a new round follows",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the agent restates it with a correction plan, then a new round card follows with changes since the last round (D1)"
       }
     },
     {
@@ -1144,22 +1134,20 @@
       "id": "ST-BLD-03",
       "name": "Build card",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Approve, Request revision, Reject",
-        "feedback": "Review card with the deliverable and verification",
-        "discrepancy": "D2"
+        "feedback": "Review card with the deliverable and verification; Approve disabled while checks run, hidden when one fails, disabled while open items are due (D2)"
       }
     },
     {
       "id": "ST-BLD-04",
       "name": "Build revision requested",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card shows the reason; a new round follows",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the agent restates it with a correction plan, then a new round card follows with changes since the last round (D1)"
       }
     },
     {
@@ -1216,22 +1204,20 @@
       "id": "ST-TST-03",
       "name": "Testing card",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Approve, Request revision, Reject",
-        "feedback": "Review card with the deliverable and verification",
-        "discrepancy": "D2"
+        "feedback": "Review card with the deliverable and verification; Approve disabled while checks run, hidden when one fails, disabled while open items are due (D2)"
       }
     },
     {
       "id": "ST-TST-04",
       "name": "Testing revision requested",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card shows the reason; a new round follows",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the agent restates it with a correction plan, then a new round card follows with changes since the last round (D1)"
       }
     },
     {
@@ -1288,22 +1274,20 @@
       "id": "ST-UAT-03",
       "name": "User acceptance (UAT) card",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Approve, Request revision, Reject",
-        "feedback": "Review card with the deliverable and verification",
-        "discrepancy": "D2"
+        "feedback": "Review card with the deliverable and verification; Approve disabled while checks run, hidden when one fails, disabled while open items are due (D2)"
       }
     },
     {
       "id": "ST-UAT-04",
       "name": "User acceptance (UAT) revision requested",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card shows the reason; a new round follows",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the agent restates it with a correction plan, then a new round card follows with changes since the last round (D1)"
       }
     },
     {
@@ -1360,22 +1344,20 @@
       "id": "ST-REL-03",
       "name": "Release card",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Release (/projects/:id/stages/rel) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Approve, Request revision, Reject",
-        "feedback": "Review card with the deliverable and verification",
-        "discrepancy": "D2"
+        "feedback": "Review card with the deliverable and verification; Approve disabled while checks run, hidden when one fails, disabled while open items are due (D2)"
       }
     },
     {
       "id": "ST-REL-04",
       "name": "Release revision requested",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Release (/projects/:id/stages/rel) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card shows the reason; a new round follows",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the agent restates it with a correction plan, then a new round card follows with changes since the last round (D1)"
       }
     },
     {
@@ -1432,22 +1414,20 @@
       "id": "ST-CLS-03",
       "name": "Closure card",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Closure (/projects/:id/stages/cls) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Approve, Request revision, Reject",
-        "feedback": "Review card with the deliverable and verification",
-        "discrepancy": "D2"
+        "feedback": "Review card with the deliverable and verification; Approve disabled while checks run, hidden when one fails, disabled while open items are due (D2)"
       }
     },
     {
       "id": "ST-CLS-04",
       "name": "Closure revision requested",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Closure (/projects/:id/stages/cls) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card shows the reason; a new round follows",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the agent restates it with a correction plan, then a new round card follows with changes since the last round (D1)"
       }
     },
     {
@@ -1484,12 +1464,11 @@
       "id": "ST-TOR-08",
       "name": "TOR did not start",
       "web": {
-        "status": "missing",
-        "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
-        "interaction": "Try again",
-        "feedback": "\"The first step did not start\" with Try again",
-        "discrepancy": "D3",
-        "reason": "Slack recovers by a mention in the thread"
+        "status": "mapped",
+        "element": "Stage TOR (/projects/:id/stages/tor) → Conversation timeline → agent-run status line (run-status-line.tsx)",
+        "interaction": "Try again, or a reply in the composer",
+        "feedback": "\"Terms of Reference stopped before doing any work: … Nothing was changed.\" with Try again (POST /runs/retry)",
+        "reason": "Slack recovers by a mention in the thread; the web's reply in the composer does the same (#60)"
       }
     },
     {
@@ -1539,11 +1518,11 @@
       "id": "ST-BLD-08",
       "name": "Fallback review",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
-        "interaction": "Wait, or decide on the card",
-        "feedback": "Verification list on the card; no \"reviewing build #N\" line",
-        "discrepancy": "D3"
+        "interaction": "Decide on the card",
+        "feedback": "\"No independent review ran on this build: the checks below are the agent's own.\" on the card (Review.independentReview = false)",
+        "reason": "#60"
       }
     },
     {
@@ -1560,11 +1539,11 @@
       "id": "ST-TST-08",
       "name": "Waiting for browser verification",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Testing (/projects/:id/stages/tst) → Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
-        "feedback": "\"Waiting for browser verification, minute N of up to 30\"",
-        "discrepancy": "D3"
+        "feedback": "\"Testing running · stage 3 of 4: Waiting for browser verification, minute N of up to 30\" on the run status line (progress.label)",
+        "reason": "Org Brain sends the wait in progress.label (#60)"
       }
     },
     {
@@ -1614,12 +1593,11 @@
       "id": "ST-REV-01",
       "name": "Revision not delivered",
       "web": {
-        "status": "missing",
-        "element": "—",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D9",
-        "reason": "No web stage for this step (ISO-1, D9)"
+        "status": "mapped",
+        "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
+        "interaction": "Reply in the composer",
+        "feedback": "Card Revision requested with \"The revision request was recorded, but it did not reach the agent. Reply below to send it again.\"; a status line says the same; the composer hint says a reply sends it again",
+        "reason": "A card state, not a step (#60)"
       }
     },
     {
@@ -3059,11 +3037,10 @@
       "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
       "fail": "ST-REV-01",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage TOR (/projects/:id/stages/tor) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Request revision with a reason",
-        "feedback": "Card closed with the reason",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the revision goes to the agent (if it can't, ST-REV-01)"
       }
     },
     {
@@ -3197,11 +3174,10 @@
       "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
       "fail": "ST-REV-01",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Request revision with a reason",
-        "feedback": "Card closed with the reason",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the revision goes to the agent (if it can't, ST-REV-01)"
       }
     },
     {
@@ -3320,11 +3296,10 @@
       "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
       "fail": "ST-REV-01",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Request revision with a reason",
-        "feedback": "Card closed with the reason",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the revision goes to the agent (if it can't, ST-REV-01)"
       }
     },
     {
@@ -3458,11 +3433,10 @@
       "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
       "fail": "ST-REV-01",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Request revision with a reason",
-        "feedback": "Card closed with the reason",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the revision goes to the agent (if it can't, ST-REV-01)"
       }
     },
     {
@@ -3596,11 +3570,10 @@
       "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
       "fail": "ST-REV-01",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Request revision with a reason",
-        "feedback": "Card closed with the reason",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the revision goes to the agent (if it can't, ST-REV-01)"
       }
     },
     {
@@ -3734,11 +3707,10 @@
       "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
       "fail": "ST-REV-01",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Request revision with a reason",
-        "feedback": "Card closed with the reason",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the revision goes to the agent (if it can't, ST-REV-01)"
       }
     },
     {
@@ -3872,11 +3844,10 @@
       "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
       "fail": "ST-REV-01",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Request revision with a reason",
-        "feedback": "Card closed with the reason",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the revision goes to the agent (if it can't, ST-REV-01)"
       }
     },
     {
@@ -4010,11 +3981,10 @@
       "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
       "fail": "ST-REV-01",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Request revision with a reason",
-        "feedback": "Card closed with the reason",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the revision goes to the agent (if it can't, ST-REV-01)"
       }
     },
     {
@@ -4148,11 +4118,10 @@
       "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
       "fail": "ST-REV-01",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Release (/projects/:id/stages/rel) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Request revision with a reason",
-        "feedback": "Card closed with the reason",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the revision goes to the agent (if it can't, ST-REV-01)"
       }
     },
     {
@@ -4286,11 +4255,10 @@
       "effects": "Signed decision comment; card closed; decision logged; revision sent to the step's agent",
       "fail": "ST-REV-01",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Closure (/projects/:id/stages/cls) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Request revision with a reason",
-        "feedback": "Card closed with the reason",
-        "discrepancy": "D1"
+        "feedback": "Card Revision requested with the reason; the revision goes to the agent (if it can't, ST-REV-01)"
       }
     },
     {
@@ -4361,11 +4329,10 @@
       "trigger": "The TOR agent's session cannot be started",
       "actor": "System",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
-        "interaction": "—",
-        "feedback": "\"The first step did not start\" with Try again",
-        "discrepancy": "D3"
+        "interaction": "run.updated event (state failed, reason workflow_unknown)",
+        "feedback": "\"Terms of Reference stopped before doing any work: … Nothing was changed.\" with Try again"
       }
     },
     {
@@ -4376,11 +4343,10 @@
       "trigger": "A mention in the thread",
       "actor": "Project member (thread.reply)",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
-        "interaction": "Try again",
-        "feedback": "The run starts",
-        "discrepancy": "D3"
+        "interaction": "Try again, or a reply in the composer",
+        "feedback": "\"Terms of Reference started.\"; the run starts"
       }
     },
     {
@@ -4479,11 +4445,10 @@
       "trigger": "The card was posted without an independent review",
       "actor": "Reviewer agent",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "review.updated event",
-        "feedback": "Card without a review line; no follow-up review message",
-        "discrepancy": "D3"
+        "feedback": "Card shows \"No independent review ran on this build: the checks below are the agent's own.\""
       }
     },
     {
@@ -4508,11 +4473,10 @@
       "trigger": "The tests are written and run; the pull request waits for browser verification",
       "actor": "Agent",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "run.updated event",
-        "feedback": "\"Waiting for browser verification\"",
-        "discrepancy": "D3"
+        "feedback": "Run status line \"… Waiting for browser verification, minute N of up to 30\" (progress.label)"
       }
     },
     {
@@ -4524,11 +4488,10 @@
       "actor": "Agent",
       "effects": "The card shows the verification result, or that it was still running",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "review.updated event",
-        "feedback": "Card shows the verification result, or that it was still running",
-        "discrepancy": "D3"
+        "feedback": "Testing card appears with the verification result; a check still running shows \"Checks running (x of y)\""
       }
     },
     {
@@ -4723,8 +4686,8 @@
         "status": "mapped",
         "element": "Conversation composer (reply-composer.tsx)",
         "interaction": "Type a message, Enter",
-        "feedback": "While a card waits: composer off with the reason; while the agent waits, replied or stopped: sent to the agent",
-        "reason": "While the agent is working the composer is off (\"The agent is working. You can reply when it has finished or asks you something.\"); Slack passes such a message to the running agent. Logging in the decision log is server-side"
+        "feedback": "While the agent works: sent to the running agent (\"The agent is working. A message you send now goes to it while it works.\"); while it waits, replied or stopped: sent to the agent; while a card waits: composer off with the reason",
+        "reason": "Logging in the decision log is server-side (#60)"
       }
     },
     {

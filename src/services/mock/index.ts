@@ -4,7 +4,7 @@
 import type { WeWebPlusServices } from "../contracts";
 import { createMockServices, simulateOutage } from "./adapters";
 import { getDb, registerSeed, resetDb } from "./db";
-import { blockNextRecording, openDefectsOnNextTesting, failNextChecks, failNextFinalization, forceRunState, raceNextDecision, replaceCard, simulateFailure, startEngine } from "./engine";
+import { blockNextRecording, openDefectsOnNextTesting, failNextRevisionDelivery, skipNextIndependentReview, failNextChecks, failNextFinalization, forceRunState, raceNextDecision, replaceCard, simulateFailure, startEngine } from "./engine";
 import { createSeed } from "./seed";
 
 export function initMockBackend(): WeWebPlusServices {
@@ -29,6 +29,8 @@ export function initMockBackend(): WeWebPlusServices {
       //   __wewebplus.stopRunBeforeStart(id)       the step's run stopped before doing any work (Try again)
       //   __wewebplus.blockNextRecording(id, reason?)  the next approval's recording is blocked (D11; no retry)
       //   __wewebplus.openDefectsOnNextTesting(id)  the next Testing report has an open major defect (D12 loop)
+      //   __wewebplus.failNextRevisionDelivery(id)  the next Request revision does not reach the agent (ST-REV-01)
+      //   __wewebplus.skipNextIndependentReview(id)  the next Build card is posted without the independent review (ST-BLD-08)
       //   __wewebplus.services                     the mock service adapters (test scripting)
       (window as unknown as { __wewebplus: unknown }).__wewebplus = {
         reset: resetDb,
@@ -43,6 +45,8 @@ export function initMockBackend(): WeWebPlusServices {
         stopRunBeforeStart: (id: string) => forceRunState(id, "stopped_before_start"),
         blockNextRecording,
         openDefectsOnNextTesting,
+        failNextRevisionDelivery,
+        skipNextIndependentReview,
         services,
       };
     }

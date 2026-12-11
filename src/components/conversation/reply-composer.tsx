@@ -109,11 +109,12 @@ export function FileChips({
 
 /**
  * The conversation composer at the bottom of the current step (D4). Members
- * with `run.reply` only. Enabled while the agent waits for an answer, replied
- * without a card, or may have stopped / failed (a reply continues it). Off,
- * with the reason, while an approval card waits or the agent is working.
+ * with `run.reply` only. Enabled while the agent works (the message goes to the
+ * running agent, as in Slack: TR-TM-01), waits for an answer, replied without a
+ * card, or may have stopped / failed (a reply continues it). Off, with the
+ * reason, only while an approval card waits.
  */
-export function ReplyComposer({ state, run }: { state: ReplyState; run: AgentRun | null }) {
+export function ReplyComposer({ state, run, undelivered }: { state: ReplyState; run: AgentRun | null; undelivered?: boolean }) {
   const { t } = useI18n();
   const services = useServices();
   const ws = useWorkspace();
@@ -129,7 +130,7 @@ export function ReplyComposer({ state, run }: { state: ReplyState; run: AgentRun
 
   if (!can("run.reply")) return null;
 
-  const disabled = state !== "open" || sending;
+  const disabled = state === "card" || sending;
 
   const updateFiles = (next: ReplyFileInput[]) => {
     filesRef.current = next;
@@ -186,8 +187,9 @@ export function ReplyComposer({ state, run }: { state: ReplyState; run: AgentRun
     }
   };
 
-  const hint =
-    run?.status === "waiting_for_answer"
+  const hint = undelivered
+    ? t("reply.hintRevisionNotDelivered")
+    : run?.status === "waiting_for_answer"
       ? t("reply.hintWaiting")
       : run && ["may_have_stopped", "failed", "stopped_before_start"].includes(run.status)
         ? t("reply.hintStopped")

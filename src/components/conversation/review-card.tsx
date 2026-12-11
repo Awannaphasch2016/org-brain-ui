@@ -318,6 +318,18 @@ export function ReviewCard({ review: r }: { review: Review }) {
           </ul>
         </div>
 
+        {r.independentReview === false && (
+          <p className="text-xs text-muted-foreground" data-testid="no-independent-review">
+            {t("review.noIndependentReview")}
+          </p>
+        )}
+
+        {r.revisionNotDelivered && (
+          <p className="rounded-md border border-warning/25 bg-warning-soft px-3 py-2 text-sm" role="status" data-testid="revision-not-delivered">
+            {t("review.revisionNotDelivered")}
+          </p>
+        )}
+
         {r.openItems.length > 0 && (
           <div className="rounded-md border border-warning/25 bg-warning-soft p-3">
             <h4 className="text-xs font-semibold text-warning">{t("review.openItems")}</h4>

@@ -542,6 +542,13 @@ export interface Review {
   autoFixesLeft?: number;
   /** Project plan card only: Reject draft is offered in place of Reject (as in Slack). */
   allowsRejectDraft?: boolean;
+  /**
+   * Request revision was recorded but the revision did not reach the step's agent
+   * (ST-REV-01). A reply in the composer sends it again.
+   */
+  revisionNotDelivered?: boolean;
+  /** Build card only: false when the card was posted without the independent review (ST-BLD-08). */
+  independentReview?: boolean;
   /** Changes since previous round, highlighted during re-review. */
   changesSinceLastRound: string[];
   changedDocumentIds: DocumentId[];

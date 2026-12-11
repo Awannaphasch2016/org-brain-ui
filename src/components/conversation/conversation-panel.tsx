@@ -153,7 +153,7 @@ export function ConversationPanel() {
           {t("conversation.newMessages")}
         </button>
       )}
-      {currentStep && !recording && data && run !== undefined && <ReplyComposer state={replyState(run, data, ws.stage, streaming)} run={run} />}
+      {currentStep && !recording && data && run !== undefined && <ReplyComposer state={replyState(run, data, ws.stage, streaming)} run={run} undelivered={Object.values(data.reviews).some((r) => r.stage === ws.stage && r.revisionNotDelivered)} />}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
