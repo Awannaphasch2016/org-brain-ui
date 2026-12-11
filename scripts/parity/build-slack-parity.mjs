@@ -173,7 +173,7 @@ const TRSU = {
   "TR-SU-07": [C.wizard, "Choose the workflow", "The card shows the choice"],
   "TR-SU-08": [C.wizard, "Next with ISO chosen", "\"Workflow: ISO. It has 10 approval steps.\"; the TOR step follows"],
   "TR-SU-09": [C.wizard, "Use this text, or upload one .md/.txt file", "TOR received: title, source and first lines"],
-  "TR-SU-10": [C.wizard, "Upload a refused file (not .md/.txt, several, over 1 MB)", "The reason; nothing is kept"],
+  "TR-SU-10": [C.wizard, "Upload a refused file (not .md/.txt, several, over 1 MB, not UTF-8)", "The reason; nothing is kept"],
   "TR-SU-11": [C.wizard, "Clear and give another", "Back to the empty TOR step"],
   "TR-SU-12": [C.wizard, "Next", "The TOR is used; the name will come from its title"],
   "TR-SU-13": [C.wizard, "Approvals on a member", "The member's approvals dialog with role-limited ticks"],

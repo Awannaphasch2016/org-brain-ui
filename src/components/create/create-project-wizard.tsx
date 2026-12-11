@@ -81,7 +81,21 @@ const STEPS = [
 ] as const;
 const MAX_NAME = 80;
 
-type TorRefusal = "file_type" | "file_size" | "file_count";
+type TorRefusal = "file_type" | "file_size" | "file_count" | "file_encoding";
+
+/** Size for people: bytes below 1 KB, else whole KB. */
+function formatBytes(n: number) {
+  return n < 1024 ? `${n} B` : `${Math.round(n / 1024)} KB`;
+}
+
+/** Reads a file as UTF-8 text; null when it isn't valid UTF-8 (TR-SU-10, #77). */
+async function readUtf8(file: File): Promise<string | null> {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
 
 export function CreateProjectWizard() {
   const { session } = useSession();
@@ -156,6 +170,8 @@ function CreateProjectWizardForm() {
   const [nameNotice, setNameNotice] = useState<string>();
   const [creating, setCreating] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // While the name is being changed, Create waits for Save or Cancel.
+  const [renaming, setRenaming] = useState(false);
   const [done, setDone] = useState(false);
   const { data: projects } = useLive<ProjectSummary[]>(
     () => services.projects.list(),
@@ -374,6 +390,8 @@ function CreateProjectWizardForm() {
               creating={creating}
               failed={failed}
               notice={nameNotice}
+              renaming={renaming}
+              setRenaming={setRenaming}
             />
           )}
 
@@ -411,6 +429,7 @@ function CreateProjectWizardForm() {
                 onClick={create}
                 disabled={
                   creating ||
+                  renaming ||
                   !projectName.trim() ||
                   projectName.length > MAX_NAME
                 }
@@ -613,7 +632,8 @@ function TorStep({
     if (!TOR_EXTENSIONS.some((ext) => file.name.toLowerCase().endsWith(ext)))
       return setRefusal("file_type");
     if (file.size > TOR_MAX_BYTES) return setRefusal("file_size");
-    const text = await file.text();
+    const text = await readUtf8(file);
+    if (text === null) return setRefusal("file_encoding");
     if (!text.trim()) return setRefusal("file_type");
     setTor({ text, fileName: file.name });
   };
@@ -642,9 +662,7 @@ function TorStep({
                 ? t("create.torFromFile", { name: tor.fileName })
                 : t("create.torPasted")}{" "}
               ·{" "}
-              {t("create.torSize", {
-                kb: Math.max(1, Math.round(new Blob([tor.text]).size / 1024)),
-              })}
+              {formatBytes(new Blob([tor.text]).size)}
             </div>
             <pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-muted p-3 font-sans text-xs text-muted-foreground">
               {preview}
@@ -979,10 +997,12 @@ function CreateStep(props: {
   creating: boolean;
   failed: string | null;
   notice?: string;
+  renaming: boolean;
+  setRenaming: (v: boolean) => void;
 }) {
   const { t } = useI18n();
   const id = useId();
-  const [renaming, setRenaming] = useState(false);
+  const { renaming, setRenaming } = props;
   const [draft, setDraft] = useState(props.name);
   const draftError = !draft.trim()
     ? t("create.errorName")
