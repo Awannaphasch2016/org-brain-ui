@@ -4,9 +4,9 @@ import { useId, useState } from "react";
 import { useI18n } from "@/i18n";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ArchSwatch, BasisBadge, Card, Empty, Segmented, useCosts } from "./costs-shell";
-import { archName } from "./overview";
-import { ARCHITECTURES, money, number } from "./format";
+import { BasisBadge, Card, Empty, Segmented, useCosts } from "./costs-shell";
+import { completeRunStats } from "./overview";
+import { money, number } from "./format";
 
 type Baseline = "mean" | "median" | "p90";
 
@@ -23,7 +23,8 @@ export function BudgetSimulator() {
   const [baseline, setBaseline] = useState<Baseline>("p90");
   const amount = Number(budget);
   const valid = budget.trim() !== "" && Number.isFinite(amount) && amount > 0;
-  const stats = new Map(report.architectures.map((row) => [row.architecture, row]));
+  const stats = completeRunStats(report);
+  const perRun = stats ? stats[baseline] : 0;
 
   return (
     <Card title={t("costs.budget.title")} description={t("costs.budget.description")}>
@@ -57,37 +58,26 @@ export function BudgetSimulator() {
         </div>
       </div>
 
-      <div className="mt-2 grid gap-4 md:grid-cols-2">
-        {ARCHITECTURES.map((arch) => {
-          const row = stats.get(arch);
-          const perRun = row ? row[baseline] : 0;
-          return (
-            <div key={arch} className="rounded-xl border p-4" aria-live="polite">
-              <p className="flex items-center gap-2 text-sm font-semibold">
-                <ArchSwatch arch={arch} />
-                {archName(t, arch)}
-              </p>
-              {!row ? (
-                <div className="mt-3">
-                  <Empty title={t("costs.budget.noStats")} hint={t("costs.budget.noStatsHint")} />
-                </div>
-              ) : (
-                <>
-                  <p className="mt-3 text-xs font-medium text-muted-foreground">{t("costs.budget.runsPerMonth")}</p>
-                  <p className="mt-1 text-[28px] leading-8 font-semibold tracking-tight tabular-nums">{valid && perRun > 0 ? number(Math.floor(amount / perRun)) : "—"}</p>
-                  <p className="mt-2 text-xs text-muted-foreground">{t("costs.budget.perRun", { baseline: t(`costs.budget.baselines.${baseline}`), cost: money(perRun) })}</p>
-                  {baseline !== "mean" && valid && row.mean > 0 && (
-                    <p className="mt-1 text-xs text-muted-foreground">{t("costs.budget.atMean", { cost: money(row.mean), runs: number(Math.floor(amount / row.mean)) })}</p>
-                  )}
-                  <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                    {t("costs.budget.basedOn", { n: row.n })}
-                    <BasisBadge basis={row.basis} />
-                  </p>
-                </>
-              )}
-            </div>
-          );
-        })}
+      <div className="mt-2 rounded-xl border p-4" aria-live="polite">
+        <p className="text-sm font-semibold">{report.organization.name}</p>
+        {!stats ? (
+          <div className="mt-3">
+            <Empty title={t("costs.budget.noStats")} hint={t("costs.budget.noStatsHint")} />
+          </div>
+        ) : (
+          <>
+            <p className="mt-3 text-xs font-medium text-muted-foreground">{t("costs.budget.runsPerMonth")}</p>
+            <p className="mt-1 text-[28px] leading-8 font-semibold tracking-tight tabular-nums">{valid && perRun > 0 ? number(Math.floor(amount / perRun)) : "—"}</p>
+            <p className="mt-2 text-xs text-muted-foreground">{t("costs.budget.perRun", { baseline: t(`costs.budget.baselines.${baseline}`), cost: money(perRun) })}</p>
+            {baseline !== "mean" && valid && stats.mean > 0 && (
+              <p className="mt-1 text-xs text-muted-foreground">{t("costs.budget.atMean", { cost: money(stats.mean), runs: number(Math.floor(amount / stats.mean)) })}</p>
+            )}
+            <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+              {t("costs.budget.basedOn", { n: stats.n })}
+              <BasisBadge basis={stats.basis} />
+            </p>
+          </>
+        )}
       </div>
       <p className="mt-4 text-xs text-muted-foreground">{t("costs.budget.note")}</p>
     </Card>

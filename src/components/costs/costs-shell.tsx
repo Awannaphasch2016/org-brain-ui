@@ -3,7 +3,8 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Calculator, ChartColumn, Info, LayoutDashboard, Lock } from "lucide-react";
+import { ChartColumn, Info, Lock } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { CostBasis, CostReport } from "@/domain/types";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
@@ -28,80 +29,68 @@ export function useCosts() {
 }
 
 const PAGES = [
-  { href: "/costs", key: "overview", Icon: LayoutDashboard },
-  { href: "/costs/execution", key: "execution", Icon: ChartColumn },
-  { href: "/costs/budget", key: "budget", Icon: Calculator },
+  { href: "/costs", key: "overview" },
+  { href: "/costs/execution", key: "execution" },
+  { href: "/costs/budget", key: "budget" },
 ] as const;
 
 /**
- * The admin-only Costs area: its three pages, the time range they share, and
- * the note on where the figures come from. Real data only: when nothing is
- * recorded, every card shows an empty state, never sample numbers.
+ * The admin-only Costs page of the signed-in organization: one page with
+ * three tabs (Overview, By step, Budget) in the normal app shell, the time
+ * range they share, and a one-line note on what is counted. The server
+ * refuses anyone who is not an admin of the organization; the page only
+ * mirrors that check so a member sees why instead of an error.
  */
 export function CostsShell({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const { session } = useSession();
-  const pathname = usePathname();
   const isAdmin = session.capabilities.includes("org.manage");
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <nav aria-label={t("costs.pagesLabel")} className="hidden w-56 shrink-0 border-r bg-background p-3 md:block">
-        <p className="px-3 pt-2 pb-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("costs.title")}</p>
-        <ul className="space-y-1">
-          {PAGES.map(({ href, key, Icon }) => {
-            const active = pathname === href;
-            return (
-              <li key={href}>
-                <Link
-                  href={href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "flex h-9 items-center gap-2.5 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                    active && "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground",
-                  )}
-                >
-                  <Icon className="size-4" aria-hidden />
-                  {t(`costs.pages.${key}`)}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-      <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto bg-surface outline-none">
-        {isAdmin ? (
-          <CostsData organizationId={session.organization.id}>{children}</CostsData>
-        ) : (
-          <div className="mx-auto max-w-5xl px-8 py-10">
-            <EmptyState icon={Lock} title={t("costs.adminOnly")} hint={t("costs.adminOnlyHint")} className="rounded-xl border bg-card" />
+    <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto bg-surface outline-none">
+      {isAdmin ? (
+        // Keyed by organization: switching organization starts from nothing, so no figure of the previous one stays on screen.
+        <CostsData key={session.organization.id} organizationId={session.organization.id} organizationName={session.organization.name}>
+          {children}
+        </CostsData>
+      ) : (
+        <div className="mx-auto max-w-6xl px-8 py-10">
+          <div className="rounded-xl border bg-card px-6 py-10 text-center">
+            <Lock className="mx-auto size-6 text-muted-foreground" aria-hidden />
+            <h1 className="mt-3 text-lg font-semibold">{t("costs.adminOnly")}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{t("costs.adminOnlyHint", { org: session.organization.name })}</p>
+            <Button asChild variant="outline" className="mt-5">
+              <Link href="/">{t("costs.backHome")}</Link>
+            </Button>
           </div>
-        )}
-      </main>
-    </div>
+        </div>
+      )}
+    </main>
   );
 }
 
-function CostsData({ organizationId, children }: { organizationId: string; children: ReactNode }) {
+function CostsData({ organizationId, organizationName, children }: { organizationId: string; organizationName: string; children: ReactNode }) {
   const { t } = useI18n();
   const services = useServices();
-  const pathname = usePathname();
   const [range, setRange] = useState<RangeKey>("all");
   const since = useMemo(() => sinceOf(range), [range]);
   const { data, error, loading, reload } = useLive(() => services.costs.get(organizationId, since ? { since } : {}), [organizationId, since]);
-  const page = PAGES.find((p) => p.href === pathname) ?? PAGES[0];
+  // Defence in depth: never show a report that is not for the organization asked about.
+  const foreign = data !== undefined && data.organization.id !== organizationId;
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t(`costs.pages.${page.key}`)}</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t(`costs.subtitles.${page.key}`)}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("costs.title")}</h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t("costs.subtitle", { org: organizationName })}</p>
         </div>
         <Segmented label={t("costs.range.label")} value={range} options={RANGES.map((r) => ({ value: r, label: t(`costs.range.${r}`) }))} onChange={setRange} />
       </div>
-      <MobilePages />
-      {loading && !data ? (
+      <Tabs />
+      {foreign ? (
+        <ErrorState error={new Error(t("costs.mismatch"))} onRetry={reload} className="mt-6 rounded-xl border bg-card" />
+      ) : loading && !data ? (
         <LoadingState />
       ) : error && !data ? (
         <ErrorState error={error} onRetry={reload} className="mt-6 rounded-xl border bg-card" />
@@ -115,24 +104,27 @@ function CostsData({ organizationId, children }: { organizationId: string; child
   );
 }
 
-function MobilePages() {
+function Tabs() {
   const { t } = useI18n();
   const pathname = usePathname();
   return (
-    <nav aria-label={t("costs.pagesLabel")} className="mt-4 flex gap-1 md:hidden">
-      {PAGES.map(({ href, key }) => (
-        <Link
-          key={href}
-          href={href}
-          aria-current={pathname === href ? "page" : undefined}
-          className={cn(
-            "rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted",
-            pathname === href && "bg-accent text-accent-foreground",
-          )}
-        >
-          {t(`costs.pages.${key}`)}
-        </Link>
-      ))}
+    <nav aria-label={t("costs.pagesLabel")} className="mt-6 flex gap-6 border-b">
+      {PAGES.map(({ href, key }) => {
+        const active = pathname === href;
+        return (
+          <Link
+            key={href}
+            href={href}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "-mb-px border-b-2 border-transparent px-1 pt-1 pb-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground",
+              active && "border-primary text-foreground",
+            )}
+          >
+            {t(`costs.pages.${key}`)}
+          </Link>
+        );
+      })}
     </nav>
   );
 }
@@ -140,15 +132,12 @@ function MobilePages() {
 function Provenance({ report }: { report: CostReport }) {
   const { t, formatDateTime } = useI18n();
   return (
-    <div className="mt-6 flex gap-3 rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground">
+    <div className="mt-6 flex items-start gap-2.5 rounded-lg border bg-muted px-4 py-2.5 text-[13px] text-muted-foreground">
       <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-      <div className="space-y-1">
-        <p className="font-medium text-foreground">
-          {report.dataSince ? t("costs.provenance.recordingSince", { date: formatDateTime(report.dataSince) }) : t("costs.provenance.nothingRecorded")}
-        </p>
-        <p>{t("costs.provenance.modelOnly")}</p>
-        {report.runsNotComplete > 0 && <p>{t("costs.provenance.completeOnly", { n: report.runsNotComplete })}</p>}
-      </div>
+      <p>
+        {report.dataSince ? t("costs.provenance.recordingSince", { date: formatDateTime(report.dataSince) }) : t("costs.provenance.nothingRecorded")}
+        {report.runsNotComplete > 0 && <> {t("costs.provenance.completeShort", { n: report.runsNotComplete })}</>}
+      </p>
     </div>
   );
 }
@@ -225,11 +214,6 @@ export function BasisBadge({ basis }: { basis: CostBasis }) {
       <TooltipContent className="max-w-64">{t(`costs.basis.${basis}Hint`)}</TooltipContent>
     </Tooltip>
   );
-}
-
-/** The series mark of an architecture: V1 blue, V2 amber. Always shown next to its name, so colour is never the only signal. */
-export function ArchSwatch({ arch, className }: { arch: string; className?: string }) {
-  return <span aria-hidden className={cn("inline-block size-2.5 shrink-0 rounded-[3px]", arch === "v1-claude-routine" ? "bg-primary" : "bg-amber-500", className)} />;
 }
 
 export function Kpi({ label, value, hint, emphasis }: { label: string; value: string; hint?: string; emphasis?: boolean }) {

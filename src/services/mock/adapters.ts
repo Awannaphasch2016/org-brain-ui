@@ -5,6 +5,7 @@
  * Operations that would affect external systems (GitHub, secret stores,
  * notifications) are SIMULATED and say so in user-facing text.
  */
+import { mockCostReport } from "./costs";
 import {
   STAGE_KEYS,
   type AttentionItem,
@@ -996,15 +997,11 @@ export function createMockServices(): WeWebPlusServices {
     },
 
     costs: {
-      async get(orgId) {
+      async get(orgId, range) {
         const db = getDb();
+        // Same rule as Org Brain: only an admin of this organization, and only its own runs.
         requireOrgAdmin(db, orgId);
-        // MOCK: no made-up costs. The dashboard shows its empty states until it reads Org Brain.
-        const now = nowIso();
-        return latency(
-          { organization: { id: db.organization.id, name: db.organization.name }, since: "1970-01-01T00:00:00.000Z", until: now, dataSince: null, runs: [], steps: [], users: [], architectures: [], runsNotComplete: 0, unattributed: [] },
-          200,
-        );
+        return latency(mockCostReport(db, range?.since, new Date()), 200);
       },
     },
     system: {

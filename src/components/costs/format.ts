@@ -34,9 +34,9 @@ const usdSmall = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maxi
 const count = new Intl.NumberFormat("en-US");
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
-/** "12.34"; small amounts keep up to four decimals so a $0.0042 call is not shown as $0.00. */
+/** "12.34"; amounts under a cent keep up to four decimals so a $0.0042 call is not shown as $0.00. */
 export function money(value: number) {
-  return Math.abs(value) > 0 && Math.abs(value) < 1 ? usdSmall.format(value) : usd.format(value);
+  return Math.abs(value) > 0 && Math.abs(value) < 0.01 ? usdSmall.format(value) : usd.format(value);
 }
 export const dollars = (value: number) => `$${money(value)}`;
 export const number = (value: number) => count.format(value);

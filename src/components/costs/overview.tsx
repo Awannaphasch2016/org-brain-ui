@@ -1,23 +1,33 @@
 "use client";
 
 import { useState } from "react";
-import { Scale } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { CostArchitectureStats } from "@/domain/types";
-import { useI18n, type TFunction } from "@/i18n";
-import { ArchSwatch, BasisBadge, Card, Empty, Kpi, Segmented, Td, Th, useCosts } from "./costs-shell";
-import { ARCHITECTURES, V1, V2, architecturesOf, dollars, money, number } from "./format";
+import type { CostBasis, CostReport } from "@/domain/types";
+import { useI18n } from "@/i18n";
+import { BasisBadge, Card, Empty, Kpi, Segmented, Td, Th, useCosts } from "./costs-shell";
+import { dollars, number } from "./format";
 
-export function archName(t: TFunction, arch: string) {
-  const parts = architecturesOf(arch);
-  if (parts.length > 1) return t("costs.arch.both");
-  return parts[0] === V1 ? t("costs.arch.v1") : parts[0] === V2 ? t("costs.arch.v2") : arch;
+/** Spread of the cost of this organization's complete runs, from the runs themselves (all architectures together). */
+export function completeRunStats(report: CostReport) {
+  const costs = report.runs.filter((run) => run.status === "complete").map((run) => run.costUsd).sort((a, b) => a - b);
+  if (costs.length === 0) return null;
+  const n = costs.length;
+  const mean = costs.reduce((a, b) => a + b, 0) / n;
+  const q = (p: number) => {
+    const pos = (n - 1) * p;
+    const lo = Math.floor(pos);
+    const hi = Math.ceil(pos);
+    return costs[lo] + (costs[hi] - costs[lo]) * (pos - lo);
+  };
+  const sd = n > 1 ? Math.sqrt(costs.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1)) : 0;
+  const basis: CostBasis = report.runs.some((run) => run.status === "complete" && run.basis === "estimated") ? "estimated" : "measured";
+  return { n, mean, median: q(0.5), sd, p90: q(0.9), p95: q(0.95), min: costs[0], max: costs[n - 1], basis };
 }
 
 export function CostOverview() {
   const { t } = useI18n();
   const { report } = useCosts();
-  const stats = new Map(report.architectures.map((row) => [row.architecture, row]));
+  const stats = completeRunStats(report);
   const total = report.runs.reduce((sum, run) => sum + run.costUsd, 0) + report.unattributed.reduce((sum, step) => sum + step.costUsd, 0);
   const complete = report.runs.filter((run) => run.status === "complete").length;
 
@@ -26,30 +36,19 @@ export function CostOverview() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label={t("costs.kpi.totalCost")} value={report.runs.length || report.unattributed.length ? dollars(total) : "—"} />
         <Kpi label={t("costs.kpi.runs")} value={number(report.runs.length)} hint={t("costs.kpi.runsHint", { n: complete })} />
-        {ARCHITECTURES.map((arch) => {
-          const row = stats.get(arch);
-          return (
-            <Kpi
-              key={arch}
-              label={t("costs.kpi.meanPerRun", { arch: archName(t, arch) })}
-              value={row ? dollars(row.mean) : "—"}
-              hint={row ? t("costs.kpi.completeRuns", { n: row.n }) : t("costs.kpi.noCompleteRuns")}
-            />
-          );
-        })}
+        <Kpi label={t("costs.kpi.typical")} value={stats ? dollars(stats.median) : "—"} hint={stats ? t("costs.kpi.completeRuns", { n: stats.n }) : t("costs.kpi.noCompleteRuns")} />
+        <Kpi label={t("costs.kpi.expensive")} value={stats ? dollars(stats.p90) : "—"} hint={stats ? t("costs.kpi.expensiveHint") : t("costs.kpi.noCompleteRuns")} />
       </div>
 
-      <Verdict v1={stats.get(V1)} v2={stats.get(V2)} />
-
       <Card title={t("costs.stats.title")} description={t("costs.stats.description")}>
-        {report.architectures.length === 0 ? (
+        {!stats ? (
           <Empty title={t("costs.stats.empty")} hint={t("costs.stats.emptyHint")} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse">
               <thead>
                 <tr>
-                  <Th>{t("costs.arch.label")}</Th>
+                  <Th>{t("costs.stats.counted")}</Th>
                   <Th numeric>{t("costs.stats.n")}</Th>
                   <Th numeric>{t("costs.stats.mean")}</Th>
                   <Th numeric>{t("costs.stats.median")}</Th>
@@ -62,27 +61,20 @@ export function CostOverview() {
                 </tr>
               </thead>
               <tbody>
-                {report.architectures.map((row) => (
-                  <tr key={row.architecture}>
-                    <Td strong>
-                      <span className="inline-flex items-center gap-2">
-                        <ArchSwatch arch={row.architecture} />
-                        {archName(t, row.architecture)}
-                      </span>
-                    </Td>
-                    <Td numeric>{number(row.n)}</Td>
-                    <Td numeric strong>{dollars(row.mean)}</Td>
-                    <Td numeric>{dollars(row.median)}</Td>
-                    <Td numeric>{dollars(row.sd)}</Td>
-                    <Td numeric>{dollars(row.p90)}</Td>
-                    <Td numeric>{dollars(row.p95)}</Td>
-                    <Td numeric>{dollars(row.min)}</Td>
-                    <Td numeric>{dollars(row.max)}</Td>
-                    <Td>
-                      <BasisBadge basis={row.basis} />
-                    </Td>
-                  </tr>
-                ))}
+                <tr>
+                  <Td strong>{t("costs.stats.all")}</Td>
+                  <Td numeric>{number(stats.n)}</Td>
+                  <Td numeric strong>{dollars(stats.mean)}</Td>
+                  <Td numeric>{dollars(stats.median)}</Td>
+                  <Td numeric>{dollars(stats.sd)}</Td>
+                  <Td numeric>{dollars(stats.p90)}</Td>
+                  <Td numeric>{dollars(stats.p95)}</Td>
+                  <Td numeric>{dollars(stats.min)}</Td>
+                  <Td numeric>{dollars(stats.max)}</Td>
+                  <Td>
+                    <BasisBadge basis={stats.basis} />
+                  </Td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -97,50 +89,13 @@ export function CostOverview() {
   );
 }
 
-function Verdict({ v1, v2 }: { v1?: CostArchitectureStats; v2?: CostArchitectureStats }) {
-  const { t } = useI18n();
-  let text = t("costs.verdict.notEnough");
-  let caution: string | null = null;
-  if (v1 && v2) {
-    const n = v1.n + v2.n;
-    const [lower, higher] = v1.mean <= v2.mean ? [v1, v2] : [v2, v1];
-    if (Math.abs(v1.mean - v2.mean) < 0.005) text = t("costs.verdict.same", { a: money(v1.mean) });
-    else if (v1.basis !== v2.basis) {
-      // An estimate against a measurement is not like for like: no percentage.
-      const [estimated, measured] = v1.basis === "estimated" ? [v1, v2] : [v2, v1];
-      text = t("costs.verdict.mixedBasis", {
-        lower: archName(t, lower.architecture),
-        a: money(lower.mean),
-        b: money(higher.mean),
-        estimated: archName(t, estimated.architecture),
-        measured: archName(t, measured.architecture),
-      });
-    } else {
-      const [cheap, dear] = v1.mean < v2.mean ? [v1, v2] : [v2, v1];
-      const pct = dear.mean > 0 ? Math.round(((dear.mean - cheap.mean) / dear.mean) * 100) : 0;
-      text = t("costs.verdict.cheaper", { cheaper: archName(t, cheap.architecture), other: archName(t, dear.architecture), pct, a: money(cheap.mean), b: money(dear.mean) });
-    }
-    if (n < 10) caution = t("costs.verdict.fewRuns", { n });
-  }
-  return (
-    <div className="flex gap-3 rounded-xl border bg-card px-5 py-4">
-      <Scale className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-      <div>
-        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("costs.verdict.title")}</p>
-        <p className="mt-1 text-sm font-medium">{text}</p>
-        {caution && <p className="mt-1 text-xs text-muted-foreground">{caution}</p>}
-      </div>
-    </div>
-  );
-}
-
 const RUNS_PAGE = 20;
 type RunSort = "newest" | "cost";
 
 function Runs() {
   const { t, formatDateTime } = useI18n();
   const { report } = useCosts();
-  const [sort, setSort] = useState<RunSort>("newest");
+  const [sort, setSort] = useState<RunSort>("cost");
   const [shown, setShown] = useState(RUNS_PAGE);
   const sorted = [...report.runs].sort((a, b) => (sort === "cost" ? b.costUsd - a.costUsd : 0) || b.startedAt.localeCompare(a.startedAt));
   const runs = sorted.slice(0, shown);
@@ -172,7 +127,6 @@ function Runs() {
             <thead>
               <tr>
                 <Th>{t("costs.runs.project")}</Th>
-                <Th>{t("costs.runs.architecture")}</Th>
                 <Th>{t("costs.runs.status")}</Th>
                 <Th numeric>{t("costs.runs.calls")}</Th>
                 <Th numeric>{t("costs.runs.cost")}</Th>
@@ -185,14 +139,6 @@ function Runs() {
                     <span className="block">{run.projectKey}</span>
                     <span className="block text-xs font-normal text-muted-foreground">
                       {run.userName ?? t("costs.runs.unknownPerson")} · <time dateTime={run.startedAt}>{formatDateTime(run.startedAt)}</time>
-                    </span>
-                  </Td>
-                  <Td>
-                    <span className="inline-flex items-center gap-2">
-                      {architecturesOf(run.architecture).map((a) => (
-                        <ArchSwatch key={a} arch={a} />
-                      ))}
-                      {archName(t, run.architecture)}
                     </span>
                   </Td>
                   <Td>{t(`costs.status.${run.status}`)}</Td>
