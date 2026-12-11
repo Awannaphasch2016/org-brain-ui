@@ -372,7 +372,7 @@ function ApprovalsEditor({ editable, readOnly }: { editable: boolean; readOnly: 
   const done = new Set(project.stages.filter((s) => s.status === "completed").map((s) => s.key));
   const single = (k: StageKey) => project.members.filter((m) => ticks[m.userId]?.includes(k)).length < 2;
   const effective = policiesFor(ticks, (k) => policies[k]);
-  const uncovered = STAGE_KEYS.filter((k) => !done.has(k) && !project.members.some((m) => ticks[m.userId]?.includes(k)));
+  const uncovered = STAGE_KEYS.filter((k) => !project.members.some((m) => ticks[m.userId]?.includes(k)));
   const dirty =
     JSON.stringify(ticks) !== JSON.stringify(initialTicks()) || JSON.stringify(effective) !== JSON.stringify(initialPolicies());
   const stepName = (k: StageKey) => `${STAGE_KEYS.indexOf(k) + 1}. ${t(`stages.${k}`)}`;

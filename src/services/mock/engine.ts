@@ -497,7 +497,7 @@ export function applyDecision(reviewId: string, userId: string, decision: Review
  * (only those of people still named count), and the card is never decided by the change
  * itself: the next Approve by a named approver completes it. Returns the stages touched.
  */
-export function refreshWaitingCards(db: MockDb, pid: ProjectId, changedBy: UserId): StageKey[] {
+export function refreshWaitingCards(db: MockDb, pid: ProjectId): StageKey[] {
   const p = db.projects[pid];
   const st = db.engine[pid];
   const touched: StageKey[] = [];
@@ -524,8 +524,7 @@ export function refreshWaitingCards(db: MockDb, pid: ProjectId, changedBy: UserI
       if (approvalSetComplete(r) && !eligible.includes(db.currentUserId) && presser && !st.simulatedDecisions.some((d) => d.reviewId === r.id))
         st.simulatedDecisions.push({ reviewId: r.id, userId: presser, at: Date.now() + coMemberDelay() });
     }
-    const who = db.users.find((u) => u.id === changedBy)?.name ?? "";
-    status(db, pid, r.stage, L(`${who} เปลี่ยนผู้อนุมัติของขั้นนี้`, `Approvers changed by ${who}`));
+    // No timeline line: as in Slack, the card's approver list is redrawn and Org Brain writes only its audit log.
     emitP({ type: "review.updated", projectId: pid, reviewId: r.id });
   }
   return touched;

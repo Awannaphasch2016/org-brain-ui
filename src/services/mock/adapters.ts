@@ -433,9 +433,8 @@ export function createMockServices(): WeWebPlusServices {
         }
         if (Object.entries(input.policies).some(([k, v]) => !STAGE_KEYS.includes(k as StageKey) || (v !== "all" && v !== "any")))
           throw new ServiceError("validation", "Unknown policy", { fieldErrors: { policies: "invalid" } });
-        // TR-X-04: a step that isn't finished must keep at least one approver.
-        const open = p.stages.filter((s) => s.status !== "completed").map((s) => s.key);
-        const uncovered = open.filter((k) => !p.members.some((m) => (byUser.get(m.userId) ?? []).includes(k)));
+        // TR-X-04: every step keeps at least one approver, approved ones too (an approved step can open again; org-brain #495).
+        const uncovered = STAGE_KEYS.filter((k) => !p.members.some((m) => (byUser.get(m.userId) ?? []).includes(k)));
         if (uncovered.length) throw new ServiceError("validation", "A step has no approver", { reason: "no_approver", stages: uncovered });
         for (const m of p.members) m.approverFor = STAGE_KEYS.filter((k) => (byUser.get(m.userId) ?? []).includes(k));
         p.stagePolicies = { ...p.stagePolicies, ...input.policies };
@@ -446,7 +445,7 @@ export function createMockServices(): WeWebPlusServices {
         }
         p.updatedAt = nowIso();
         // A card already waiting follows the change, but the change never decides it (Org Brain, #24).
-        refreshWaitingCards(db, pid, me(db));
+        refreshWaitingCards(db, pid);
         emit({ type: "project.updated", projectId: pid });
         persist();
         return latency({ ...clone(p), stageApprovers: stageApprovers(db, pid), pendingForMe: summary(db, p).pendingForMe }, 250);
