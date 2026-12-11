@@ -969,27 +969,27 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
    * and a status line says the conversation is a scripted sample.
    */
   "tor.readInputs": (db, pid) => {
-    const refs: Reference[] = [{ kind: "input", targetId: "*", label: L("ข้อมูลนำเข้าของโครงการ", "Project inputs") }];
+    const refs: Reference[] = [{ kind: "input", targetId: "*", label: L("ขอบเขตงาน (TOR)", "Terms of reference") }];
     if (db.engine[pid]?.vars.scriptMatchesInputs) {
       return [
         {
           t: "say",
           text: L(
-            "ผมได้รับข้อมูลนำเข้าของ **{project}** และประมวลผลแล้ว เอกสารอธิบายเว็บไซต์พิพิธภัณฑ์สองภาษาพร้อม CMS สำหรับนิทรรศการและข้อมูลการเยี่ยมชม",
-            "I have received the project inputs for **{project}** and processed them. They describe a bilingual museum website with a CMS for exhibitions and visiting information.",
+            "ผมได้รับ TOR ของ **{project}** และอ่านแล้ว TOR อธิบายเว็บไซต์พิพิธภัณฑ์สองภาษาพร้อม CMS สำหรับนิทรรศการและข้อมูลการเยี่ยมชม",
+            "I have received the terms of reference for **{project}** and read them. They describe a bilingual museum website with a CMS for exhibitions and visiting information.",
           ),
           refs,
         },
       ];
     }
     return [
-      { t: "say", text: L("ผมได้รับข้อมูลนำเข้าของ **{project}** แล้ว", "I have received the project inputs for **{project}**."), refs },
+      { t: "say", text: L("ผมได้รับ TOR ของ **{project}** แล้ว", "I have received the terms of reference for **{project}**."), refs },
       {
         t: "say",
         kind: "status",
         text: L(
-          "โหมดจำลอง: บทสนทนานี้เป็นตัวอย่างตามสคริปต์ของโครงการพิพิธภัณฑ์ริมน้ำ ไม่ได้อิงจากข้อมูลนำเข้าของคุณ",
-          "Mock mode: this conversation replays the Riverside Museum sample script. It is not based on your inputs.",
+          "โหมดจำลอง: บทสนทนานี้เป็นตัวอย่างตามสคริปต์ของโครงการพิพิธภัณฑ์ริมน้ำ ไม่ได้อิงจาก TOR ของคุณ",
+          "Mock mode: this conversation replays the Riverside Museum sample script. It is not based on your TOR.",
         ),
       },
     ];

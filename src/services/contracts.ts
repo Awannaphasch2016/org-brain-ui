@@ -27,7 +27,6 @@ import type {
   DocumentContent,
   DocumentId,
   DocumentSummary,
-  DuplicateStrategy,
   GitHubConnection,
   GitHubRepository,
   HandoffRecord,
@@ -62,7 +61,6 @@ import type {
   SlackSignInLinksResult,
   StageKey,
   StageView,
-  StagedInputNode,
   SubmitAnswerInput,
   UploadInputFile,
   User,
@@ -203,28 +201,11 @@ export interface DocumentService {
 export interface ProjectInputService {
   list(projectId: ProjectId): Promise<InputNode[]>;
   get(projectId: ProjectId, nodeId: InputNodeId): Promise<InputFileContent>;
-  createFolder(projectId: ProjectId, parentId: InputNodeId | null, name: string): Promise<InputNode>;
-  /**
-   * Upload files. Throws ServiceError("conflict", …, { conflictId }) when a
-   * file with the same name exists and no strategy was given.
-   */
-  upload(
-    projectId: ProjectId,
-    parentId: InputNodeId | null,
-    files: UploadInputFile[],
-    strategy?: DuplicateStrategy,
-  ): Promise<InputNode[]>;
   /** Upload into the root-level "Human Answer Attachments" folder. */
   uploadAnswerAttachment(projectId: ProjectId, file: UploadInputFile): Promise<InputNode>;
-  rename(projectId: ProjectId, nodeId: InputNodeId, name: string): Promise<InputNode>;
-  move(projectId: ProjectId, nodeId: InputNodeId, newParentId: InputNodeId | null): Promise<InputNode>;
-  /** Deleting a folder removes its contents. */
-  remove(projectId: ProjectId, nodeId: InputNodeId): Promise<void>;
   replaceFile(projectId: ProjectId, nodeId: InputNodeId, file: UploadInputFile): Promise<InputNode>;
   saveText(projectId: ProjectId, nodeId: InputNodeId, text: string): Promise<InputNode>;
   download(projectId: ProjectId, nodeId: InputNodeId): Promise<{ filename: string; blob: Blob }>;
-  /** Setup only: one-time AI organization of loose files into a proposed tree. */
-  proposeOrganization(files: StagedInputNode[]): Promise<StagedInputNode[]>;
 }
 
 export interface PreviewService {

@@ -94,7 +94,7 @@ export function createSeed(): MockDb {
   });
 
   const db: MockDb = {
-    version: 9,
+    version: 10,
     organization: { id: "org_main", name: "Siam Digital Studio", hasSlack: true },
     currentUserId: "u_nida",
     orgAdmins: ["u_nida"],
@@ -193,67 +193,40 @@ export function createSeed(): MockDb {
       },
     },
     [
-      folder("in_tor", "Terms of Reference"),
-      file(
-        "in_tor_pdf",
-        "in_tor",
-        "Riverside_Museum_TOR_v2.pdf",
-        "application/pdf",
-        `TERMS OF REFERENCE — Riverside Museum Website Renewal (extracted text)
+      // ISO-4 (#23): one TOR, kept unchanged as intake/tor-source.md.
+      folder("in_intake", "intake"),
+      {
+        ...file(
+          "in_tor",
+          "in_intake",
+          "tor-source.md",
+          "text/markdown",
+          `# Riverside Museum Website & CMS
 
-1. Background
+## 1. Background
 The Riverside Museum's current website is a static site last updated in 2019. Staff cannot update exhibitions without a vendor.
 
-2. Objectives
-- A modern, accessible public website for local and international visitors.
-- A CMS allowing museum staff to publish exhibitions and visiting information.
+## 2. Objectives
+- A modern, accessible public website for local and international visitors, in Thai and English.
+- A CMS allowing museum staff to publish exhibitions, news and visiting information.
 - Integration with our existing ticketing partner for ticket purchases.
 
-3. Audience
+## 3. Audience
 Thai residents, school groups and international tourists.
 
-4. Deliverables
+## 4. Content types
+- Exhibition: title, dates, summary, images, curator note
+- News item: title, date, body
+- Visit information: opening hours, admission, accessibility
+
+## 5. Brand
+River blue (#1D4ED8), a humanist sans serif, a warm and plain tone, archive photography with generous white space.
+
+## 6. Deliverables
 Source code, documentation according to ISO/IEC 29110, and deployment configuration.`,
-        true,
-      ),
-      file(
-        "in_tor_annex",
-        "in_tor",
-        "TOR_Annex_B_Content_Types.docx",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        `Annex B — Content types (extracted text)
-
-Exhibition: title, dates, summary, images, curator note
-News item: title, date, body
-Visit information: opening hours, admission, accessibility`,
-        true,
-      ),
-      folder("in_brand", "Brand & Design"),
-      file(
-        "in_brand_md",
-        "in_brand",
-        "brand-notes.md",
-        "text/markdown",
-        `# Brand notes
-
-- Primary colour: river blue (#1D4ED8)
-- Typeface: humanist sans serif
-- Tone: warm, curious, plain language
-- Photography: archive images with generous white space`,
-      ),
-      folder("in_site", "Current Site"),
-      file(
-        "in_sitemap",
-        "in_site",
-        "sitemap-current.csv",
-        "text/csv",
-        `path,title,monthly_visits
-/,Home,18200
-/exhibitions,Exhibitions,9400
-/visit,Visit us,7100
-/news,News,1300
-/about,About,900`,
-      ),
+        ),
+        editable: false,
+      },
     ],
   );
   db.projects[p].lastAccessedAt = undefined;

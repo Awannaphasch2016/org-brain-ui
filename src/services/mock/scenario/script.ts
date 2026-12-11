@@ -208,7 +208,7 @@ export const REVIEWS: Record<StageKey, ReviewSpec> = {
   tor: {
     summary: L("การตีความข้อมูลรับโครงการและขอบเขตเบื้องต้นพร้อมให้ตรวจทานแล้ว", "The TOR interpretation and initial scope are ready for review."),
     verification: [
-      v("v1", "ประมวลผลข้อมูลนำเข้าครบทุกรายการ", "All project inputs processed"),
+      v("v1", "อ่าน TOR ครบถ้วน", "The TOR was read in full"),
       v("v2", "คำถามที่ต้องชี้แจงได้รับคำตอบครบ", "Clarifying questions resolved"),
     ],
   },
@@ -335,7 +335,7 @@ const status = (th: string, en: string): Step => ({ t: "say", kind: "status", te
 
 export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
   tor: [
-    status("เริ่มขั้นที่ 1 — กำลังอ่านข้อมูลนำเข้าและ TOR ของโครงการ", "Stage 1 started — reading the project inputs and the TOR"),
+    status("เริ่มขั้นที่ 1 — กำลังอ่าน TOR ของโครงการ", "Stage 1 started — reading the TOR"),
     { t: "call", handler: "tor.readInputs" },
     { t: "pause", ms: 600 },
     say(

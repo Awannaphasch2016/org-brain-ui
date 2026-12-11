@@ -101,7 +101,7 @@ export interface PreviewBuild {
 }
 
 export interface MockDb {
-  version: 9;
+  version: 10;
   organization: Organization;
   currentUserId: string;
   users: User[];
@@ -156,7 +156,7 @@ function load(): MockDb {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as MockDb;
-        if (parsed.version === 9) return parsed;
+        if (parsed.version === 10) return parsed;
       }
     } catch {
       // Corrupt or unavailable storage: fall back to a fresh seed.
