@@ -132,7 +132,7 @@ Answers marked ✓ are the AI's recommended answers (*Use suggested answer* fill
 ### Request revision, Reject draft and Reject
 Request revision with a reason. The AI restates it directly (no clarifying question) and posts **Intended correction** + **Correction plan** and asks *Approve correction plan* (yes/no; *No* → *Adjust correction plan* free text → new plan). On approval the stage documents get a new version (*Changed* badges). The mock cannot rewrite content: it only appends a "Revision for review round N" section recording the reviewer's feedback. Verification is re-run, and round N+1 is posted with *Changes since previous round*, which says "Revision note added (simulated): …", never that the correction was made.
 
-Reject draft (Planning card only, in place of Reject as in Slack; reason optional): the AI posts "<name> rejected the draft…. The AI will draft the plan again." and, without a correction-plan question, revises the plan documents and posts a new round.
+Reject draft (Planning card only, in place of Reject as in Slack; reason required): the AI posts "<name> rejected the draft…. The AI will draft the plan again." and, without a correction-plan question, revises the plan documents and posts a new round.
 
 Reject (every card but the Planning card; reason required, after the confirmation dialog): the adapter closes the card as *Rejected*, stops the engine, closes open questions and pending cards, sets the project to `rejected` and posts the system line "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged." The project is read-only from then on.
 

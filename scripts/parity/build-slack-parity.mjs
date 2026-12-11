@@ -15,7 +15,7 @@ const DECISION = "Org Brain UI implements Org Brain's ISO workflow (owner, 10 De
 const discrepancies = [
   { id: "D1", title: "Three decisions, not two", ids: ["GT-04", "GT-07", "GT-08", "TR-GT-03", "TR-GT-07", "TR-GT-08", "PH-R", "ST-*-07", "TR-*-09", "ST-PLN-08", "TR-L0-R01…R09"],
     slack: "Approve; Request revision (reason; the agent revises the same pull request and a new card follows); Reject (reason; the pull request is closed and the project stops at PH-R, with no way back). On the Project plan, Reject draft closes the pull request without stopping the project (ST-PLN-08).",
-    web: "Approve; Request revision (reason required; the AI revises and a new round follows); Reject behind a confirmation dialog (reason required; \"Nothing will be merged, and there is no way back\"), after which the card and project show Rejected, the stage tracker stops and the conversation ends with \"Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged.\" The Project plan card has Reject draft (reason optional; the AI drafts the plan again in a new round) in place of Reject. Contract: ApprovalService.requestRevision, reject, rejectDraft; ReviewStatus revision_requested, draft_rejected, rejected; ProjectStatus rejected.",
+    web: "Approve; Request revision (reason required; the AI revises and a new round follows); Reject behind a confirmation dialog (reason required; \"Nothing will be merged, and there is no way back\"), after which the card and project show Rejected, the stage tracker stops and the conversation ends with \"Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged.\" The Project plan card has Reject draft (reason required; the AI drafts the plan again in a new round) in place of Reject. Contract: ApprovalService.requestRevision, reject, rejectDraft; ReviewStatus revision_requested, draft_rejected, rejected; ProjectStatus rejected.",
     proposal: "Rename the web's Reject to Request revision, keeping its behaviour. Add a separate Reject that ends the project, behind a confirmation dialog that says nothing will be merged and there is no way back. Contract: ApprovalService.requestRevision(reviewId, reason) and reject(reviewId, reason); ReviewStatus gains revision_requested; ProjectStatus gains rejected.",
     action: "Done (#19)." },
   { id: "D2", title: "What gates Approve", ids: ["GT-01", "GT-03", "TR-GT-01", "TR-GT-02", "TR-X-06", "TR-X-19"],
@@ -221,7 +221,7 @@ for (const s of slack.states) {
 set("ST-TOR-08", "missing", C.run, "Try again", "\"The first step did not start\" with Try again", "D3", "Slack recovers by a mention in the thread");
 set("ST-TOR-09", "mapped", `${where("TOR")} → ${C.question}`, "Choose an option or type the answer; Submit", "Question cards, grouped; Waiting on You lists them");
 set("ST-PLN-07", "mapped", `${where("PLN")} → ${C.question}`, "The assigned approver answers", "Question card assigned to one person", undefined, "See TR-X-20 for answers from someone else");
-set("ST-PLN-08", "mapped", `${where("PLN")} → ${C.review}`, "Reject draft (reason optional)", "Card Draft rejected; \"The AI will draft the plan again.\" and a new round", undefined, "Slack posts nothing here and doesn't restart the planner (suspected gap on the Slack side); the web does what the decision intends");
+set("ST-PLN-08", "mapped", `${where("PLN")} → ${C.review}`, "Reject draft (reason required)", "Card Draft rejected; \"The AI will draft the plan again.\" and a new round", undefined, "Slack posts nothing here and doesn't restart the planner (suspected gap on the Slack side); the web does what the decision intends");
 set("ST-BLD-08", "partial", `${where("BLD")} → ${C.review}`, "Wait, or decide on the card", "Verification list on the card; no \"reviewing build #N\" line", "D3");
 set("ST-BLD-09", "missing", `${where("BLD")} → ${C.run}`, "—", "\"Defect-fix build\" round of Implementation", "D12");
 set("ST-TST-08", "missing", `${where("TST")} → ${C.run}`, "—", "\"Waiting for browser verification, minute N of up to 30\"", "D3");
@@ -257,7 +257,7 @@ set("TR-TOR-10", "missing", C.run, "—", "\"The first step did not start\" with
 set("TR-TOR-11", "missing", C.run, "Try again", "The run starts", "D3");
 set("TR-TOR-12", "mapped", C.question, "question.updated event", "Question card appears");
 set("TR-TOR-13", "mapped", C.question, "Choose an option or type the answer; Submit", "Card shows the answer; the run continues");
-set("TR-PLN-09", "mapped", "Reject draft dialog", "Reject draft (reason optional)", "Card Draft rejected; a new draft round follows", undefined, "Slack doesn't restart the planner (suspected gap); the web does");
+set("TR-PLN-09", "mapped", "Reject draft dialog", "Reject draft (reason required)", "Card Draft rejected; a new draft round follows", undefined, "Slack doesn't restart the planner (suspected gap); the web does");
 set("TR-PLN-10", "mapped", C.question, "question.updated event", "Question card assigned to the pinned approver");
 set("TR-PLN-11", "mapped", C.question, "The assigned approver submits", "Card shows the answer; the run continues");
 set("TR-BLD-10", "partial", C.review, "review.updated event", "Card without a review line; no follow-up review message", "D3");
