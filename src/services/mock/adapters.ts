@@ -34,7 +34,7 @@ import {
 import type { DecisionOptions, Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError } from "../errors";
 import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode, type MockMessage, type MockQuestion, type MockReview, type MockRun } from "./db";
-import { MAX_AUTO_FIXES, applyDecision, stageApprovers, cardWaiting, checkRun, currentRun, decideElsewhere, haltProject, rejectProject, replaceCard, replyToAgent, retryRun } from "./engine";
+import { MAX_AUTO_FIXES, applyDecision, approvalSetComplete, refreshWaitingCards, stageApprovers, cardWaiting, checkRun, currentRun, decideElsewhere, haltProject, rejectProject, replaceCard, replyToAgent, retryRun } from "./engine";
 import { L, currentLang, localizeDeep, tx } from "./l10n";
 import { instantiateProject } from "./seed";
 import { TOR_MAX_BYTES, canApproveStep, freeName } from "@/domain/setup";
@@ -426,6 +426,8 @@ export function createMockServices(): WeWebPlusServices {
         for (const m of p.members) m.approverFor = STAGE_KEYS.filter((k) => (byUser.get(m.userId) ?? []).includes(k));
         p.stagePolicies = { ...p.stagePolicies, ...input.policies };
         p.updatedAt = nowIso();
+        // A card already waiting follows the change, but the change never decides it (Org Brain, #24).
+        refreshWaitingCards(db, pid, me(db));
         emit({ type: "project.updated", projectId: pid });
         persist();
         return latency({ ...clone(p), stageApprovers: stageApprovers(db, pid), pendingForMe: summary(db, p).pendingForMe }, 250);
@@ -734,7 +736,12 @@ export function createMockServices(): WeWebPlusServices {
         return latency(
           {
             reviewId: rid,
-            canDecide: caps.includes("stage.review") && r.status === "pending" && r.eligibleReviewerIds.includes(me(db)) && !mine,
+            // After an approver change completes the set, a named approver who already approved may press again to finish it.
+            canDecide:
+              caps.includes("stage.review") &&
+              r.status === "pending" &&
+              r.eligibleReviewerIds.includes(me(db)) &&
+              (!mine || (mine.decision === "approved" && approvalSetComplete(r))),
             myDecision: mine,
           },
           0,

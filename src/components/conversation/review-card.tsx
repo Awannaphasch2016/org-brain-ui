@@ -416,7 +416,9 @@ export function ReviewCard({ review: r }: { review: Review }) {
           <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
             {canDecide ? <UserCheck className="size-4 shrink-0 text-success" aria-hidden /> : <UserX className="size-4 shrink-0" aria-hidden />}
             {canDecide
-              ? t("review.canApproveStep")
+              ? ctx?.myDecision
+                ? t("review.approveToFinish")
+                : t("review.canApproveStep")
               : ctx?.myDecision
                 ? stillToApprove.length > 0
                   ? t("review.stillToApprove", { names: nameList(stillToApprove) })
