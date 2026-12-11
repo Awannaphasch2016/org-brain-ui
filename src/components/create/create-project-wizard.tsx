@@ -287,6 +287,25 @@ function CreateProjectWizardForm() {
         setStep(3);
         return;
       }
+      if (hasErrorReason(e, "steps_uncovered")) {
+        // Org Brain lists the steps nobody may approve yet.
+        const stages = ((e.details?.stages as string[] | undefined) ?? []).filter(
+          (k): k is StageKey => (STAGE_KEYS as readonly string[]).includes(k),
+        );
+        setTeamError(
+          t("create.errorStepsUncovered", {
+            steps: stages.map((k) => t(`stages.${k}`)).join(", "),
+          }),
+        );
+        setStep(3);
+        return;
+      }
+      if (hasErrorReason(e, "connections_missing")) {
+        // A connection broke after the check: back to the connections step, checked afresh.
+        setStep(0);
+        void check();
+        return;
+      }
       // SU-12: creation failed; Try again repeats the same key.
       setFailed(errorMessage(t, e));
     }

@@ -575,6 +575,7 @@ export const th: Dictionary = {
     removeMember: "นำ {name} ออก",
     teamDone: "เสร็จสิ้น",
     errorNoTorApprover: "ต้องมีคนอนุมัติขั้นแรก (TOR) เลือกให้อย่างน้อยหนึ่งคน",
+    errorStepsUncovered: "ยังไม่มีใครอนุมัติขั้นเหล่านี้ได้: {steps} เลือกคนที่ตำแหน่งงานอนุมัติได้ให้แต่ละขั้น",
     summaryWorkflow: "เวิร์กโฟลว์",
     summaryTor: "TOR",
     summaryTeam: "ทีม",

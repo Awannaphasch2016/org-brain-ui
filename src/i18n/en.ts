@@ -573,6 +573,7 @@ export const en = {
     removeMember: "Remove {name}",
     teamDone: "Done",
     errorNoTorApprover: "Someone must approve the first step (TOR). Tick it for at least one person.",
+    errorStepsUncovered: "Nobody may approve these steps yet: {steps}. Tick someone whose job role allows it for each.",
     summaryWorkflow: "Workflow",
     summaryTor: "TOR",
     summaryTeam: "Team",
