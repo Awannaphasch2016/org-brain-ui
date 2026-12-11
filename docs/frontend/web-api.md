@@ -334,13 +334,13 @@ Refusals:
 - `403` without `project.manage`, or on a finished project.
 - `400` with `fieldErrors.approvers: "approver_not_allowed"` (with `userId` and `step`) when a tick breaks the job-role rule (TR-X-05).
 - `400` with `fieldErrors.approvers: "unknown_member"` or `"unknown_step"`, or `fieldErrors.policies: "invalid"`.
-- `400` with `reason: "no_approver"` and `stages` when a step that isn't completed would have nobody to approve it (TR-X-04). The page also checks this before sending.
+- `400` with `reason: "no_approver"` and `stages` when any step, approved ones included, would have nobody to approve it (TR-X-04; org-brain #495: an approved step can open again). The page also checks this before sending.
 
 A card already waiting follows the change, as Slack's card does (`refreshGateCard`):
 - its `eligibleReviewerIds` and `policy` are read again;
 - recorded decisions are kept, but only approvals from people still named count (CD-045);
 - the change never decides the card. If it completes the set, the next Approve by a named approver does; that approver may press again even if they approved before (`getReviewerContext` returns `canDecide: true` with their `myDecision`);
-- the web adds a status line "Approvers changed by <name>" in that step's timeline (Slack only redraws the card).
+- nothing is added to the step's timeline: as in Slack, the card's approver list is redrawn (the web reads `stageApprovers` and `members` again), and Org Brain writes only its audit log.
 
 A new card's `policy` is `stagePolicies[step]`, else `approvalPolicy`.
 

@@ -474,7 +474,7 @@ export const en = {
     approvalsSaving: "Saving…",
     approvalsReset: "Undo changes",
     approvalsSaved: "Approvals saved.",
-    approvalsNoApprover: "Nobody approves {steps}. Tick at least one person for each step that isn't done.",
+    approvalsNoApprover: "Nobody approves {steps}. Tick at least one person for every step, done ones too: a done step can open again.",
     dangerZone: "Cancel project",
     cancelHint: "Permanently stop this project. Nothing will be published. History and files remain read-only. A cancelled project can never resume.",
     cancelButton: "Cancel project…",
