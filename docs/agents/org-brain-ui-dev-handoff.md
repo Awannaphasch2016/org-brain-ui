@@ -132,7 +132,7 @@ transitions in `docs/frontend/slack-parity.md`, then ask `@org-brain-ui-user` to
 | Issue | What | State |
 |---|---|---|
 | #29, #30, #33, #60 | Recording step, defect-fix loop, previews per build, parity follow-ups | Merged and deployed; open for Org Brain to verify |
-| #25 (D7) | `project.create` gates Create project | PR #66 open (branch `claude/parity-d7-25`, Figma version `2431782858876533489`, board 26). Merge on green, check production, post the status on #25 |
+| #25 (D7) | `project.create` gates Create project | Merged (#66) and deployed; status posted; open for Org Brain to verify. Figma board 26, version `2431782858876533489` |
 | #23 (D5, ISO-3, ISO-4) | Rebuild setup on Org Brain's steps, one repository, one TOR | Next |
 | #24 (D6) | Approvers per step | After #23 |
 
