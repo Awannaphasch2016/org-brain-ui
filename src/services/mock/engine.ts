@@ -330,6 +330,9 @@ function createReview(db: MockDb, pid: ProjectId, st: EngineState) {
   const now = Date.now();
   const failCheck = Boolean(st.vars.failNextChecks);
   delete st.vars.failNextChecks;
+  // ST-BLD-08: Build cards normally follow an independent review; a dev helper skips it.
+  const independentReview = stage === "bld" ? !st.vars.skipIndependentReview : undefined;
+  if (stage === "bld") delete st.vars.skipIndependentReview;
   const review: MockReview = {
     id: nextId("rev"),
     projectId: pid,
@@ -343,6 +346,7 @@ function createReview(db: MockDb, pid: ProjectId, st: EngineState) {
     finalVerification: verification,
     checksStartAt: now,
     failCheck: failCheck || undefined,
+    independentReview,
     autoFixesUsed: Number(st.vars.autoFixes ?? 0),
     openItems: items,
     changesSinceLastRound: (st.vars.pendingChanges as string[] | undefined) ?? [],
@@ -619,6 +623,7 @@ function completeStage(db: MockDb, pid: ProjectId, st: EngineState) {
       if (REWORK_SCRIPTS[next]) fresh.queue = structuredClone(REWORK_SCRIPTS[next]!);
     }
     if (st.vars.openDefects) fresh.vars.openDefects = true;
+    if (st.vars.skipIndependentReview) fresh.vars.skipIndependentReview = true;
     fresh.nextAt = Date.now() + 900;
     db.engine[pid] = fresh;
     emitP({ type: "stage.updated", projectId: pid, stage: next });
@@ -773,6 +778,17 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
       { t: "pause", ms: 900 },
       { t: "say", kind: "status", text: L("โหมดจำลอง: ไม่มีการนำขึ้นใช้งานจริง", "Mock mode: nothing was actually deployed.") },
     ];
+  },
+
+  /** ST-TST-08: the pull request waits for browser verification (up to 30 minutes in Slack); shown on the run line. */
+  "tst.browserVerify": (db, pid) => {
+    const run = currentRun(db, pid);
+    if (run) {
+      run.progress = { current: 3, total: RUN_STAGES.length, label: L("รอการตรวจสอบบนเบราว์เซอร์ นาทีที่ 1 จากไม่เกิน 30", "Waiting for browser verification, minute 1 of up to 30") };
+      run.lastActivityAt = nowIso();
+      emitRun(pid, run);
+    }
+    return [{ t: "pause", ms: 2500 }];
   },
 
   "tst.defectFix": (db, pid) => {
@@ -1170,6 +1186,17 @@ function checkWait(db: MockDb, pid: ProjectId, st: EngineState, now: number): bo
       );
       // D11: the approval is recorded first; the work above waits until it is.
       beginRecording(db, pid, st, now);
+    } else if (r.status === "revision_requested" && decided && st.vars.failNextRevisionDelivery) {
+      // ST-REV-01: the decision is recorded, but the revision does not reach the agent. A reply sends it again.
+      delete st.vars.failNextRevisionDelivery;
+      st.vars.rejectReason = reason;
+      st.vars.undeliveredRevision = r.id;
+      r.revisionNotDelivered = true;
+      emitP({ type: "review.updated", projectId: pid, reviewId: r.id });
+      status(db, pid, st.stage, L(
+        "บันทึกคำขอให้แก้ไขแล้ว แต่ส่งไม่ถึงเอเจนต์ ตอบกลับด้านล่างเพื่อส่งอีกครั้ง",
+        "The revision request was recorded, but it did not reach the agent. Reply below to send it again.",
+      ));
     } else if (r.status === "revision_requested" && decided) {
       st.vars.rejectReason = reason;
       st.vars.clarification = "";
@@ -1607,6 +1634,20 @@ export function replyToAgent(pid: ProjectId, userId: string, userName: string, t
     content: text,
     files: files.map((f) => ({ name: f.name, path: `intake/replies/${stamp}-${f.name}`, size: f.size })),
   });
+  const undelivered = typeof st.vars.undeliveredRevision === "string" ? db.reviews[st.vars.undeliveredRevision] : undefined;
+  if (undelivered) {
+    // ST-REV-01 → the reply delivers the recorded revision; the agent revises as usual.
+    delete st.vars.undeliveredRevision;
+    delete undelivered.revisionNotDelivered;
+    emitP({ type: "review.updated", projectId: pid, reviewId: undelivered.id });
+    status(db, pid, st.stage, L(`${userName} ส่งคำขอให้แก้ไขถึงเอเจนต์อีกครั้ง`, `${userName} sent the revision request to the agent again.`));
+    st.vars.clarification = text;
+    st.queue.unshift({ t: "call", handler: "rejection.plan" });
+    st.nextAt = Math.max(st.nextAt, now + STEP_GAP_MS);
+    touchProject(db, pid);
+    persist();
+    return;
+  }
   const waiting = st.wait?.type === "questions";
   const run = currentRun(db, pid);
   if (run && run.step === st.stage && HELD.has(run.status)) {
@@ -1727,7 +1768,6 @@ export function failNextChecks(pid: ProjectId) {
   persist();
 }
 
-/** Development helper (D11): the next approval's recording is blocked, with Org Brain's reason. */
 /** Development helper (D12): the next Testing report has an open major defect, so approving it starts a defect-fix build. */
 export function openDefectsOnNextTesting(pid: ProjectId) {
   const st = getDb().engine[pid];
@@ -1735,6 +1775,21 @@ export function openDefectsOnNextTesting(pid: ProjectId) {
   persist();
 }
 
+/** Development helper (ST-REV-01): the next Request revision is recorded but does not reach the agent. */
+export function failNextRevisionDelivery(pid: ProjectId) {
+  const st = getDb().engine[pid];
+  if (st) st.vars.failNextRevisionDelivery = true;
+  persist();
+}
+
+/** Development helper (ST-BLD-08): the next Build card is posted without the independent review. */
+export function skipNextIndependentReview(pid: ProjectId) {
+  const st = getDb().engine[pid];
+  if (st) st.vars.skipIndependentReview = true;
+  persist();
+}
+
+/** Development helper (D11): the next approval's recording is blocked, with Org Brain's reason. */
 export function blockNextRecording(pid: ProjectId, reason?: string) {
   const st = getDb().engine[pid];
   if (st) st.vars.blockNextRecording = reason ?? DEFAULT_RECORDING_BLOCK;

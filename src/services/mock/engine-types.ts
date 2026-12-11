@@ -14,6 +14,7 @@ export type HandlerName =
   | "tst.afterPerformance"
   | "tst.defectFix"
   | "tst.retest"
+  | "tst.browserVerify"
   | "bld.defectFix"
   | "uat.run"
   | "uat.afterExclusion"

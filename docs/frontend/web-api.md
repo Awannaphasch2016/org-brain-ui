@@ -202,7 +202,9 @@ A web decision is signed by the Org Brain user (`web:<organizationId>:<userId>`;
 - The web calls these as `RunService.retry(runId)` and `RunService.checkNow(runId)`, for the step's current run, only for members with the capability `run.continue` (Slack's `thread.reply`). It shows `message` from Check now as given, and refreshes the run line from the `run` event.
 - Files: `.md .txt .csv .json`, UTF-8, at most 1 MB each and 5 per reply. The browser reads each file and sends its text in JSON. They are kept on the project's replies branch, as on Slack.
 - The web sends replies as `ReplyService.send(projectId, { text, files })`, only for members with `run.reply`. `text` is required (the composer asks for it when only files are attached). The composer checks the file rule before upload and shows one line per refused file; a `400` with `files[{ name, reason }]` is shown the same way.
-- The composer is off while a card waits; `card_waiting` is the server's backstop (the web maps it to `reply_blocked_by_card`).
+- The composer is off while a card waits; `card_waiting` is the server's backstop (the web maps it to `reply_blocked_by_card`). While the agent runs, the composer stays on and `/replies` passes the message to the running agent, as in Slack (TR-TM-01).
+- `run.reason: "workflow_unknown"` (with `state: "failed"`) maps to `stopped_before_start` (TR-AR-12); the web reads `startedAt`, and `since` only as a fallback.
+- A Build card posted without the independent review carries `independentReview: false` (ST-BLD-08). A Request revision recorded but not delivered to the agent carries `revisionNotDelivered: true` on the card (ST-REV-01); the next reply delivers it and clears the flag. Testing's wait for browser verification arrives in `run.progress.label` (ST-TST-08).
 - `202` means the run started. The web follows it through `run` in the project view and the event stream.
 - A reply also appears in the Slack thread ("<person> replied on Org Brain UI").
 - All three routes, and decisions that start agent work (Approve, Request revision, Reject draft), can answer `409 slack_account_needed` or `409 no_thread`. Under discussion with the owner (#38).
