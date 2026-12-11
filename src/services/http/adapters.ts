@@ -7,7 +7,7 @@
  * components never import this file directly; select it with
  * NEXT_PUBLIC_WEWEBPLUS_ADAPTER=http.
  */
-import type { AgentRun, AgentRunStatus, ConnectionState, ConversationEvent, ProjectAccess, ProjectId, Review, ReviewId, RunId, StageKey } from "@/domain/types";
+import type { AgentRun, AgentRunStatus, ConnectionState, ConversationEvent, CreateProjectInput, Project, ProjectAccess, ProjectId, Review, ReviewId, RunId, SetupConnections, StageKey } from "@/domain/types";
 import type { DecisionOptions, Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError, type ServiceErrorCode } from "../errors";
 import { newIdempotencyKey } from "../idempotency";
@@ -56,7 +56,48 @@ type ErrorBody = {
   newestCardId?: string;
   /** Replies (web-api.md §4): `400` with the refused files. */
   files?: { name: string; reason: string }[];
+  /** Setup's team step (web-api.md §6): the steps the person's job role doesn't allow. */
+  steps?: { stage: string; state: string }[];
+  /** Setup's Create: with name_taken, the plan with the free name Org Brain suggests. */
+  plan?: { name?: string };
 };
+
+/** Org Brain's stage ids (web-api.md §6) for the web's step keys; Org Brain's `uiux` has no web step. */
+const ORG_BRAIN_STAGE: Record<StageKey, string> = {
+  tor: "tor",
+  plan: "project-plan",
+  srs: "srs",
+  arc: "architecture",
+  iss: "planning",
+  bld: "implementation",
+  tst: "testing",
+  uat: "uat",
+  rel: "release",
+  cls: "closure",
+};
+
+/** Org Brain's server-side setup (org-brain #448, #493; web-api.md §6). */
+type WireSetup = {
+  id: string;
+  status: "open" | "creating" | "done" | "cancelled";
+  step: "connections" | "input" | "team" | "create" | "creating" | "failed" | "done";
+  projectId: string | null;
+  team: { userId: string; starter: boolean }[];
+  connections?: SetupConnections["connections"];
+  blockedConnections?: string[];
+};
+
+/** How often the web asks whether Create has made the project, and for how long (web-api.md §6). */
+const SETUP_POLL_MS = 3000;
+const SETUP_POLL_LIMIT_MS = 5 * 60_000;
+
+/** The TOR refusals Org Brain words in its message → the web's TOR field errors (TR-SU-10). */
+function torFieldError(message: string): string {
+  if (/larger than 1 MB/i.test(message)) return "file_size";
+  if (/wrong file type|binary file/i.test(message)) return "file_type";
+  if (/Give the terms of reference|empty file/i.test(message)) return "required";
+  return "invalid";
+}
 
 /** Org Brain's reply refusals (web-api.md §4) → the reasons the composer explains. */
 const REPLY_REASONS: Record<string, string> = { card_waiting: "reply_blocked_by_card" };
@@ -163,6 +204,8 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         reason: payload.reason,
         newestCardId: payload.newestCardId,
         files: payload.files,
+        ...(payload.steps && { stages: payload.steps.map((x) => x.stage) }),
+        ...(payload.plan?.name && { suggestedName: payload.plan.name }),
       });
     }
     if (res.status === 204) return undefined as T;
@@ -241,12 +284,105 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     return withOrg(`/web/projects/${enc(projectId)}/runs/${action}`);
   };
 
+  /**
+   * Setup lives on the server, as in Slack (web-api.md §6). The page still collects everything
+   * and presses Create once; this adapter then sends Org Brain's steps in order. The setup
+   * opened by the connection check is reused, and each Create key keeps its setup, so Try
+   * again continues the same setup and never makes a second project.
+   */
+  const SETUP_KEY = "wewebplus.setupId";
+  const setupsByKey = new Map<string, string>();
+  const setupPath = async (rest = "") => withOrg(`/web/setups${rest}`);
+  const toConnections = (s: WireSetup): SetupConnections => ({ connections: s.connections ?? [], blocked: s.blockedConnections ?? [] });
+
+  async function openSetup(): Promise<WireSetup> {
+    const known = typeof window !== "undefined" ? window.sessionStorage.getItem(SETUP_KEY) : null;
+    if (known) {
+      try {
+        const s = await call<WireSetup>("POST", await setupPath(`/${enc(known)}/check`));
+        if (s.status === "open") return s;
+      } catch (e) {
+        if (!(e instanceof ServiceError) || (e.code !== "not_found" && e.code !== "conflict")) throw e;
+      }
+    }
+    const s = await call<WireSetup>("POST", await setupPath());
+    window.sessionStorage.setItem(SETUP_KEY, s.id);
+    return s;
+  }
+
+  async function sendSetup(setupId: string, input: CreateProjectInput): Promise<void> {
+    const id = enc(setupId);
+    const tor = input.tor.fileName ? { file: { name: input.tor.fileName, text: input.tor.text } } : { text: input.tor.text };
+    let s: WireSetup;
+    try {
+      s = await call<WireSetup>("POST", await setupPath(`/${id}/input`), tor);
+    } catch (e) {
+      if (e instanceof ServiceError && e.code === "validation") throw new ServiceError("validation", e.message, { fieldErrors: { tor: torFieldError(e.message) } });
+      throw e;
+    }
+    // One call per person; people left from an earlier try who aren't in the team now are removed.
+    const wanted = new Map(input.team.map((m) => [m.userId, m.approverFor.map((k) => ORG_BRAIN_STAGE[k])]));
+    for (const m of s.team) if (!m.starter && !wanted.has(m.userId)) await call("POST", await setupPath(`/${id}/team`), { userId: m.userId, stages: null });
+    for (const [userId, stages] of wanted) {
+      try {
+        await call("POST", await setupPath(`/${id}/team`), { userId, stages });
+      } catch (e) {
+        if (e instanceof ServiceError && e.code === "validation" && e.details?.stages)
+          throw new ServiceError("validation", e.message, { fieldErrors: { team: "approver_not_allowed" }, userId });
+        if (e instanceof ServiceError && e.code === "not_found") throw new ServiceError("validation", e.message, { fieldErrors: { team: "unknown_member" }, userId });
+        throw e;
+      }
+    }
+  }
+
+  async function createProject(input: CreateProjectInput): Promise<Project> {
+    let setupId = setupsByKey.get(input.idempotencyKey);
+    if (!setupId) {
+      setupId = (await openSetup()).id;
+      setupsByKey.set(input.idempotencyKey, setupId);
+    }
+    let s = await call<WireSetup>("GET", await setupPath(`/${enc(setupId)}`));
+    if (s.status === "cancelled") {
+      // Someone cancelled this setup (in Slack or another tab): start a fresh one.
+      window.sessionStorage.removeItem(SETUP_KEY);
+      s = await openSetup();
+      setupId = s.id;
+      setupsByKey.set(input.idempotencyKey, setupId);
+    }
+    const id = enc(setupId);
+    // Try again after a failed Create presses Create again with the same name (the server retries once, in one step).
+    if (s.status === "open" && s.step !== "failed") await sendSetup(setupId, input);
+    if (s.status !== "done" && s.status !== "creating") {
+      try {
+        await call("POST", await setupPath(`/${id}/create`), { name: input.name });
+      } catch (e) {
+        if (e instanceof ServiceError && e.details?.reason === "name_taken")
+          throw new ServiceError("conflict", e.message, { ...e.details, fieldErrors: { name: "taken" } });
+        if (e instanceof ServiceError && e.details?.reason === "setup_blocked")
+          throw new ServiceError("validation", e.message, { reason: "connections_missing" });
+        throw e;
+      }
+    }
+    // No event exists for a setup: ask every 3 s until it is done (with projectId) or failed.
+    for (const started = Date.now(); ; ) {
+      s = await call<WireSetup>("GET", await setupPath(`/${id}`));
+      if (s.status === "done" && s.projectId) break;
+      if (s.step === "failed") throw new ServiceError("unavailable", "Creating the project failed", { reason: "create_failed" });
+      if (Date.now() - started > SETUP_POLL_LIMIT_MS) throw new ServiceError("unavailable", "Creating the project is taking too long", { reason: "create_failed" });
+      await new Promise((resolve) => setTimeout(resolve, SETUP_POLL_MS));
+    }
+    window.sessionStorage.removeItem(SETUP_KEY);
+    // The wizard needs only the id (to open the project) and the name (for its toast).
+    return { id: s.projectId, name: input.name } as Project;
+  }
+
   return {
     adapter: "http",
     projects: {
       list: () => call("GET", "/projects"),
       get: (id) => call("GET", `/projects/${enc(id)}`),
-      create: (input) => call("POST", "/web/projects", input),
+      // Org Brain's server-side setup, step by step (web-api.md §6; #23).
+      create: createProject,
       cancel: (id) => call("POST", `/projects/${enc(id)}/cancel`),
       // PUT /web/projects/:id/approvals?org= (org-brain #492, B9 #84). Org Brain keeps "all" only for a step with two or more approvers.
       updateApprovals: async (id, input) => call("PUT", await withOrg(`/web/projects/${enc(id)}/approvals`), input),
@@ -254,7 +390,8 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       subscribeList: (listener) => sse("/events/projects", () => listener()),
     },
     setup: {
-      checkConnections: () => call("GET", "/web/setup/connections"),
+      // POST /web/setups opens a setup (or …/check re-checks the one this tab opened): its connections lines.
+      checkConnections: async () => toConnections(await openSetup()),
     },
     membership: {
       getSession: () => call("GET", "/session"),

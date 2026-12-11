@@ -32,7 +32,7 @@ export function initMockBackend(): WeWebPlusServices {
       //   __wewebplus.failNextRevisionDelivery(id)  the next Request revision does not reach the agent (ST-REV-01)
       //   __wewebplus.skipNextIndependentReview(id)  the next Build card is posted without the independent review (ST-BLD-08)
       //   __wewebplus.setProjectCreate(false)      the current user's role may not start projects (D7); reload to see it
-      //   __wewebplus.setSetupConnection(kind, ok)  setup's connection check: "github" or "hosting" connected (true) or missing (SU-02)
+      //   __wewebplus.setSetupConnection(kind, ok)  setup's connection check: "slack", "github" or "knowledge" connected (true) or failed (SU-02)
       //   __wewebplus.failNextCreate()             the next setup Create fails once, with nothing made (SU-12)
       //   __wewebplus.services                     the mock service adapters (test scripting)
       (window as unknown as { __wewebplus: unknown }).__wewebplus = {

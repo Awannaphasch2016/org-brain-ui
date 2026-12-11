@@ -263,10 +263,22 @@ export interface CreateProjectInput {
   idempotencyKey: string;
 }
 
-/** GET /web/setup/connections: what setup needs before it can make a project (SU-01). */
+/** One line of setup's connection check, as Org Brain's Slack setup card shows it (SU-01). */
+export interface SetupConnection {
+  /** Slack's label: "Slack", "GitHub" and "Knowledge" are required; any others are optional. */
+  label: string;
+  ok: boolean;
+  /** What the check found, in words. */
+  detail: string;
+  /** What to do when it failed. */
+  advice?: string;
+}
+
+/** Setup's connection check (POST /web/setups, …/check): setup is blocked exactly when `blocked` isn't empty. */
 export interface SetupConnections {
-  github: "connected" | "missing";
-  hosting: "connected" | "missing";
+  connections: SetupConnection[];
+  /** Labels of the required connections that failed. */
+  blocked: string[];
 }
 
 // ---------------------------------------------------------------------------
