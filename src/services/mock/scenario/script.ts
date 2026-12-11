@@ -169,6 +169,26 @@ export const QUESTIONS: Record<string, QuestionSpec> = {
     recommended: { type: "single_choice", optionId: "optimize" },
     docRefs: ["requirements-spec"],
   },
+  // ST-UAT-08: as in Slack since org-brain #424, the link and HOW to sign in; never a password, token or other secret.
+  "uat.walkthrough": {
+    type: "free_text",
+    title: L("ลิงก์สำหรับทดลองใช้และวิธีเข้าสู่ระบบ", "Walkthrough link and how to sign in"),
+    prompt: L(
+      "กรุณาให้ลิงก์ preview ที่ใช้ทดลองใช้งานสำหรับการตรวจรับ และบอกวิธีเข้าสู่ระบบ: ใช้วิธีใด (เช่น ลิงก์ทางอีเมล หรือบัญชีทดสอบ) และทีมเก็บบัญชีไว้ที่ใด อย่าพิมพ์รหัสผ่าน โทเคน หรือข้อมูลลับอื่นใด",
+      "Please give the preview link for the acceptance walkthrough, and tell me how to sign in: the method (for example an email link or a test account) and where the team keeps the account. Don't type a password, token or any other secret.",
+    ),
+    explanation: L(
+      "ผมต้องเปิด preview และเข้าสู่ระบบเพื่อทดลองใช้งานตามสถานการณ์การตรวจรับ ผมไม่บันทึกข้อมูลลับใด ๆ จึงถามเฉพาะวิธีเข้าสู่ระบบ",
+      "I need to open the preview and sign in to walk through the acceptance scenarios. I record no secrets, so I only ask how to sign in.",
+    ),
+    recommended: {
+      type: "free_text",
+      text: L(
+        "https://riverside-museum-git-uat.vercel.app ใช้ลิงก์เข้าสู่ระบบทางอีเมลด้วยบัญชีทดสอบ uat@ ซึ่งทีมเก็บไว้ในตู้นิรภัยรหัสผ่านของทีม",
+        "https://riverside-museum-git-uat.vercel.app — sign in with an email link to the uat@ test account; the team keeps it in the team password vault.",
+      ),
+    },
+  },
   "uat.exclusion": {
     type: "single_choice",
     title: L("ไม่สามารถทดสอบ UAT-07 ได้", "UAT-07 cannot be executed"),
@@ -458,6 +478,7 @@ export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
       "I derived 8 acceptance scenarios from the requirements and am executing them against the preview of the latest tested build, collecting evidence for each.",
       [previewRef()],
     ),
+    { t: "ask", questions: ["uat.walkthrough"] },
     { t: "call", handler: "uat.run" },
   ],
   rel: [

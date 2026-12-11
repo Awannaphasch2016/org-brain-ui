@@ -1143,7 +1143,7 @@
       "phase": "PH-UAT",
       "name": "Asking for the walkthrough link and sign-in",
       "kind": "op",
-      "sees": "The acceptance agent asks for the preview walkthrough link and sign-in details when the open item for them is due.",
+      "sees": "The acceptance agent asks for the preview walkthrough link and how to sign in there (the method and where the team keeps the account) when the open item for them is due. It never asks for a password, token or other secret, and never records one (#424).",
       "actions": "Answer the question"
     },
     {

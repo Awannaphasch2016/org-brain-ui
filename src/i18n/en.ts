@@ -290,6 +290,7 @@ export const en = {
     checkFailedNoRetry: "A check failed: {name}. Automatic fixes are used up; request a revision or reject.",
     openItemsDue: "Open items due by this step: {n}",
     policyAll: "Approval required from all eligible reviewers",
+    approvalCount: "Approvals: {n} of {m} · all must approve",
     policyAny: "Approval required from any eligible reviewer",
     reviewers: "Reviewers",
     pending: "Pending",

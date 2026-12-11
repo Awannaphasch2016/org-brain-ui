@@ -136,6 +136,7 @@ Answers marked ✓ are the AI's recommended answers (*Use suggested answer* fill
 - Documents: Test Cases and Test Procedures, Test Report, Test Evidence Summary → review.
 
 ### Stage 8 — User acceptance (UAT)
+- *Walkthrough link and how to sign in* (free text, ST-UAT-08): the preview link, and how to sign in (the method, and where the team keeps the account). It says not to type a password, token or any other secret; nothing secret is recorded (as in Slack since org-brain #424). Recommended answer: the UAT preview link, an email link to the uat@ test account, kept in the team password vault.
 - Scenarios run with evidence: UAT-01…06, 08 pass (UAT-05 passes after an in-run fix of Thai date formatting). UAT-07 (ticketing purchase on a third-party site) is **Not Tested**.
 - *UAT-07 cannot be executed*: ✓ Exclude from acceptance scope with the documented reason / Keep as Not Tested (adds an open item).
 - Document: Product Acceptance Record; the review's required deliverables include the seven evidence documents → acceptance review with the scenario table.
