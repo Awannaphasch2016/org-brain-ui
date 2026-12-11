@@ -487,6 +487,39 @@ export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
  * hosting and the database (ST-ISS-08); Release starts the production
  * deployment (ST-REL-08). Closure closes the project instead (engine).
  */
+/**
+ * D12: the scripts a step runs when the defect-fix loop re-opens it (round 2, 3, …).
+ * Testing approved with an open major or critical defect → a defect-fix build → Testing again.
+ */
+export const REWORK_SCRIPTS: Partial<Record<StageKey, Step[]>> = {
+  bld: [
+    status("เริ่มบิลด์แก้ไขข้อบกพร่อง — กำลังแก้ DEF-01", "Defect-fix build started — fixing DEF-01"),
+    say(
+      "ผลการทดสอบมีข้อบกพร่องระดับ major ที่ยังเปิดอยู่ 1 รายการ (DEF-01: นิทรรศการที่ตั้งเวลาเผยแพร่ช้าไป 1 ชั่วโมง) ผมกำลังแก้ไขในโค้ดแอปพลิเคชัน แล้วจะตรวจสอบการพัฒนาอีกครั้ง",
+      "The test report has 1 open major defect (DEF-01: scheduled exhibitions publish one hour late). I am fixing it in the application code, then I will run implementation verification again.",
+    ),
+    { t: "pause", ms: 1000 },
+    { t: "call", handler: "bld.defectFix" },
+    say(
+      "แก้ DEF-01 แล้ว: การตั้งเวลาเผยแพร่ใช้เขตเวลาของพิพิธภัณฑ์ (Asia/Bangkok) และมี unit test ใหม่ 2 รายการ การตรวจสอบการพัฒนาผ่านแล้ว",
+      "DEF-01 is fixed: scheduled publishing now uses the museum's time zone (Asia/Bangkok), with 2 new unit tests. Implementation verification passed.",
+      [docRef("impl-verification", "ผลการตรวจสอบการพัฒนา", "Implementation Verification Results")],
+    ),
+    { t: "review", key: "bld" },
+  ],
+  tst: [
+    status("ทดสอบอีกครั้งหลังบิลด์แก้ไขข้อบกพร่อง", "Testing again after the defect-fix build"),
+    say(
+      "ผมกำลังดำเนินการกรณีทดสอบทั้ง 10 รายการอีกครั้งกับบิลด์ที่แก้ไขแล้ว รวมถึงการทดสอบซ้ำของ DEF-01",
+      "I am executing all 10 test cases again against the fixed build, including a retest of DEF-01.",
+    ),
+    { t: "pause", ms: 1000 },
+    status("การทดสอบฟังก์ชัน: ผ่าน 10/10 · DEF-01: ปิดแล้ว", "Functional tests: 10/10 passed · DEF-01: closed"),
+    { t: "call", handler: "tst.retest" },
+    { t: "review", key: "tst" },
+  ],
+};
+
 export const APPROVAL_STEPS: Partial<Record<StageKey, Step[]>> = {
   iss: [{ t: "call", handler: "iss.setup" }],
   rel: [{ t: "call", handler: "rel.deploy" }],

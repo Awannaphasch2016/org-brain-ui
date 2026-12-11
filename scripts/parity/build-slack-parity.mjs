@@ -70,9 +70,9 @@ const discrepancies = [
     action: "Done (#29)." },
   { id: "D12", title: "No defect-fix loop from Testing back to Build", ids: ["TR-L0-13", "ST-TST-09", "TR-TST-12", "TR-TST-13", "ST-BLD-09", "TR-BLD-11"],
     slack: "Approving Testing while the report has open major or critical code defects records Build and Testing as needs-review and starts a defect-fix build; Testing runs again after it.",
-    web: "Stages only move forward. A completed stage never becomes active again.",
+    web: "The Testing card lists open code defects. With an open major or critical one its button reads \"Approve with open defects\" and the card says Build and Testing will be recorded as needs review and a defect-fix build starts; once approved it says \"Approved with open defects; a fix build runs next.\" Build becomes current again (tracker \"Build · round 2\", run status line \"Defect-fix build (round 2)\") and Testing shows needs review; the defect-fix build posts a new Build card (round 2), then Testing runs again (round 2). Earlier rounds stay in the conversation, read-only. From Org Brain's project view: step state needs_review and round (StageState.needsReview, StageState.round).",
     proposal: "Allow a completed stage to re-open as a new round (StageView.round, with the earlier rounds kept read-only), and show the loop on the stage tracker (Build → Testing again).",
-    action: "Contract and UI change; needs a Figma update for the stage tracker." },
+    action: "Done (#30)." },
   ...[
     ["ISO-1", "Steps", "Ten steps, each an agent run ending in an approval card: TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing, UAT, Release, Closure.", "The same ten steps, keyed as the backend keys them (tor, plan, srs, arc, iss, bld, tst, uat, rel, cls), each ending in an approval card. The stage tracker's short labels: TOR, Plan, Requirements, Architecture, Issues, Build, Testing, UAT, Release, Closure.", "Done (#27)."],
     ["ISO-2", "Design step", "Architecture is a document; a change is Request revision on its card.", "Architecture / Design is a document reviewed on its card; Request revision asks for changes. The prototype, preview and design instructions were removed.", "Done (#31)."],
@@ -224,9 +224,9 @@ set("ST-TOR-09", "mapped", `${where("TOR")} → ${C.question}`, "Choose an optio
 set("ST-PLN-07", "mapped", `${where("PLN")} → ${C.question}`, "The assigned approver answers", "Question card assigned to one person", undefined, "See TR-X-20 for answers from someone else");
 set("ST-PLN-08", "mapped", `${where("PLN")} → ${C.review}`, "Reject draft (reason required)", "Card Draft rejected; \"The AI will draft the plan again.\" and a new round", undefined, "Slack posts nothing here and doesn't restart the planner (suspected gap on the Slack side); the web does what the decision intends");
 set("ST-BLD-08", "partial", `${where("BLD")} → ${C.review}`, "Wait, or decide on the card", "Verification list on the card; no \"reviewing build #N\" line", "D3");
-set("ST-BLD-09", "missing", `${where("BLD")} → ${C.run}`, "—", "\"Defect-fix build\" round of Build", "D12");
+set("ST-BLD-09", "mapped", `${where("BLD")} → ${C.run}`, "—", "\"Defect-fix build (round 2)\" on the run status line; tracker \"Build · round 2\"");
 set("ST-TST-08", "missing", `${where("TST")} → ${C.run}`, "—", "\"Waiting for browser verification, minute N of up to 30\"", "D3");
-set("ST-TST-09", "missing", `${where("TST")} → ${C.review}`, "—", "\"Approved with open defects; a fix build runs next\"", "D12");
+set("ST-TST-09", "mapped", `${where("TST")} → ${C.review}`, "—", "\"Approved with open defects; a fix build runs next.\" on the card; Testing shows needs review on the tracker");
 set("ST-UAT-08", "partial", `${where("UAT")} → ${C.question}`, "Type the walkthrough link and sign-in details", "Question card (free text)", undefined, "Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field");
 set("ST-ISS-08", "mapped", `${where("ISS")} → ${C.status}`, "—", "Status lines after Approve: \"GitHub issues created in <repo>: ISS-001 to ISS-006\", \"Hosting for `<id>`: UAT: Vercel preview deployments; release: Vercel production.\", \"Storage: Neon Postgres.\", \"A Neon database was created in <region>, with a production branch for production and a preview branch for the previews.\"", undefined, "The mock doesn't simulate the failure line (\"The build's GitHub issues were not created: …\"); a real failure arrives as a status message");
 set("ST-REL-08", "mapped", `${where("REL")} → ${C.status}`, "—", "Status line after Approve: \"Production deployment started for <id>: https://iso-<id>.vercel.app goes live when the build finishes.\"; the Closure card and the completed project show the production link", undefined, "The mock simulates the started deployment only; the no-project, not-connected and failed lines arrive as status messages");
@@ -262,11 +262,11 @@ set("TR-PLN-09", "mapped", "Reject draft dialog", "Reject draft (reason required
 set("TR-PLN-10", "mapped", C.question, "question.updated event", "Question card assigned to the pinned approver");
 set("TR-PLN-11", "mapped", C.question, "The assigned approver submits", "Card shows the answer; the run continues");
 set("TR-BLD-10", "partial", C.review, "review.updated event", "Card without a review line; no follow-up review message", "D3");
-set("TR-BLD-11", "missing", C.review, "review.updated event", "Card for the defect-fix round", "D12");
+set("TR-BLD-11", "mapped", C.review, "review.updated event", "Build card, round 2, with the fix listed under changes since the last round");
 set("TR-TST-10", "missing", C.run, "run.updated event", "\"Waiting for browser verification\"", "D3");
 set("TR-TST-11", "missing", C.review, "review.updated event", "Card shows the verification result, or that it was still running", "D3");
-set("TR-TST-12", "missing", C.review, "Approve with open defects", "\"Approved with open defects; a fix build runs next\"", "D12");
-set("TR-TST-13", "missing", "Stage tracker", "stage.updated event", "Build active again for a fix round", "D12");
+set("TR-TST-12", "mapped", C.review, "Approve with open defects", "\"Approved with open defects; a fix build runs next.\"");
+set("TR-TST-13", "mapped", "Stage tracker", "stage.updated event", "Build active again (\"Build · round 2\"), Testing needs review");
 set("TR-ISS-10", "mapped", `${where("ISS")} → ${C.status}`, "Approve on the Feature-issue plan card", "Status lines: GitHub issues created, hosting, storage and the Neon database; then Build starts");
 set("TR-REL-10", "mapped", `${where("REL")} → ${C.status}`, "Approve on the Release card", "\"Production deployment started for <id>: <url> goes live when the build finishes.\"; then Closure starts");
 set("TR-CLS-10", "mapped", C.question, "question.updated event", "Question card asking for the production link", undefined, "The mock records the link at Release and doesn't ask");
@@ -292,7 +292,7 @@ for (const t of slack.transitions.filter((t) => t.id.startsWith("TR-L0-"))) {
   }
   else if (t.to === "PH-1") set(t.id, "partial", C.wizard, "New project", "Wizard opens", "D5");
   else if (t.to === "PH-X") set(t.id, "mapped", C.wizard, "Cancel / leave", "Nothing is created");
-  else if (t.id === "TR-L0-13") set(t.id, "missing", "Stage tracker", "—", "Build active again for a fix round", "D12");
+  else if (t.id === "TR-L0-13") set(t.id, "mapped", "Stage tracker", "Approve with open defects on the Testing card", "Build active again for a fix round, then Testing again (round 2)");
   else if (to && from && to.status !== "missing" && from.status !== "missing") set(t.id, "mapped", "Stage tracker", "Approve on the card", "The next stage becomes active");
   else set(t.id, "missing", "Stage tracker", "—", "—", "D9", "One end of this transition has no web stage (ISO-1)");
 }

@@ -11,14 +11,14 @@
     },
     "counts": {
       "states": {
-        "mapped": 85,
+        "mapped": 87,
         "partial": 30,
-        "missing": 14
+        "missing": 12
       },
       "transitions": {
         "partial": 19,
-        "mapped": 150,
-        "missing": 33,
+        "mapped": 154,
+        "missing": 29,
         "server-only": 1
       }
     }
@@ -222,9 +222,9 @@
         "TR-BLD-11"
       ],
       "slack": "Approving Testing while the report has open major or critical code defects records Build and Testing as needs-review and starts a defect-fix build; Testing runs again after it.",
-      "web": "Stages only move forward. A completed stage never becomes active again.",
+      "web": "The Testing card lists open code defects. With an open major or critical one its button reads \"Approve with open defects\" and the card says Build and Testing will be recorded as needs review and a defect-fix build starts; once approved it says \"Approved with open defects; a fix build runs next.\" Build becomes current again (tracker \"Build · round 2\", run status line \"Defect-fix build (round 2)\") and Testing shows needs review; the defect-fix build posts a new Build card (round 2), then Testing runs again (round 2). Earlier rounds stay in the conversation, read-only. From Org Brain's project view: step state needs_review and round (StageState.needsReview, StageState.round).",
       "proposal": "Allow a completed stage to re-open as a new round (StageView.round, with the earlier rounds kept read-only), and show the loop on the stage tracker (Build → Testing again).",
-      "action": "Contract and UI change; needs a Figma update for the stage tracker."
+      "action": "Done (#30)."
     },
     {
       "id": "ISO-1",
@@ -1550,11 +1550,10 @@
       "id": "ST-BLD-09",
       "name": "Defect-fix build",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Build (/projects/:id/stages/bld) → Conversation timeline → agent-run status line (run-status-line.tsx)",
         "interaction": "—",
-        "feedback": "\"Defect-fix build\" round of Build",
-        "discrepancy": "D12"
+        "feedback": "\"Defect-fix build (round 2)\" on the run status line; tracker \"Build · round 2\""
       }
     },
     {
@@ -1572,11 +1571,10 @@
       "id": "ST-TST-09",
       "name": "Approved with code defects",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "\"Approved with open defects; a fix build runs next\"",
-        "discrepancy": "D12"
+        "feedback": "\"Approved with open defects; a fix build runs next.\" on the card; Testing shows needs review on the tracker"
       }
     },
     {
@@ -1813,11 +1811,10 @@
       "trigger": "Testing approved with open code defects: a defect-fix build, then Testing again",
       "actor": "Approver of Testing",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage tracker",
-        "interaction": "—",
-        "feedback": "Build active again for a fix round",
-        "discrepancy": "D12"
+        "interaction": "Approve with open defects on the Testing card",
+        "feedback": "Build active again for a fix round, then Testing again (round 2)"
       }
     },
     {
@@ -4497,11 +4494,10 @@
       "trigger": "The defect-fix build opens its pull request",
       "actor": "Agent",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "review.updated event",
-        "feedback": "Card for the defect-fix round",
-        "discrepancy": "D12"
+        "feedback": "Build card, round 2, with the fix listed under changes since the last round"
       }
     },
     {
@@ -4544,11 +4540,10 @@
       "actor": "Approver of Testing",
       "effects": "Recording pull request marks Build and Testing as needs-review",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Approve with open defects",
-        "feedback": "\"Approved with open defects; a fix build runs next\"",
-        "discrepancy": "D12"
+        "feedback": "\"Approved with open defects; a fix build runs next.\""
       }
     },
     {
@@ -4559,11 +4554,10 @@
       "trigger": "Gate chain starts a defect-fix build",
       "actor": "System",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage tracker",
         "interaction": "stage.updated event",
-        "feedback": "Build active again for a fix round",
-        "discrepancy": "D12"
+        "feedback": "Build active again (\"Build · round 2\"), Testing needs review"
       }
     },
     {

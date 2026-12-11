@@ -4,7 +4,7 @@
 import type { WeWebPlusServices } from "../contracts";
 import { createMockServices, simulateOutage } from "./adapters";
 import { getDb, registerSeed, resetDb } from "./db";
-import { blockNextRecording, failNextChecks, failNextFinalization, forceRunState, raceNextDecision, replaceCard, simulateFailure, startEngine } from "./engine";
+import { blockNextRecording, openDefectsOnNextTesting, failNextChecks, failNextFinalization, forceRunState, raceNextDecision, replaceCard, simulateFailure, startEngine } from "./engine";
 import { createSeed } from "./seed";
 
 export function initMockBackend(): WeWebPlusServices {
@@ -13,8 +13,10 @@ export function initMockBackend(): WeWebPlusServices {
   if (typeof window !== "undefined") {
     getDb();
     startEngine();
-    if (process.env.NODE_ENV !== "production") {
-      // Development-only helpers (never rendered in the UI):
+    {
+      // Test helpers for the mock (never rendered in the UI). Also in production builds while
+      // the mock is in use, so the rare ISO branches (blocked recording, defect-fix loop, …) can
+      // be verified there: they only change this browser's own mock store.
       //   __wewebplus.reset()                      restore the single Stage 1 (TOR) sample project
       //   __wewebplus.simulateFailure(projectId)   exhausted recovery → Fail state
       //   __wewebplus.failNextFinalization(id)     make closing the project fail (after Closure is approved)
@@ -26,6 +28,7 @@ export function initMockBackend(): WeWebPlusServices {
       //   __wewebplus.failRun(id, error?)          the step's run failed with an error (Try again)
       //   __wewebplus.stopRunBeforeStart(id)       the step's run stopped before doing any work (Try again)
       //   __wewebplus.blockNextRecording(id, reason?)  the next approval's recording is blocked (D11; no retry)
+      //   __wewebplus.openDefectsOnNextTesting(id)  the next Testing report has an open major defect (D12 loop)
       //   __wewebplus.services                     the mock service adapters (test scripting)
       (window as unknown as { __wewebplus: unknown }).__wewebplus = {
         reset: resetDb,
@@ -39,6 +42,7 @@ export function initMockBackend(): WeWebPlusServices {
         failRun: (id: string, error?: string) => forceRunState(id, "failed", error),
         stopRunBeforeStart: (id: string) => forceRunState(id, "stopped_before_start"),
         blockNextRecording,
+        openDefectsOnNextTesting,
         services,
       };
     }

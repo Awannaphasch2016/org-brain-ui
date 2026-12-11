@@ -13,6 +13,7 @@
 import {
   STAGE_KEYS,
   type AgentRunStatus,
+  type CodeDefect,
   type ConversationEvent,
   type Message,
   type ProjectId,
@@ -28,7 +29,7 @@ import { emit, getDb, nextId, nowIso, persist, type MockDb, type MockDocument, t
 import { createDesignModel } from "./design-model";
 import type { EngineState, HandlerName, Step, Wait } from "./engine-types";
 import { DOCUMENTS, STAGE_DOCUMENTS } from "./scenario/documents";
-import { APPROVAL_STEPS, QUESTIONS, REVIEWS } from "./scenario/script";
+import { APPROVAL_STEPS, QUESTIONS, REVIEWS, REWORK_SCRIPTS } from "./scenario/script";
 import { applicationFiles, releaseFiles } from "./scenario/code";
 import { newEngineState } from "./seed";
 import { L, LL, isL, mapL, sameText, tx, type Lang } from "./l10n";
@@ -287,6 +288,23 @@ function createReview(db: MockDb, pid: ProjectId, st: EngineState) {
       dueBy: "cls",
     });
   }
+  // D12: an open major defect in the report (dev helper openDefectsOnNextTesting).
+  let defects: CodeDefect[] | undefined;
+  let summary = spec.summary;
+  if (stage === "tst" && st.vars.openDefects) {
+    delete st.vars.openDefects;
+    defects = [DEF_01];
+    summary = L(
+      "การตรวจสอบทางเทคนิคเสร็จสิ้น ผ่านกรณีทดสอบ 9 จาก 10 รายการ มีข้อบกพร่องระดับ major ที่ยังเปิดอยู่ 1 รายการ",
+      "Technical verification is complete. 9 of 10 test cases passed; 1 major defect is open.",
+    );
+    const v = verification.find((x) => x.id === "v1");
+    if (v) {
+      v.outcome = "warning";
+      v.label = L("กรณีทดสอบด้านฟังก์ชัน 9/10", "Functional test cases 9/10");
+      v.detail = L("DEF-01 (major) ยังเปิดอยู่", "DEF-01 (major) open");
+    }
+  }
   let uatScenarios: UatScenario[] | undefined;
   if (stage === "uat") {
     uatScenarios = uatScenarioList(pid, String(st.vars.uat07 ?? "not_tested"));
@@ -319,7 +337,7 @@ function createReview(db: MockDb, pid: ProjectId, st: EngineState) {
     kind: spec.kind ?? "stage",
     round,
     status: "pending",
-    summary: fill(db, pid, spec.summary),
+    summary: fill(db, pid, summary),
     requiredDocumentIds: docs.map((k) => docId(pid, k)),
     verification: verification.map((v) => ({ id: v.id, label: v.label, outcome: "running" })),
     finalVerification: verification,
@@ -331,6 +349,7 @@ function createReview(db: MockDb, pid: ProjectId, st: EngineState) {
     changedDocumentIds: ((st.vars.changedDocs as string[] | undefined) ?? []).map((k) => docId(pid, k)),
     uatScenarios,
     featureIssues: spec.featureIssues ? structuredClone(spec.featureIssues) : undefined,
+    defects,
     facts,
     policy: db.projects[pid].approvalPolicy,
     eligibleReviewerIds: eligibleReviewers(db, pid, spec.approverRole),
@@ -523,6 +542,51 @@ function checkRecording(db: MockDb, pid: ProjectId, st: EngineState, w: Extract<
   return true;
 }
 
+const DEF_01: CodeDefect = {
+  id: "DEF-01",
+  severity: "major",
+  title: L("นิทรรศการที่ตั้งเวลาเผยแพร่ถูกเผยแพร่ช้าไป 1 ชั่วโมง (เขตเวลา)", "Scheduled exhibitions publish one hour late (time-zone offset)"),
+};
+
+/** D12: the defects that send Testing back to Build when it is approved. */
+export function blockingDefects(r: { stage: StageKey; defects?: CodeDefect[] }) {
+  return r.stage === "tst" ? (r.defects ?? []).filter((d) => d.severity === "major" || d.severity === "critical") : [];
+}
+
+/**
+ * D12: Testing was approved with open major or critical defects. As in Slack, the recording
+ * marks Build and Testing as needs-review and a defect-fix build starts; Testing runs again after it.
+ */
+function startDefectFix(db: MockDb, pid: ProjectId) {
+  const project = db.projects[pid];
+  const bld = project.stages.find((s) => s.key === "bld")!;
+  const tst = project.stages.find((s) => s.key === "tst")!;
+  postMessage(db, pid, "tst", {
+    kind: "status",
+    author: { type: "system" },
+    content: L(
+      "อนุมัติโดยมีข้อบกพร่องที่ยังเปิดอยู่ (DEF-01) บันทึกขั้นพัฒนาและขั้นทดสอบเป็น needs review แล้ว บิลด์แก้ไขข้อบกพร่องจะเริ่มต่อไป และขั้นทดสอบจะทำอีกครั้งหลังจากนั้น",
+      "Approved with open defects (DEF-01). Build and Testing are recorded as needs review; a defect-fix build runs next, then Testing again.",
+    ),
+  });
+  tst.status = "completed";
+  tst.completedAt = nowIso();
+  tst.needsReview = true;
+  bld.status = "active";
+  bld.startedAt = nowIso();
+  delete bld.completedAt;
+  delete bld.needsReview;
+  bld.round = (bld.round ?? 1) + 1;
+  project.currentStage = "bld";
+  const fresh = newEngineState("bld");
+  fresh.queue = structuredClone(REWORK_SCRIPTS.bld!);
+  fresh.nextAt = Date.now() + 900;
+  db.engine[pid] = fresh;
+  emitP({ type: "stage.updated", projectId: pid, stage: "tst" });
+  emitP({ type: "stage.updated", projectId: pid, stage: "bld" });
+  touchProject(db, pid);
+}
+
 function completeStage(db: MockDb, pid: ProjectId, st: EngineState) {
   const project = db.projects[pid];
   const idx = STAGE_KEYS.indexOf(st.stage);
@@ -547,6 +611,14 @@ function completeStage(db: MockDb, pid: ProjectId, st: EngineState) {
     ns.startedAt = nowIso();
     project.currentStage = next;
     const fresh = newEngineState(next);
+    // D12: a step set aside by the defect-fix loop runs again as its next round.
+    if (ns.needsReview) {
+      delete ns.needsReview;
+      delete ns.completedAt;
+      ns.round = (ns.round ?? 1) + 1;
+      if (REWORK_SCRIPTS[next]) fresh.queue = structuredClone(REWORK_SCRIPTS[next]!);
+    }
+    if (st.vars.openDefects) fresh.vars.openDefects = true;
     fresh.nextAt = Date.now() + 900;
     db.engine[pid] = fresh;
     emitP({ type: "stage.updated", projectId: pid, stage: next });
@@ -693,6 +765,34 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
       { t: "pause", ms: 900 },
       { t: "say", kind: "status", text: L("โหมดจำลอง: ไม่มีการนำขึ้นใช้งานจริง", "Mock mode: nothing was actually deployed.") },
     ];
+  },
+
+  "tst.defectFix": (db, pid) => {
+    startDefectFix(db, pid);
+  },
+
+  "bld.defectFix": (db, pid, st) => {
+    db.previews[pid].application = { buildId: "build-3", verifiedAt: nowIso(), model: createDesignModel() };
+    db.previews[pid].applicationBuilding = false;
+    emitP({ type: "preview.updated", projectId: pid });
+    const round = db.projects[pid].stages.find((s) => s.key === "bld")?.round;
+    reviseDocument(
+      db,
+      pid,
+      "impl-verification",
+      L("รอบแก้ไขข้อบกพร่อง: แก้ DEF-01 (เขตเวลาของการตั้งเวลาเผยแพร่) เพิ่ม unit test 2 รายการ ผ่านทั้งหมด 66 รายการ", "Defect-fix round: DEF-01 fixed (scheduled publishing time zone); 2 unit tests added, 66 of 66 pass."),
+      round,
+    );
+    st.vars.pendingChanges = [L("แก้ DEF-01: การตั้งเวลาเผยแพร่ใช้เขตเวลา Asia/Bangkok", "Fixed DEF-01: scheduled publishing uses the Asia/Bangkok time zone")];
+    st.vars.changedDocs = ["impl-verification"];
+    return [{ t: "say", kind: "status", text: L("บิลด์ 3 ผ่านการตรวจสอบ — อัปเดตตัวอย่างแล้ว", "Build 3 verified — preview updated") }];
+  },
+
+  "tst.retest": (db, pid, st) => {
+    const round = db.projects[pid].stages.find((s) => s.key === "tst")?.round;
+    reviseDocument(db, pid, "test-report", L("รอบที่ทดสอบซ้ำ: ผ่าน 10/10 DEF-01 ปิดแล้ว", "Retest round: 10/10 passed; DEF-01 closed."), round);
+    st.vars.pendingChanges = [L("DEF-01 ปิดแล้วหลังบิลด์แก้ไขข้อบกพร่อง", "DEF-01 closed after the defect-fix build")];
+    st.vars.changedDocs = ["test-report"];
   },
 
   "tst.afterPerformance": (db, _pid, st, { questionIds }) => {
@@ -1055,7 +1155,10 @@ function checkWait(db: MockDb, pid: ProjectId, st: EngineState, now: number): bo
       st.queue.unshift(
         ...(r.kind === "closure"
           ? [{ t: "call", handler: "closure.finalize" } as const]
-          : [...structuredClone(APPROVAL_STEPS[r.stage] ?? []), { t: "complete_stage" } as const]),
+          : blockingDefects(r).length
+            ? // D12: Testing approved with open major or critical defects: a defect-fix build, then Testing again.
+              [{ t: "call", handler: "tst.defectFix" } as const]
+            : [...structuredClone(APPROVAL_STEPS[r.stage] ?? []), { t: "complete_stage" } as const]),
       );
       // D11: the approval is recorded first; the work above waits until it is.
       beginRecording(db, pid, st, now);
@@ -1617,6 +1720,13 @@ export function failNextChecks(pid: ProjectId) {
 }
 
 /** Development helper (D11): the next approval's recording is blocked, with Org Brain's reason. */
+/** Development helper (D12): the next Testing report has an open major defect, so approving it starts a defect-fix build. */
+export function openDefectsOnNextTesting(pid: ProjectId) {
+  const st = getDb().engine[pid];
+  if (st) st.vars.openDefects = true;
+  persist();
+}
+
 export function blockNextRecording(pid: ProjectId, reason?: string) {
   const st = getDb().engine[pid];
   if (st) st.vars.blockNextRecording = reason ?? DEFAULT_RECORDING_BLOCK;
