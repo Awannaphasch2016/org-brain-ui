@@ -362,6 +362,13 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         const q = query.toString();
         return call("GET", `/web/orgs/${enc(orgId)}/costs${q ? `?${q}` : ""}`);
       },
+      infra: (orgId, range) => {
+        const query = new URLSearchParams();
+        if (range?.since) query.set("since", range.since);
+        if (range?.until) query.set("until", range.until);
+        const q = query.toString();
+        return call("GET", `/web/orgs/${enc(orgId)}/infra-costs${q ? `?${q}` : ""}`);
+      },
       scope: async (organizationId) => {
         const me = await call<{
           organizations: { id: string; name: string }[];
