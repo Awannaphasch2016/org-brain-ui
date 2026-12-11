@@ -45,11 +45,13 @@ const TONE = {
 export function RunStatusLine({ run }: { run: AgentRun }) {
   const { t, stageName, relativeTime } = useI18n();
   const services = useServices();
-  const { can } = useProject();
+  const { can, stages } = useProject();
   const [busy, setBusy] = useState(false);
   const now = useNow(15000);
   const canContinue = can("run.continue");
-  const step = stageName(run.step);
+  // D12: a re-opened Build round is the defect-fix build.
+  const round = stages.find((x) => x.key === run.step)?.round;
+  const step = run.step === "bld" && round && round > 1 ? t("run.defectFixBuild", { n: round }) : stageName(run.step);
 
   if (run.status === "finished") return null;
 

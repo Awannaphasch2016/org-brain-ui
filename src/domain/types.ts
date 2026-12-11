@@ -151,6 +151,16 @@ export interface StageState {
    * "blocked": the recording's check did not pass; nothing starts, and there is no retry (as in Slack).
    */
   recording?: StageRecording;
+  /**
+   * D12: the round of this step, 2, 3, … once a defect-fix loop has re-opened it
+   * (absent = round 1). Earlier rounds stay in the conversation as read-only history.
+   */
+  round?: number;
+  /**
+   * D12: Testing was approved with open major or critical code defects, so this step's
+   * approval was set aside (Slack: needs-review). It runs again after the defect-fix build.
+   */
+  needsReview?: boolean;
 }
 
 export interface StageRecording {
@@ -460,6 +470,13 @@ export interface ReviewDecision {
   simulated?: boolean;
 }
 
+/** A code defect in the Testing report (D12). */
+export interface CodeDefect {
+  id: string;
+  severity: "critical" | "major" | "minor";
+  title: string;
+}
+
 /** Something that must be closed before the step it is due by can be approved. */
 export interface OpenItem {
   id: string;
@@ -533,6 +550,11 @@ export interface Review {
   featureIssues?: FeatureIssue[];
   /** The card's facts, as on the Slack card (Feature-issue plan, Release and Closure). */
   facts?: ReviewFact[];
+  /**
+   * Testing card only: open code defects from the report (D12). Approving with an open
+   * major or critical defect sets Build and Testing aside and starts a defect-fix build.
+   */
+  defects?: CodeDefect[];
   policy: ApprovalPolicy;
   eligibleReviewerIds: UserId[];
   decisions: ReviewDecision[];

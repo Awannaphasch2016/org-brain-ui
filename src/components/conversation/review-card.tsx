@@ -136,6 +136,8 @@ export function ReviewCard({ review: r }: { review: Review }) {
   const block = r.approveBlockedBy;
   const stageIdx = STAGE_KEYS.indexOf(r.stage);
   // D11: after Approve, the approval is recorded before the next step starts.
+  // D12: approving Testing with an open major or critical defect starts a defect-fix build.
+  const fixLoop = r.stage === "tst" && (r.defects ?? []).some((d) => d.severity !== "minor");
   const dueItems = r.openItems.filter((i) => STAGE_KEYS.indexOf(i.dueBy) <= stageIdx);
 
   const nameList = (ids: string[]) => ids.map((u) => userById(u)?.name ?? u).join(", ");
@@ -329,6 +331,22 @@ export function ReviewCard({ review: r }: { review: Review }) {
           </div>
         )}
 
+        {r.defects && r.defects.length > 0 && (
+          <div className="rounded-md border border-destructive/20 bg-danger-soft p-3">
+            <h4 className="text-xs font-semibold text-destructive">{t("review.defects")}</h4>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">
+              {r.defects.map((d) => (
+                <li key={d.id}>
+                  <span className="font-medium">{d.id}</span> · {t(`review.severity.${d.severity}`)} — {d.title}
+                </li>
+              ))}
+            </ul>
+            {fixLoop && (
+              <p className="mt-1.5 text-xs font-medium text-destructive">{r.status === "approved" ? t("review.approvedWithDefects") : t("review.defectsNote")}</p>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3">
           <span className="text-xs text-muted-foreground">{r.policy === "all" ? t("review.policyAll") : t("review.policyAny")}</span>
           <ul className="flex flex-wrap items-center gap-3" aria-label={t("review.reviewers")}>
@@ -425,7 +443,7 @@ export function ReviewCard({ review: r }: { review: Review }) {
               {block?.reason !== "checks_failed" && (
                 <Button onClick={approve} disabled={!r.canApprove || busy} aria-describedby={block ? `${uid}-hint` : undefined}>
                   {busy ? <Loader2 className="animate-spin" aria-hidden /> : <CheckCircle2 aria-hidden />}
-                  {isClosure ? t("review.approveClosure") : t("review.approve")}
+                  {isClosure ? t("review.approveClosure") : fixLoop ? t("review.approveWithDefects") : t("review.approve")}
                 </Button>
               )}
               <Button variant="outline" onClick={() => setDialog("revision")} disabled={busy}>

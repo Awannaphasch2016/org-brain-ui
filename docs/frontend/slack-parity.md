@@ -8,9 +8,9 @@ Generated, with `slack-parity.json` beside it, by `node scripts/parity/build-sla
 
 | Status | Meaning | States | Transitions |
 |---|---|---|---|
-| mapped | Org Brain UI has an element with the same logic today (mock). | 85 | 150 |
+| mapped | Org Brain UI has an element with the same logic today (mock). | 87 | 154 |
 | partial | An element exists but the logic or feedback differs; see its discrepancy. | 30 | 19 |
-| missing | Nothing on the web yet; the reason says why. | 14 | 33 |
+| missing | Nothing on the web yet; the reason says why. | 12 | 29 |
 | server-only | Enforced inside Org Brain; nothing for the web to show. | 0 | 1 |
 
 Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org Brain's ten ISO steps as its stages (ISO-1, #27). The web's stages are the ten ISO steps, keyed as the backend keys them: tor (TOR), plan (Project plan), srs (Requirements (SRS)), arc (Architecture), iss (Feature-issue plan), bld (Build), tst (Testing), uat (User acceptance (UAT)), rel (Release) and cls (Closure).
@@ -108,9 +108,9 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 ### D12. No defect-fix loop from Testing back to Build
 
 - **Slack:** Approving Testing while the report has open major or critical code defects records Build and Testing as needs-review and starts a defect-fix build; Testing runs again after it.
-- **Org Brain UI today:** Stages only move forward. A completed stage never becomes active again.
+- **Org Brain UI today:** The Testing card lists open code defects. With an open major or critical one its button reads "Approve with open defects" and the card says Build and Testing will be recorded as needs review and a defect-fix build starts; once approved it says "Approved with open defects; a fix build runs next." Build becomes current again (tracker "Build · round 2", run status line "Defect-fix build (round 2)") and Testing shows needs review; the defect-fix build posts a new Build card (round 2), then Testing runs again (round 2). Earlier rounds stay in the conversation, read-only. From Org Brain's project view: step state needs_review and round (StageState.needsReview, StageState.round).
 - **Proposal:** Allow a completed stage to re-open as a new round (StageView.round, with the earlier rounds kept read-only), and show the loop on the stage tracker (Build → Testing again).
-- **Next:** Contract and UI change; needs a Figma update for the stage tracker.
+- **Next:** Done (#30).
 - **IDs:** `TR-L0-13`, `ST-TST-09`, `TR-TST-12`, `TR-TST-13`, `ST-BLD-09`, `TR-BLD-11`
 
 ### ISO-1. Steps
@@ -195,7 +195,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 | `TR-L0-10` | PH-UAT → PH-REL | valid | Approve on the card | The next stage becomes active | mapped |
 | `TR-L0-11` | PH-REL → PH-CLS | valid | Approve on the card | The next stage becomes active | mapped |
 | `TR-L0-12` | PH-CLS → PH-5 | valid | Approve on the card | The next stage becomes active | mapped |
-| `TR-L0-13` | PH-TST → PH-BLD | valid | — | Build active again for a fix round | missing (D12) |
+| `TR-L0-13` | PH-TST → PH-BLD | valid | Approve with open defects on the Testing card | Build active again for a fix round, then Testing again (round 2) | mapped |
 | `TR-L0-14` | PH-1 → PH-X | valid | Cancel / leave | Nothing is created | mapped |
 | `TR-L0-R01` | PH-TOR → PH-R | valid | Reject on the card | Project Rejected; nothing merged; the project stops | mapped |
 | `TR-L0-R02` | PH-SRS → PH-R | valid | Reject on the card | Project Rejected; nothing merged; the project stops | mapped |
@@ -402,7 +402,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 | `ST-BLD-06` | Build recording blocked | Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here." on the approved card, and a status line | mapped |
 | `ST-BLD-07` | Build rejected | Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
 | `ST-BLD-08` | Fallback review | Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Wait, or decide on the card | Verification list on the card; no "reviewing build #N" line | partial (D3) |
-| `ST-BLD-09` | Defect-fix build | Stage Build (/projects/:id/stages/bld) → Conversation timeline → agent-run status line (run-status-line.tsx) | — | "Defect-fix build" round of Build | missing (D12) |
+| `ST-BLD-09` | Defect-fix build | Stage Build (/projects/:id/stages/bld) → Conversation timeline → agent-run status line (run-status-line.tsx) | — | "Defect-fix build (round 2)" on the run status line; tracker "Build · round 2" | mapped |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
@@ -416,7 +416,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 | `TR-BLD-08` | ST-BLD-05 → ST-BLD-06 | failure | stage.updated event | "Recording blocked: <reason>" on the card; nothing starts | mapped |
 | `TR-BLD-09` | ST-BLD-03 → ST-BLD-07 | valid | Reject with a reason, after confirming | Project stops; nothing merged | mapped |
 | `TR-BLD-10` | ST-BLD-03 → ST-BLD-08 | valid | review.updated event | Card without a review line; no follow-up review message | partial (D3) |
-| `TR-BLD-11` | ST-BLD-09 → ST-BLD-03 | valid | review.updated event | Card for the defect-fix round | missing (D12) |
+| `TR-BLD-11` | ST-BLD-09 → ST-BLD-03 | valid | review.updated event | Build card, round 2, with the fix listed under changes since the last round | mapped |
 
 ## Step: Testing
 
@@ -430,7 +430,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 | `ST-TST-06` | Testing recording blocked | Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here." on the approved card, and a status line | mapped |
 | `ST-TST-07` | Testing rejected | Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
 | `ST-TST-08` | Waiting for browser verification | Stage Testing (/projects/:id/stages/tst) → Conversation timeline → agent-run status line (run-status-line.tsx) | — | "Waiting for browser verification, minute N of up to 30" | missing (D3) |
-| `ST-TST-09` | Approved with code defects | Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Approved with open defects; a fix build runs next" | missing (D12) |
+| `ST-TST-09` | Approved with code defects | Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Approved with open defects; a fix build runs next." on the card; Testing shows needs review on the tracker | mapped |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
@@ -445,8 +445,8 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 | `TR-TST-09` | ST-TST-03 → ST-TST-07 | valid | Reject with a reason, after confirming | Project stops; nothing merged | mapped |
 | `TR-TST-10` | ST-TST-01 → ST-TST-08 | valid | run.updated event | "Waiting for browser verification" | missing (D3) |
 | `TR-TST-11` | ST-TST-08 → ST-TST-03 | valid | review.updated event | Card shows the verification result, or that it was still running | missing (D3) |
-| `TR-TST-12` | ST-TST-03 → ST-TST-09 | valid | Approve with open defects | "Approved with open defects; a fix build runs next" | missing (D12) |
-| `TR-TST-13` | ST-TST-09 → ST-BLD-09 | valid | stage.updated event | Build active again for a fix round | missing (D12) |
+| `TR-TST-12` | ST-TST-03 → ST-TST-09 | valid | Approve with open defects | "Approved with open defects; a fix build runs next." | mapped |
+| `TR-TST-13` | ST-TST-09 → ST-BLD-09 | valid | stage.updated event | Build active again ("Build · round 2"), Testing needs review | mapped |
 
 ## Step: User acceptance (UAT)
 
