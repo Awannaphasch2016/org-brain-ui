@@ -231,10 +231,13 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     projects: {
       list: () => call("GET", "/projects"),
       get: (id) => call("GET", `/projects/${enc(id)}`),
-      create: (input) => call("POST", "/projects", input),
+      create: (input) => call("POST", "/web/projects", input),
       cancel: (id) => call("POST", `/projects/${enc(id)}/cancel`),
       recordAccess: (id) => call("POST", `/projects/${enc(id)}/access`),
       subscribeList: (listener) => sse("/events/projects", () => listener()),
+    },
+    setup: {
+      checkConnections: () => call("GET", "/web/setup/connections"),
     },
     membership: {
       getSession: () => call("GET", "/session"),

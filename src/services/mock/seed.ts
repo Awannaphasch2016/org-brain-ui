@@ -2,7 +2,7 @@
  * MOCK ONLY — initial simulated backend state: one initialized organization,
  * an authenticated sample user, and exactly ONE sample project at Stage 1 (TOR).
  */
-import { STAGE_KEYS, type Capability, type CreateProjectInput, type Project, type StageKey } from "@/domain/types";
+import { STAGE_KEYS, type Capability, type Project, type ProjectMember, type ProjectRepositories, type StageKey } from "@/domain/types";
 import type { MockDb, MockInputNode } from "./db";
 import type { EngineState } from "./engine-types";
 import { STAGE_SCRIPTS } from "./scenario/script";
@@ -38,7 +38,7 @@ export function newEngineState(stage: StageKey): EngineState {
 export function instantiateProject(
   db: MockDb,
   id: string,
-  input: Omit<CreateProjectInput, "inputs">,
+  input: { name: string; description?: string; members: ProjectMember[]; repositories: ProjectRepositories },
   inputs: Omit<MockInputNode, "projectId">[],
 ) {
   const now = new Date().toISOString();
@@ -100,11 +100,11 @@ export function createSeed(): MockDb {
     orgAdmins: ["u_nida"],
     projectCreators: ["u_nida"],
     users: [
-      { id: "u_nida", name: "Nida Srisuk", email: "nida@siamdigital.example", initials: "NS" },
-      { id: "u_arthit", name: "Arthit Wongsa", email: "arthit@siamdigital.example", initials: "AW" },
-      { id: "u_ploy", name: "Ploy Chaiyaporn", email: "ploy@siamdigital.example", initials: "PC" },
-      { id: "u_krit", name: "Krit Thanakul", email: "krit@siamdigital.example", initials: "KT" },
-      { id: "u_mali", name: "Mali Suwan", email: "mali@siamdigital.example", initials: "MS" },
+      { id: "u_nida", name: "Nida Srisuk", email: "nida@siamdigital.example", initials: "NS", jobRole: "PM" },
+      { id: "u_arthit", name: "Arthit Wongsa", email: "arthit@siamdigital.example", initials: "AW", jobRole: "SA" },
+      { id: "u_ploy", name: "Ploy Chaiyaporn", email: "ploy@siamdigital.example", initials: "PC", jobRole: "Dev" },
+      { id: "u_krit", name: "Krit Thanakul", email: "krit@siamdigital.example", initials: "KT", jobRole: "AE" },
+      { id: "u_mali", name: "Mali Suwan", email: "mali@siamdigital.example", initials: "MS", jobRole: "Dev" },
     ],
     roles: [
       { id: "role_lead", name: "Project Lead", description: "Answers questions, reviews stages and manages settings." },

@@ -137,8 +137,11 @@ function status(db: MockDb, pid: ProjectId, stage: StageKey, text: string, refs:
 }
 
 /** Who may approve a step: members who review stages; for Closure only the PM (the mock's Project Lead role). */
-function eligibleReviewers(db: MockDb, pid: ProjectId, role?: string) {
-  return db.projects[pid].members
+function eligibleReviewers(db: MockDb, pid: ProjectId, role?: string, stage?: StageKey) {
+  const members = db.projects[pid].members;
+  // Projects set up with per-member approval ticks (SU-08): the ticks decide who approves each step.
+  if (stage && members.some((m) => m.approverFor)) return members.filter((m) => m.approverFor?.includes(stage)).map((m) => m.userId);
+  return members
     .filter((m) => db.roleCapabilities[m.roleId]?.includes("stage.review"))
     .filter((m) => !role || m.roleId === role)
     .map((m) => m.userId);
@@ -356,7 +359,7 @@ function createReview(db: MockDb, pid: ProjectId, st: EngineState) {
     defects,
     facts,
     policy: db.projects[pid].approvalPolicy,
-    eligibleReviewerIds: eligibleReviewers(db, pid, spec.approverRole),
+    eligibleReviewerIds: eligibleReviewers(db, pid, spec.approverRole, stage),
     decisions: [],
     createdAt: nowIso(),
   };

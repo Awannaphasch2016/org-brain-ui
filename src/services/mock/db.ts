@@ -110,6 +110,12 @@ export interface MockDb {
   orgAdmins?: string[];
   /** Users whose role may start a project (`project.create`; PM by default in Slack). Absent in older stored data: everyone. */
   projectCreators?: string[];
+  /** Setup's connection check (SU-01). Absent in older stored data: both connected. */
+  setupConnections?: { github: "connected" | "missing"; hosting: "connected" | "missing" };
+  /** Setup's Create idempotency keys (TR-SU-24): the project each key made. */
+  createKeys?: Record<string, ProjectId>;
+  /** Mock helper: the next Create fails once (SU-12). */
+  failNextCreate?: boolean;
   /** Backend-side authorization table. Never consulted by UI code. */
   roleCapabilities: Record<string, Capability[]>;
   projects: Record<ProjectId, Project>;

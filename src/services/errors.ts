@@ -27,6 +27,8 @@ export class ServiceError extends Error {
       newestCardId?: string;
       /** Replies (D4): the files refused, each with its reason (file_type, file_size, file_count). */
       files?: { name: string; reason: string }[];
+      /** Setup (TR-SU-26): with reason name_taken, a free name the server suggests instead. */
+      suggestedName?: string;
     },
   ) {
     super(message);

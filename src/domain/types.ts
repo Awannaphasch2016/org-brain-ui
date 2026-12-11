@@ -46,6 +46,8 @@ export interface User {
   name: string;
   email: string;
   initials: string;
+  /** Job role in the organization (PM, SA, AE, Dev). Limits which ISO steps the person may approve. */
+  jobRole?: JobRole;
 }
 
 export interface Role {
@@ -57,6 +59,11 @@ export interface Role {
 export interface ProjectMember {
   userId: UserId;
   roleId: RoleId;
+  /**
+   * The ISO steps this member approves (setup's per-member approval ticks, SU-08). When any member of a
+   * project has it, it decides who may approve each step; projects made before it keep role-based review.
+   */
+  approverFor?: StageKey[];
 }
 
 /**
@@ -218,13 +225,35 @@ export interface Project extends ProjectSummary {
   stages: StageState[];
 }
 
+/** The setup's team step: one member, their project role and the steps they approve. */
+export interface SetupTeamMember {
+  userId: UserId;
+  roleId: RoleId;
+  approverFor: StageKey[];
+}
+
+/** The terms of reference given at setup: pasted text, or the text of one .md/.txt file. */
+export interface SetupTor {
+  text: string;
+  fileName?: string;
+}
+
+/**
+ * POST /web/projects (web-api §6). The server makes the project's one repository and commits
+ * project.yaml, intake/tor-source.md and the register. Repeating a key returns the same project.
+ */
 export interface CreateProjectInput {
   name: string;
-  description?: string;
-  members: ProjectMember[];
-  repositories: ProjectRepositories;
-  /** Approved initial Project Inputs folder structure. */
-  inputs: StagedInputNode[];
+  workflow: "iso";
+  tor: SetupTor;
+  team: SetupTeamMember[];
+  idempotencyKey: string;
+}
+
+/** GET /web/setup/connections: what setup needs before it can make a project (SU-01). */
+export interface SetupConnections {
+  github: "connected" | "missing";
+  hosting: "connected" | "missing";
 }
 
 // ---------------------------------------------------------------------------

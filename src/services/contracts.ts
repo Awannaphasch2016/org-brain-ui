@@ -21,6 +21,7 @@ import type {
   ConnectionState,
   ConversationEvent,
   CreateProjectInput,
+  SetupConnections,
   CurrentSession,
   DeliverableStructure,
   DocumentContent,
@@ -79,6 +80,11 @@ export interface ProjectService {
   recordAccess(projectId: ProjectId): Promise<void>;
   /** Fires when the list of projects or their summaries change. */
   subscribeList(listener: () => void): Unsubscribe;
+}
+
+/** Setup (web-api §6): what must be connected before a project can be made. */
+export interface SetupService {
+  checkConnections(): Promise<SetupConnections>;
 }
 
 export interface MembershipService {
@@ -298,6 +304,7 @@ export interface WeWebPlusServices {
   /** Services served by Org Brain while `adapter` is "mock" (see services/index.ts). */
   live?: readonly "costs"[];
   projects: ProjectService;
+  setup: SetupService;
   membership: MembershipService;
   invitations: InvitationService;
   stages: StageService;
