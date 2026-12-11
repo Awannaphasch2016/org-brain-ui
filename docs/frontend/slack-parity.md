@@ -54,7 +54,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 - **Slack:** Five persisted, shared steps: connections check, workflow choice, brief (text or one .md/.txt file of at most 1 MB), team with per-step approvers limited by role, then name and Create. Org Brain creates one repository. Anyone with project.create can continue someone else's setup.
 - **Org Brain UI today:** Org Brain's five steps (#23): connections (GitHub and hosting, with Check again), the ISO workflow, one TOR (pasted, or one .md/.txt file of at most 1 MB), the team with per-step approval ticks limited by job role, then the name (from the TOR's title) and Create. The server makes one repository; Try again reuses the setup's idempotency key. The setup lives in one browser until Create, so nobody else continues it (TR-SU-27).
 - **Proposal:** Rebuild the web wizard on Slack's steps once the owner decides the model: Connections (read-only check), Workflow, Brief, Team and approvals, Create. Keep it client-side until Create unless the owner wants a setup that several people continue (TR-SU-27). In that case setups need the persisted project_setups row through the API.
-- **Next:** Done (#23) in the mock: SetupService.checkConnections (GET /web/setup/connections) and POST /web/projects { name, workflow, tor, team[].approverFor, idempotencyKey } (web-api.md §6). Next: the project's Inputs become the TOR view (ISO-4).
+- **Next:** Done (#23) in the mock: SetupService.checkConnections (GET /web/setup/connections) and POST /web/projects { name, workflow, tor, team[].approverFor, idempotencyKey } (web-api.md §6). The project's Inputs are a read-only TOR view (ISO-4).
 - **IDs:** `SU-00`, `SU-01`, `SU-02`, `SU-03`, `SU-04`, `SU-05`, `SU-06`, `SU-07`, `SU-08`, `SU-09`, `SU-10`, `SU-11`, `SU-12`, `SU-13`
 
 ### D6. Approvers are per project, not per step
@@ -132,17 +132,17 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 ### ISO-3. Repositories
 
 - **Slack:** One repository per project, created by Org Brain through its GitHub App.
-- **Org Brain UI today:** Two repositories chosen by the person: the application and `<app>-iso-29110-deliverables`.
+- **Org Brain UI today:** One repository per project, made by the server at Create (#23). Settings shows it as the project repository; projects made before keep their two.
 - **Proposal:** Follow Org Brain.
-- **Next:** Owner decided (10 Dec): follow Org Brain.
+- **Next:** Done (#23).
 - **IDs:** the ISO workflow's own steps, mapped when its state model is shared
 
 ### ISO-4. Input
 
 - **Slack:** The terms of reference: text or one .md/.txt file.
-- **Org Brain UI today:** A folder tree of client files, organized by the AI.
+- **Org Brain UI today:** One TOR given at setup (pasted, or one .md/.txt file of at most 1 MB), kept unchanged as intake/tor-source.md. The Deliverables tab's TOR view shows it read-only with Download; files attached to answers are listed below it. No folder upload, AI organizing or file manager.
 - **Proposal:** Follow Org Brain.
-- **Next:** Owner decided (10 Dec): follow Org Brain.
+- **Next:** Done (#23).
 - **IDs:** the ISO workflow's own steps, mapped when its state model is shared
 
 ### ISO-5. Credentials

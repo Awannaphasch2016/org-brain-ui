@@ -28,7 +28,7 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 | Contributor (`role_contributor`) | view, question.answer, document.edit, inputs.manage, settings.view, run.continue, run.reply |
 | Observer (`role_observer`) | view, settings.view |
 
-- One project, **Riverside Museum Website & CMS** (`prj_riverside`), members Nida (Lead), Arthit (Reviewer), Ploy (Contributor); approval policy `all`; repositories `riverside-museum/riverside-museum-web` and `…-iso-29110-deliverables`; inputs: *Terms of Reference* (TOR PDF, Annex B DOCX — extracted text only), *Brand & Design* (`brand-notes.md`), *Current Site* (`sitemap-current.csv`). It starts at Stage 1 (TOR) with status `running`.
+- One project, **Riverside Museum Website & CMS** (`prj_riverside`), members Nida (Lead), Arthit (Reviewer), Ploy (Contributor); approval policy `all`; repositories `riverside-museum/riverside-museum-web` and `…-iso-29110-deliverables`; its TOR, `intake/tor-source.md` (read-only, ISO-4). It starts at Stage 1 (TOR) with status `running`.
 - Question assignees = members whose role has `question.answer` (all three); eligible reviewers = members with `stage.review` (Nida and Arthit). Closure is PM only, as in Slack: its eligible reviewers are only the members with the Project Lead role (`ReviewSpec.approverRole`; Nida), so Arthit sees "You cannot approve this step. Who can: Nida Srisuk."
 
 ## Simulation engine
@@ -97,12 +97,12 @@ Failure and escalation texts state "(Mock mode: no real notification was sent.)"
 
 ## Scripted walkthrough — Riverside Museum Website & CMS
 
-Every project, including one created with *Create project*, replays this script: the mock does not read the content of a project's inputs. The wizard's *Inputs* step says so in mock mode. For any project other than the sample (engine flag `scriptMatchesInputs`, set only in the seed), Stage 1 (TOR)'s first AI message does not summarize the inputs, and a status line says the conversation replays the Riverside Museum sample script.
+Every project, including one created with *Create project*, replays this script: the mock does not read a project's TOR. For any project other than the sample (engine flag `scriptMatchesInputs`, set only in the seed), Stage 1 (TOR)'s first AI message does not summarize the TOR, and a status line says the conversation replays the Riverside Museum sample script.
 
 Answers marked ✓ are the AI's recommended answers (*Use suggested answer* fills them in). Each stage ends with a review: its checks run for about 2 s (Approve is off meanwhile), then approve (Arthit's simulated approval arrives 1–3 s after yours). Opening the deliverables is optional.
 
 ### Stage 1 — TOR
-1. AI reads the inputs (references to the input files).
+1. AI reads the TOR (a reference to `tor-source.md`).
 2. Four questions (one batch):
    - *Public website languages* (single choice): ✓ Thai and English / Thai only / English only.
    - *Online ticket sales* (yes/no): ✓ No — "Link to the existing ticketing provider instead." (*Yes* adds a note that payment processing becomes an additional scope item.)
@@ -215,3 +215,4 @@ Only users in `projectCreators` have `project.create` (the seed: Nida). Older st
 - A created project gets one private repository named from the project (a number is added if taken) and an `intake` folder in its Inputs with the TOR file (`tor-source.md` for pasted text, else the uploaded file's name). Both repository slots point at it.
 - Seed job roles: Nida PM, Arthit SA, Ploy Dev, Krit AE, Mali Dev. Older stored data has none, so nobody is limited there.
 - When a project's members carry `approverFor`, each review card's eligible reviewers are the members who tick that step; older projects keep the role-based rule.
+- The TOR file is stored with `editable: false`: the TOR view and its file page offer Download and Open only, and `saveText` / `replaceFile` refuse it with `permission`. The mock store is version 10; older stored data is replaced by the new seed on load.
