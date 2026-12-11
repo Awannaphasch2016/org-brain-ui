@@ -52,8 +52,8 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 ### D5. Setup is a different process
 
 - **Slack:** Five persisted, shared steps: connections check, workflow choice, brief (text or one .md/.txt file of at most 1 MB), team with per-step approvers limited by role, then name and Create. Org Brain creates one repository. Anyone with project.create can continue someone else's setup.
-- **Org Brain UI today:** Org Brain's five steps (#23): connections (GitHub and hosting, with Check again), the ISO workflow, one TOR (pasted, or one .md/.txt file of at most 1 MB), the team with per-step approval ticks limited by job role, then the name (from the TOR's title) and Create. The server makes one repository; Try again reuses the setup's idempotency key. The setup lives in one browser until Create, so nobody else continues it (TR-SU-27).
-- **Proposal:** Rebuild the web wizard on Slack's steps once the owner decides the model: Connections (read-only check), Workflow, Brief, Team and approvals, Create. Keep it client-side until Create unless the owner wants a setup that several people continue (TR-SU-27). In that case setups need the persisted project_setups row through the API.
+- **Org Brain UI today:** Org Brain's five steps (#23): connections (Slack, GitHub and Knowledge, with each line's detail and advice, and Check again), the ISO workflow, one TOR (pasted, or one .md/.txt file of at most 1 MB), the team with per-step approval ticks limited by job role, then the name (from the TOR's title) and Create. With the http adapter these are steps of Org Brain's setup object (/web/setups), the same one Slack uses; Try again re-sends Create on the same setup. The web has no list to continue someone else's setup yet (TR-SU-27).
+- **Proposal:** Add a "Continue a setup" list from GET /web/setups, so a setup someone started in Slack or another browser can be finished on the web (TR-SU-27).
 - **Next:** Done (#23) in the mock: SetupService.checkConnections (GET /web/setup/connections) and POST /web/projects { name, workflow, tor, team[].approverFor, idempotencyKey } (web-api.md §6). The project's Inputs are a read-only TOR view (ISO-4).
 - **IDs:** `SU-00`, `SU-01`, `SU-02`, `SU-03`, `SU-04`, `SU-05`, `SU-06`, `SU-07`, `SU-08`, `SU-09`, `SU-10`, `SU-11`, `SU-12`, `SU-13`
 
@@ -256,7 +256,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 | `TR-SU-24` | SU-12 → SU-11 | valid | Try again | Same key, so the server returns the same project, never a second | mapped |
 | `TR-SU-25` | SU-02 → PH-X | valid | Cancel setup (every step) | "Setup cancelled. Nothing was created."; Home | mapped |
 | `TR-SU-26` | SU-09 → SU-09 | failure | Create project with a name taken meanwhile | "… was taken while you were setting up, so nothing was created. It is now …"; the server's free name is used | mapped |
-| `TR-SU-27` | SU-11 → SU-13 | valid | — | — | partial (D5): A web setup lives in one browser until Create, so someone else can't continue it |
+| `TR-SU-27` | SU-11 → SU-13 | valid | — | — | partial (D5): The web has no list yet to continue a setup started elsewhere (GET /web/setups) |
 | `TR-SU-28` | SU-03 → PH-X | valid | Cancel setup (every step) | "Setup cancelled. Nothing was created."; Home | mapped |
 
 ## Step: TOR

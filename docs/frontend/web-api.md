@@ -238,37 +238,66 @@ data: {"state":"stalled","step":"srs","final":false}
 
 ## 6. Setup and Create
 
-The web setup follows Org Brain's five steps (#23): connections, workflow, TOR, team and approvals, then name and Create. It lives in the browser until Create, so the server sees two calls.
+The web setup follows Org Brain's five steps (#23): connections, workflow, TOR, team and approvals, then name and Create. The setup is a server object, the same one Slack uses (org-brain #493). The page keeps its five steps; the http adapter sends the calls when the person checks the connections and when they press Create. The mock keeps a one-shot create (`projects.create`) and doesn't model these routes.
+
+Every route below needs `?org=<id>` (`400` without it) and `project.create` (`403` without it). An unknown setup, or one in another organization, is `404`. Errors use `{ error: { code, message, … } }`; there are no `fieldErrors` on these routes, and the adapter maps them as listed under Refusals.
 
 ```ts
-// GET /web/setup/connections (SU-01/02). Setup can't continue while either is "missing"; the page offers Check again.
-{ github: "connected" | "missing"; hosting: "connected" | "missing" }
-
-// POST /web/projects (SU-11)
-{
-  name: string;                 // suggested from the TOR's first heading; at most 80 characters
-  workflow: "iso";
-  tor: { text: string; fileName?: string };  // pasted text, or the text of one .md/.txt file (UTF-8, at most 1 MB)
-  team: { userId: string; roleId: string; approverFor: StepKey[] }[];   // includes the person who started setup
-  idempotencyKey: string;       // one per setup; Try again sends the same key
+// The setup object: the answer of POST /web/setups, GET /web/setups/:id and every step below;
+// GET /web/setups returns { setups: Setup[] }.
+interface Setup {
+  id: string;
+  status: "open" | "creating" | "done" | "cancelled";
+  step: "connections" | "input" | "team" | "create" | "creating" | "failed" | "done";
+  workflow: "iso" | null;             // ISO is implied; set once the connections pass
+  startedBy: { userId: string; name: string };
+  projectTitle: string | null;        // from the TOR's first heading
+  projectName: string | null;         // the name chosen at Create
+  projectId: string | null;           // the project Create made, once status is "done"
+  input: { source: string; characters: number } | null;   // source: the file name, or "Org Brain UI" for pasted text
+  steps: { stage: string; title: string }[];               // Org Brain's stage names (mapping below)
+  team: { userId: string; name: string; role: string | null; starter: boolean;
+          steps: { stage: string; state: string }[] }[];   // the starter is first and can't be removed
+  candidates: { userId: string; name: string; role: string | null }[];
+  uncovered: string[];                // steps nobody may approve yet
+  blocker: string | null;             // why Create can't go on yet, in words
+  // POST /web/setups and …/check only:
+  connections?: { label: string; ok: boolean; detail: string; advice?: string }[];
+  blockedConnections?: string[];      // labels of required connections that failed
 }
-// 201: the project as in GET /web/projects/:id. Its members carry approverFor; repositories.application and
-//      repositories.isoDeliverables are the same, the one repository the server made (project.yaml,
-//      intake/tor-source.md with the TOR unchanged, and the open-items register).
-// The same idempotencyKey again: 200 with the same project, never a second one (TR-SU-24).
+
+POST /web/setups?org=<id>                    // start; checks the connections
+POST /web/setups/:id/check?org=<id>          // Check again
+POST /web/setups/:id/input?org=<id>          // { text } or { file: { name, text } }: the TOR, decoded on the web
+POST /web/setups/:id/team?org=<id>           // { userId, stages: string[] | null }; one call per person, null removes them
+POST /web/setups/:id/create?org=<id>         // { name } → 202 { creating, setupId }
+GET  /web/setups/:id?org=<id>                // poll after 202
+GET  /web/setups?org=<id>                    // open setups (for a later "Continue a setup" list, TR-SU-27)
 ```
 
-Refusals:
+Connections. `Slack`, `GitHub` and `Knowledge` are required; any other label is optional. Setup is blocked exactly when `blockedConnections` isn't empty. The page shows each line's `detail`, and its `advice` when the check failed, as the Slack card does. A required failure reads "Not connected"; an optional one "Not connected (optional)" and doesn't block.
 
-- `403` without `project.create`.
-- `400` with `reason: "no_first_step_approver"` when nobody's `approverFor` includes `tor` (TR-SU-17).
-- `400` with `fieldErrors.team: "approver_not_allowed"` when a tick breaks the job-role rule: Closure is the PM's alone, and a Dev doesn't approve SRS (TR-SU-14). People without a job role are not limited.
-- `400` with `fieldErrors.tor` (`required`, `file_size`) or `fieldErrors.name` (`required`, `too_long`).
-- `400` with `reason: "connections_missing"` when a connection broke after the check.
-- `409` with `reason: "name_taken"` and `suggestedName` when the name was taken meanwhile; nothing is made, and the page shows the suggested name (TR-SU-26).
-- `503` (or any server error) when the repository or its files can't be made; the page offers Try again with the same key (SU-12).
+Stage names. The web's step keys map to Org Brain's stages: `tor`→`tor`, `plan`→`project-plan`, `srs`→`srs`, `arc`→`architecture`, `iss`→`planning`, `bld`→`implementation`, `tst`→`testing`, `uat`→`uat`, `rel`→`release`, `cls`→`closure`.
 
-Each step's eligible reviewers come from `approverFor` (D6): a review card's `eligibleReviewerIds` lists the members whose `approverFor` includes that step.
+Team. `role` is the person's job role in the organization (`pm`, `sa`, `ae`, `dev`, or null), which decides the steps they may approve. There is no per-project role: the web's role picker is not sent, and "Project Lead" means the `project.manage` capability (see Approvers per step).
+
+What the adapter does on Create:
+
+1. Reuses the setup it opened for the connections check (kept in `sessionStorage` until Create finishes), or starts a new one if that setup is closed.
+2. Sends the TOR, then each team member's stages, removing anyone dropped since an earlier try.
+3. Sends `create` with the name, then polls `GET /web/setups/:id` every 3 seconds, for at most 5 minutes. There is no event for setups.
+4. **Success** is `status: "done"` with `projectId`: the page opens `/projects/<projectId>`, whose events take over.
+5. **Failure** is `step: "failed"`; the reason is posted in the setup's thread. Try again sends `create` again with the same name on the same setup; the server moves it from `failed` to `creating` in one database step, so a second press or a second tab never makes a second project (TR-SU-24).
+
+Refusals and what the page shows:
+
+- `input`: `400 validation` with a message (empty; a file that is empty, over 1 MB, the wrong type or binary; pasted text over 1 MB) → the TOR field's error. The web keeps its own UTF-8 and file-type checks. `409` "Check the connections first." while the step is still `connections`.
+- `team`: `400` with `error.steps: [{ stage, state }]` for steps the person's job role doesn't allow (Closure is the PM's alone; a Dev doesn't approve SRS, TR-SU-14) → "approver not allowed" on that person. `404` when the userId isn't an organization member. `400` when removing the starter.
+- `create`: `409 { reason: "setup_blocked" }` → the connections step's blocked message. `409 { reason: "name_taken", plan }` → the name field shows "taken" with `plan.name` as the suggested name, the same as Slack's (TR-SU-26). `409` with a message for a closed setup or a missing TOR.
+- Any route on a closed setup: `409` "This setup is closed…".
+- A `failed` step, or no answer within 5 minutes → "The project couldn't be made" with Try again (SU-12).
+
+Each step's eligible reviewers come from the team's ticks (D6): a review card's `eligibleReviewerIds` lists the members ticked for that step.
 
 ### Approvers per step: `PUT /web/projects/:id/approvals?org=<id>` (D6, #24; built: org-brain #492, B9 #84)
 

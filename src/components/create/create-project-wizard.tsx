@@ -222,8 +222,7 @@ function CreateProjectWizardForm() {
   );
   const projectName = name ?? suggested;
 
-  const connected =
-    connections?.github === "connected" && connections?.hosting === "connected";
+  const connected = connections !== null && connections.blocked.length === 0;
   const canNext =
     step === 0
       ? connected && !checking
@@ -477,55 +476,47 @@ function ConnectionsStep({
   const { t } = useI18n();
   if (!connections)
     return <LoadingState label={t("create.checkingConnections")} />;
-  const rows = [
-    {
-      key: "github" as const,
-      label: t("create.connGithub"),
-      hint: t("create.connGithubHint"),
-    },
-    {
-      key: "hosting" as const,
-      label: t("create.connHosting"),
-      hint: t("create.connHostingHint"),
-    },
-  ];
-  const blocked = rows.some((r) => connections[r.key] !== "connected");
+  const blocked = connections.blocked.length > 0;
   return (
     <div>
       <p className="mb-4 text-sm text-muted-foreground">
         {t("create.connectionsHint")}
       </p>
       <ul className="divide-y rounded-md border">
-        {rows.map((r) => {
-          const ok = connections[r.key] === "connected";
+        {connections.connections.map((c) => {
+          const required = !c.ok && connections.blocked.includes(c.label);
           return (
             <li
-              key={r.key}
-              className="flex items-center gap-3 px-4 py-3"
-              data-testid={`conn-${r.key}`}
-              data-state={connections[r.key]}
+              key={c.label}
+              className="flex items-start gap-3 px-4 py-3"
+              data-testid={`conn-${c.label.toLowerCase()}`}
+              data-state={c.ok ? "connected" : "missing"}
             >
               {checking ? (
                 <Loader2
-                  className="size-5 animate-spin text-muted-foreground"
+                  className="mt-0.5 size-5 shrink-0 animate-spin text-muted-foreground"
                   aria-hidden
                 />
-              ) : ok ? (
-                <CheckCircle2 className="size-5 text-success" aria-hidden />
+              ) : c.ok ? (
+                <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
               ) : (
-                <XCircle className="size-5 text-destructive" aria-hidden />
+                <XCircle
+                  className={cn("mt-0.5 size-5 shrink-0", required ? "text-destructive" : "text-warning")}
+                  aria-hidden
+                />
               )}
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium">{r.label}</div>
-                <div className="text-xs text-muted-foreground">{r.hint}</div>
+                <div className="text-sm font-medium">{c.label}</div>
+                <div className="text-xs text-muted-foreground">{c.detail}</div>
+                {!c.ok && c.advice && <div className="mt-1 text-xs">{c.advice}</div>}
               </div>
               <span
                 className={cn(
-                  "text-sm",
-                  ok ? "text-muted-foreground" : "font-medium text-destructive",
+                  "shrink-0 text-sm",
+                  c.ok ? "text-muted-foreground" : required ? "font-medium text-destructive" : "text-warning",
                 )}
               >
-                {ok ? t("create.connected") : t("create.missing")}
+                {c.ok ? t("create.connected") : required ? t("create.missing") : t("create.missingOptional")}
               </span>
             </li>
           );

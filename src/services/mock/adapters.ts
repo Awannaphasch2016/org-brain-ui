@@ -25,6 +25,7 @@ import {
   type ProjectId,
   type ProjectSummary,
   type Question,
+  type SetupConnections,
   type Review,
   type StageKey,
   type StageView,
@@ -80,14 +81,27 @@ function orgCapabilities(db: MockDb): OrganizationCapability[] {
   return caps;
 }
 
-function setupConnections(db: MockDb) {
-  return db.setupConnections ?? { github: "connected" as const, hosting: "connected" as const };
+type ConnectionKind = "slack" | "github" | "knowledge";
+
+/** Setup's connection check, as Org Brain's setup reports it (SU-01/02): Slack, GitHub and Knowledge are required. */
+function setupConnections(db: MockDb): SetupConnections {
+  const state = db.setupConnections ?? {};
+  const line = (kind: ConnectionKind, label: string, ok: [string, string], bad: [string, string], advice: [string, string]) => {
+    const good = state[kind] !== false;
+    return { label, ok: good, detail: good ? L(...ok) : L(...bad), ...(good ? {} : { advice: L(...advice) }) };
+  };
+  const connections = [
+    line("slack", "Slack", ["เชื่อมต่อกับเวิร์กสเปซแล้ว", "Connected to the workspace."], ["Org Brain เข้าถึงเวิร์กสเปซไม่ได้", "Org Brain can't reach the workspace."], ["ติดตั้ง Org Brain ใน Slack แล้วตรวจสอบอีกครั้ง", "Install Org Brain in Slack, then check again."]),
+    line("github", "GitHub", ["GitHub App ของ Org Brain สร้างรีโพสิทอรีได้", "Org Brain's GitHub App can make repositories."], ["GitHub App ของ Org Brain ยังไม่ได้ติดตั้ง", "Org Brain's GitHub App isn't installed."], ["ติดตั้ง GitHub App ของ Org Brain ในบัญชี GitHub ขององค์กร", "Install Org Brain's GitHub App on the organization's GitHub account."]),
+    line("knowledge", "Knowledge", ["อ่านความรู้ขององค์กรได้", "The company knowledge can be read."], ["อ่านความรู้ขององค์กรไม่ได้", "The company knowledge can't be read."], ["ขอให้ผู้ดูแลเชื่อมต่อรีโพสิทอรีความรู้ขององค์กร", "Ask an admin to connect the company knowledge repository."]),
+  ];
+  return { connections, blocked: connections.filter((c) => !c.ok).map((c) => c.label) };
 }
 
-/** Setup's connection check (SU-01/02, mock test helper): marks GitHub or hosting as connected or missing. */
-export function setSetupConnection(kind: "github" | "hosting", connected: boolean) {
+/** Setup's connection check (SU-01/02, mock test helper): marks Slack, GitHub or Knowledge as connected or failed. */
+export function setSetupConnection(kind: ConnectionKind, connected: boolean) {
   const db = getDb();
-  db.setupConnections = { ...setupConnections(db), [kind]: connected ? "connected" : "missing" };
+  db.setupConnections = { ...db.setupConnections, [kind]: connected };
   flush();
 }
 
@@ -445,8 +459,7 @@ export function createMockServices(): WeWebPlusServices {
         // TR-SU-24: Try again repeats the same key and gets the same project, never a second one.
         const madeBefore = db.createKeys?.[input.idempotencyKey];
         if (madeBefore && db.projects[madeBefore]) return latency({ ...db.projects[madeBefore], pendingForMe: 0 }, 300);
-        const connections = setupConnections(db);
-        if (connections.github !== "connected" || connections.hosting !== "connected")
+        if (setupConnections(db).blocked.length)
           throw new ServiceError("validation", "Setup's connections are not ready", { reason: "connections_missing" });
         const name = input.name.trim();
         const fieldErrors: Record<string, string> = {};

@@ -213,7 +213,7 @@ Only users in `projectCreators` have `project.create` (the seed: Nida). Older st
 
 ### Setup (D5, #23)
 
-- `setup.checkConnections()` returns GitHub and hosting as connected unless `__wewebplus.setSetupConnection("github" | "hosting", false)` marks one missing (SU-02). Pass `true` to connect it again, then press Check again.
+- `setup.checkConnections()` returns three lines, Slack, GitHub and Knowledge, each with `label`, `ok`, `detail` and, when it failed, `advice`, plus `blocked` (the labels that failed). All are connected unless `__wewebplus.setSetupConnection("slack" | "github" | "knowledge", false)` marks one missing (SU-02). Pass `true` to connect it again, then press Check again. The http adapter uses Org Brain's setup routes instead (web-api.md §6); the mock keeps the one-shot create.
 - `projects.create` checks, in order: `project.create`, a repeated idempotency key (returns the same project), the connections, the fields, the job-role rule on each tick, that someone approves TOR, and that the name is free (case-insensitive; refused with `suggestedName`, nothing made).
 - `__wewebplus.failNextCreate()` makes the next Create fail once with nothing made (SU-12); Try again then succeeds with the same key.
 - A created project gets one private repository named from the project (a number is added if taken) and an `intake` folder in its Inputs with the TOR file (`tor-source.md` for pasted text, else the uploaded file's name). Both repository slots point at it.
