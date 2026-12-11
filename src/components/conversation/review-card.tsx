@@ -360,7 +360,17 @@ export function ReviewCard({ review: r }: { review: Review }) {
         )}
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3">
-          <span className="text-xs text-muted-foreground">{r.policy === "all" ? t("review.policyAll") : t("review.policyAny")}</span>
+          {/* GT-05: as Slack's card, a step every approver must approve shows its count; only current approvers count (CD-045). */}
+          {r.policy === "all" && r.eligibleReviewerIds.length >= 2 ? (
+            <span className="text-xs font-medium text-muted-foreground" data-testid="review-approval-count">
+              {t("review.approvalCount", {
+                n: r.eligibleReviewerIds.filter((u) => r.decisions.some((d) => d.userId === u && d.decision === "approved")).length,
+                m: r.eligibleReviewerIds.length,
+              })}
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">{r.policy === "all" ? t("review.policyAll") : t("review.policyAny")}</span>
+          )}
           <ul className="flex flex-wrap items-center gap-3" aria-label={t("review.reviewers")}>
             {r.eligibleReviewerIds.map((u) => {
               const d = r.decisions.find((x) => x.userId === u);

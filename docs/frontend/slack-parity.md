@@ -8,8 +8,8 @@ Generated, with `slack-parity.json` beside it, by `node scripts/parity/build-sla
 
 | Status | Meaning | States | Transitions |
 |---|---|---|---|
-| mapped | Org Brain UI has an element with the same logic today (mock). | 126 | 200 |
-| partial | An element exists but the logic or feedback differs; see its discrepancy. | 3 | 2 |
+| mapped | Org Brain UI has an element with the same logic today (mock). | 129 | 200 |
+| partial | An element exists but the logic or feedback differs; see its discrepancy. | 0 | 2 |
 | missing | Nothing on the web yet; the reason says why. | 0 | 0 |
 | server-only | Enforced inside Org Brain; nothing for the web to show. | 0 | 1 |
 
@@ -459,7 +459,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 | `ST-UAT-05` | User acceptance (UAT) approved, recording | Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved with "Recording the approval… <next> starts when it is recorded."; the step stays active | mapped |
 | `ST-UAT-06` | User acceptance (UAT) recording blocked | Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here." on the approved card, and a status line | mapped |
 | `ST-UAT-07` | User acceptance (UAT) rejected | Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
-| `ST-UAT-08` | Asking for the walkthrough link and sign-in | Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → question card (question-card.tsx) | Type the walkthrough link and sign-in details | Question card (free text) | partial: Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field |
+| `ST-UAT-08` | Asking for the walkthrough link and sign-in | Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → question card (question-card.tsx) | Type the walkthrough link and how to sign in (the method, and where the team keeps the account) | Question card (free text) "Walkthrough link and how to sign in", which says "Don't type a password, token or any other secret." (as in Slack since org-brain #424) | mapped |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
@@ -535,10 +535,10 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
 | `GT-01` | Card: checks running | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Approve disabled with "Checks running (x of y)"; a spinner per running check | mapped |
-| `GT-02` | Card: ready | Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject buttons | Card with enabled Approve | partial (D1): Matches once D1 is implemented |
+| `GT-02` | Card: ready | Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject buttons | Card with enabled Approve (three decisions since D1, #19) | mapped |
 | `GT-03` | Card: checks failed | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Approve hidden; "A check failed: <name>. The card goes back to the AI to fix it." | mapped |
 | `GT-04` | Card: writing a reason | Reason dialog (review-card.tsx DecisionDialog) | Request revision or Reject dialog with a required reason; Cancel | Inline error "A reason is required." when the reason is empty | mapped |
-| `GT-05` | Card: approvals partial | Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Reviewer list with each decision; policy line "all reviewers must approve" | partial (D1): No "Approvals: n of m" count |
+| `GT-05` | Card: approvals partial | Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | "Approvals: n of m · all must approve" when the step's rule is All and it has two or more approvers; each approver's line shows Approved or Pending. Only current approvers count (CD-045) | mapped |
 | `GT-06` | Card: approved | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Status badge Approved; reviewer list shows who approved; buttons removed | mapped |
 | `GT-07` | Card: revision requested | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Status badge Revision requested with the reason; a new round follows | mapped |
 | `GT-08` | Card: rejected | Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Status badge Rejected with the reason and "The pull request was closed; nothing was merged."; no buttons | mapped |

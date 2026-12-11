@@ -700,7 +700,7 @@ stateDiagram-v2
 | ST-UAT-05 | User acceptance (UAT) approved, recording | all | "✅ Approved by @X."; "Approved: User acceptance (UAT) (pull request #N). Recording it as the new baseline. Release starts next." The approved PDF: "Approved: <title>. This is the version recorded as the baseline." Channel line: "User acceptance (UAT) approved · the next step is starting." | None |
 | ST-UAT-06 | User acceptance (UAT) recording blocked | all | "recording PR #N not merged: CI <state>" or "Gate could not finish the recording."; nothing starts. | None (no retry offered) |
 | ST-UAT-07 | User acceptance (UAT) rejected | all | "Closed. Rejected by @X: “…” Nothing was merged." and "Rejected: User acceptance (UAT) (pull request #N). Nothing was merged." Channel line: "User acceptance (UAT) rejected." / "nobody; the project stops here unless it is started again." | None |
-| ST-UAT-08 | Asking for the walkthrough link and sign-in | all | The acceptance agent asks for the preview walkthrough link and sign-in details when the open item for them is due. | Answer the question |
+| ST-UAT-08 | Asking for the walkthrough link and sign-in | all | The acceptance agent asks for the preview walkthrough link and how to sign in there (the method and where the team keeps the account) when the open item for them is due. It never asks for a password, token or other secret, and never records one (#424). | Answer the question |
 
 ### Transitions
 

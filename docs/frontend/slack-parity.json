@@ -11,8 +11,7 @@
     },
     "counts": {
       "states": {
-        "mapped": 126,
-        "partial": 3
+        "mapped": 129
       },
       "transitions": {
         "mapped": 200,
@@ -571,12 +570,10 @@
       "id": "GT-02",
       "name": "Card: ready",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Approve, Request revision, Reject buttons",
-        "feedback": "Card with enabled Approve",
-        "discrepancy": "D1",
-        "reason": "Matches once D1 is implemented"
+        "feedback": "Card with enabled Approve (three decisions since D1, #19)"
       }
     },
     {
@@ -603,12 +600,10 @@
       "id": "GT-05",
       "name": "Card: approvals partial",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Approve, Request revision, Reject",
-        "feedback": "Reviewer list with each decision; policy line \"all reviewers must approve\"",
-        "discrepancy": "D1",
-        "reason": "No \"Approvals: n of m\" count"
+        "feedback": "\"Approvals: n of m · all must approve\" when the step's rule is All and it has two or more approvers; each approver's line shows Approved or Pending. Only current approvers count (CD-045)"
       }
     },
     {
@@ -1531,11 +1526,10 @@
       "id": "ST-UAT-08",
       "name": "Asking for the walkthrough link and sign-in",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → question card (question-card.tsx)",
-        "interaction": "Type the walkthrough link and sign-in details",
-        "feedback": "Question card (free text)",
-        "reason": "Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field"
+        "interaction": "Type the walkthrough link and how to sign in (the method, and where the team keeps the account)",
+        "feedback": "Question card (free text) \"Walkthrough link and how to sign in\", which says \"Don't type a password, token or any other secret.\" (as in Slack since org-brain #424)"
       }
     },
     {

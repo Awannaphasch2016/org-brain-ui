@@ -102,10 +102,10 @@ const set = (id, status, element, interaction, feedback, discrepancy, reason) =>
 
 // Shared: approval card
 set("GT-01", "mapped", C.review, "—", "Approve disabled with \"Checks running (x of y)\"; a spinner per running check");
-set("GT-02", "mapped", C.review, "Approve, Request revision, Reject buttons", "Card with enabled Approve", "D1");
+set("GT-02", "mapped", C.review, "Approve, Request revision, Reject buttons", "Card with enabled Approve (three decisions since D1, #19)");
 set("GT-03", "mapped", C.review, "—", "Approve hidden; \"A check failed: <name>. The card goes back to the AI to fix it.\"");
 set("GT-04", "mapped", "Reason dialog (review-card.tsx DecisionDialog)", "Request revision or Reject dialog with a required reason; Cancel", "Inline error \"A reason is required.\" when the reason is empty");
-set("GT-05", "partial", C.review, "Approve, Request revision, Reject", "Reviewer list with each decision; policy line \"all reviewers must approve\"", "D1", "No \"Approvals: n of m\" count");
+set("GT-05", "mapped", C.review, "Approve, Request revision, Reject", "\"Approvals: n of m · all must approve\" when the step's rule is All and it has two or more approvers; each approver's line shows Approved or Pending. Only current approvers count (CD-045)");
 set("GT-06", "mapped", C.review, "—", "Status badge Approved; reviewer list shows who approved; buttons removed");
 set("GT-07", "mapped", C.review, "—", "Status badge Revision requested with the reason; a new round follows");
 set("GT-08", "mapped", C.review, "—", "Status badge Rejected with the reason and \"The pull request was closed; nothing was merged.\"; no buttons");
@@ -262,7 +262,7 @@ set("ST-BLD-08", "mapped", `${where("BLD")} → ${C.review}`, "Decide on the car
 set("ST-BLD-09", "mapped", `${where("BLD")} → ${C.run}`, "—", "\"Defect-fix build (round 2)\" on the run status line; tracker \"Build · round 2\"");
 set("ST-TST-08", "mapped", `${where("TST")} → ${C.run}`, "—", "\"Testing running · stage 3 of 4: Waiting for browser verification, minute N of up to 30\" on the run status line (progress.label)", undefined, "Org Brain sends the wait in progress.label (#60)");
 set("ST-TST-09", "mapped", `${where("TST")} → ${C.review}`, "—", "\"Approved with open defects; a fix build runs next.\" on the card; Testing shows needs review on the tracker");
-set("ST-UAT-08", "partial", `${where("UAT")} → ${C.question}`, "Type the walkthrough link and sign-in details", "Question card (free text)", undefined, "Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field");
+set("ST-UAT-08", "mapped", `${where("UAT")} → ${C.question}`, "Type the walkthrough link and how to sign in (the method, and where the team keeps the account)", "Question card (free text) \"Walkthrough link and how to sign in\", which says \"Don't type a password, token or any other secret.\" (as in Slack since org-brain #424)");
 set("ST-ISS-08", "mapped", `${where("ISS")} → ${C.status}`, "—", "Status lines after Approve: \"GitHub issues created in <repo>: ISS-001 to ISS-006\", \"Hosting for `<id>`: UAT: Vercel preview deployments; release: Vercel production.\", \"Storage: Neon Postgres.\", \"A Neon database was created in <region>, with a production branch for production and a preview branch for the previews.\"", undefined, "The mock doesn't simulate the failure line (\"The build's GitHub issues were not created: …\"); a real failure arrives as a status message");
 set("ST-REL-08", "mapped", `${where("REL")} → ${C.status}`, "—", "Status line after Approve: \"Production deployment started for <id>: https://iso-<id>.vercel.app goes live when the build finishes.\"; the Closure card and the completed project show the production link", undefined, "The mock simulates the started deployment only; the no-project, not-connected and failed lines arrive as status messages");
 set("ST-CLS-08", "mapped", `${where("CLS")} → ${C.question}`, "Type the production link; Submit", "Question card asking for the production link", undefined, "The mock records the link at Release, so its closure agent doesn't ask; a real question shows on the shared question card");
