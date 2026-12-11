@@ -156,9 +156,9 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 ### ISO-6. Previews
 
 - **Slack:** A preview deployment per Build, used by the readiness checks and UAT.
-- **Org Brain UI today:** Previews from Build onwards; Architecture has none since #31. Not yet one per Build.
+- **Org Brain UI today:** One preview deployment per verified Build (build-1, build-2, …). Build, Testing and UAT have a Preview tab that shows the latest verified build, with a selector for earlier builds. Testing and UAT messages cite the build they run against.
 - **Proposal:** Follow Org Brain.
-- **Next:** Owner decided (10 Dec): follow Org Brain.
+- **Next:** Done (#33).
 - **IDs:** the ISO workflow's own steps, mapped when its state model is shared
 
 ## Lifecycle

@@ -440,6 +440,10 @@ export const en = {
     frameTitle: "Isolated preview of the generated website",
     verifiedBuild: "Verified build {id}",
     newerBuilding: "A newer build is being verified",
+    build: "Build",
+    latestBuild: "{id} · latest",
+    olderBuild: "You are viewing {id}, an earlier build. Testing and UAT use the latest verified build, {latest}.",
+    showLatest: "Show latest build",
   },
   code: {
     explorer: "Files",

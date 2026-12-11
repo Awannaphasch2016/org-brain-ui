@@ -17,11 +17,13 @@ export function PreviewTab({ fullWidth, onFullWidthChange }: { fullWidth: boolea
   const { t } = useI18n();
   const services = useServices();
   const ws = useWorkspace();
-  // Previews start at Build: every stage with a Preview tab shows the verified application build.
+  // Previews start at Build. Each verified Build has its own preview deployment: the
+  // newest is shown by default (Testing and UAT run against it); older ones stay selectable.
+  const [buildId, setBuildId] = useState<string | undefined>(undefined);
   const { data: info, error, loading, reload } = useProjectLive<PreviewInfo>(
     ws.projectId,
-    () => services.previews.get(ws.projectId, "application"),
-    [],
+    () => services.previews.get(ws.projectId, "application", buildId),
+    [buildId],
     ["preview.updated"],
   );
 
@@ -44,17 +46,19 @@ export function PreviewTab({ fullWidth, onFullWidthChange }: { fullWidth: boolea
       />
     );
   }
-  return <PreviewFrame info={info} fullWidth={fullWidth} onFullWidthChange={onFullWidthChange} />;
+  return <PreviewFrame info={info} fullWidth={fullWidth} onFullWidthChange={onFullWidthChange} onBuildChange={setBuildId} />;
 }
 
 function PreviewFrame({
   info,
   fullWidth,
   onFullWidthChange,
+  onBuildChange,
 }: {
   info: PreviewInfo;
   fullWidth: boolean;
   onFullWidthChange: (v: boolean) => void;
+  onBuildChange: (buildId: string | undefined) => void;
 }) {
   const { t } = useI18n();
   const ws = useWorkspace();
@@ -121,12 +125,16 @@ function PreviewFrame({
   };
 
   const buildLabel = t("preview.verifiedBuild", { id: info.buildId ?? "" });
+  const builds = info.builds ?? [];
+  const latest = info.latestBuildId ?? info.buildId;
+  const olderBuild = !!info.buildId && !!latest && info.buildId !== latest;
+  const buildName = (id: string) => (id === latest ? t("preview.latestBuild", { id }) : id);
 
   return (
     <div className="flex h-full flex-col">
       <div role="toolbar" aria-label={t("preview.toolbar")} className="flex h-11 shrink-0 items-center gap-2 border-b bg-surface px-3">
         <Select value={screenId} onValueChange={navigate}>
-          <SelectTrigger size="sm" className="w-48 bg-background" aria-label={t("preview.screen")}>
+          <SelectTrigger size="sm" className={`${(info.builds?.length ?? 0) > 1 ? "w-36" : "w-48"} bg-background`} aria-label={t("preview.screen")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -137,10 +145,24 @@ function PreviewFrame({
             ))}
           </SelectContent>
         </Select>
-        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md border bg-background px-2.5 py-1 font-mono text-xs text-muted-foreground" aria-label={t("preview.location")}>
+        <div className="flex min-w-20 flex-1 items-center gap-2 rounded-md border bg-background px-2.5 py-1 font-mono text-xs text-muted-foreground" aria-label={t("preview.location")}>
           <span className="truncate">{path}</span>
-          <span className="ml-auto shrink-0 font-sans text-[11px]">{buildLabel}</span>
+          {builds.length <= 1 && <span className="ml-auto shrink-0 font-sans text-[11px]">{buildLabel}</span>}
         </div>
+        {builds.length > 1 && (
+          <Select value={info.buildId} onValueChange={(v) => onBuildChange(v === latest ? undefined : v)}>
+            <SelectTrigger size="sm" className="w-36 bg-background" aria-label={t("preview.build")} data-testid="preview-build-select">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {[...builds].reverse().map((b) => (
+                <SelectItem key={b.buildId} value={b.buildId}>
+                  {buildName(b.buildId)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <ToolbarButton label={t("preview.refresh")} onClick={refresh}>
           <RotateCw aria-hidden />
         </ToolbarButton>
@@ -151,7 +173,15 @@ function PreviewFrame({
           <ExternalLink aria-hidden />
         </ToolbarButton>
       </div>
-      {info.newerBuildInProgress && (
+      {olderBuild && (
+        <p className="flex items-center gap-2 border-b bg-warning-soft px-3 py-1.5 text-xs" role="status" data-testid="preview-older-build">
+          {t("preview.olderBuild", { id: info.buildId ?? "", latest: latest ?? "" })}
+          <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => onBuildChange(undefined)}>
+            {t("preview.showLatest")}
+          </Button>
+        </p>
+      )}
+      {!olderBuild && info.newerBuildInProgress && (
         <p className="flex items-center gap-1.5 border-b bg-info-soft px-3 py-1.5 text-xs text-accent-foreground" role="status">
           <Loader2 className="size-3 animate-spin" aria-hidden />
           {t("preview.newerBuilding")}

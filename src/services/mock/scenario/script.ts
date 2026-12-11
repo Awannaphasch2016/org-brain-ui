@@ -329,6 +329,7 @@ export const REVIEWS: Record<StageKey, ReviewSpec> = {
 };
 
 const docRef = (key: string, th: string, en: string) => ({ kind: "document" as const, targetId: key, label: L(th, en) });
+const previewRef = (buildId?: string) => ({ kind: "preview" as const, targetId: "home", label: buildId ? L(`ตัวอย่าง ${buildId}`, `Preview ${buildId}`) : L("ตัวอย่างแอปพลิเคชัน", "Application preview") });
 const say = (th: string, en: string, refs?: Reference[]): Step => ({ t: "say", text: L(th, en), refs });
 const status = (th: string, en: string): Step => ({ t: "say", kind: "status", text: L(th, en) });
 
@@ -438,8 +439,9 @@ export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
   tst: [
     status("เริ่มขั้นที่ 7 — กำลังตรวจสอบทางเทคนิค", "Stage 7 started — executing technical verification"),
     say(
-      "ผมกำลังดำเนินการกรณีทดสอบ 10 รายการ ครอบคลุม FR-01–FR-08 การเข้าถึง และประสิทธิภาพ",
-      "I am executing 10 test cases covering FR-01–FR-08, accessibility and performance.",
+      "ผมกำลังดำเนินการกรณีทดสอบ 10 รายการกับ preview ของบิลด์ build-2 ครอบคลุม FR-01–FR-08 การเข้าถึง และประสิทธิภาพ",
+      "I am executing 10 test cases against the build-2 preview, covering FR-01–FR-08, accessibility and performance.",
+      [previewRef("build-2")],
     ),
     { t: "pause", ms: 1000 },
     status("การทดสอบฟังก์ชัน: ผ่าน 8/8 · การสแกนการเข้าถึง: ไม่พบข้อผิดพลาด", "Functional tests: 8/8 passed · Accessibility scan: 0 violations"),
@@ -451,8 +453,9 @@ export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
   uat: [
     status("เริ่มขั้นที่ 8 — กำลังดำเนินสถานการณ์การตรวจรับ", "Stage 8 started — running acceptance scenarios"),
     say(
-      "ผมสร้างสถานการณ์การตรวจรับ 8 รายการจากความต้องการ และกำลังทดสอบกับตัวอย่างแอปพลิเคชันที่ผ่านการตรวจสอบ พร้อมเก็บหลักฐานทุกรายการ",
-      "I derived 8 acceptance scenarios from the requirements and am executing them against the verified application preview, collecting evidence for each.",
+      "ผมสร้างสถานการณ์การตรวจรับ 8 รายการจากความต้องการ และกำลังทดสอบกับ preview ของบิลด์ล่าสุดที่ผ่านการทดสอบ พร้อมเก็บหลักฐานทุกรายการ",
+      "I derived 8 acceptance scenarios from the requirements and am executing them against the preview of the latest tested build, collecting evidence for each.",
+      [previewRef()],
     ),
     { t: "call", handler: "uat.run" },
   ],
@@ -510,8 +513,9 @@ export const REWORK_SCRIPTS: Partial<Record<StageKey, Step[]>> = {
   tst: [
     status("ทดสอบอีกครั้งหลังบิลด์แก้ไขข้อบกพร่อง", "Testing again after the defect-fix build"),
     say(
-      "ผมกำลังดำเนินการกรณีทดสอบทั้ง 10 รายการอีกครั้งกับบิลด์ที่แก้ไขแล้ว รวมถึงการทดสอบซ้ำของ DEF-01",
-      "I am executing all 10 test cases again against the fixed build, including a retest of DEF-01.",
+      "ผมกำลังดำเนินการกรณีทดสอบทั้ง 10 รายการอีกครั้งกับ preview ของบิลด์ที่แก้ไขแล้ว (build-3) รวมถึงการทดสอบซ้ำของ DEF-01",
+      "I am executing all 10 test cases again against the fixed build's preview (build-3), including a retest of DEF-01.",
+      [previewRef("build-3")],
     ),
     { t: "pause", ms: 1000 },
     status("การทดสอบฟังก์ชัน: ผ่าน 10/10 · DEF-01: ปิดแล้ว", "Functional tests: 10/10 passed · DEF-01: closed"),
