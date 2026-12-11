@@ -63,7 +63,7 @@ export function ProjectSidebar({ activeProjectId }: { activeProjectId: string })
   return (
     <nav
       aria-label={t("sidebar.label")}
-      className={cn("flex shrink-0 flex-col border-r bg-surface transition-[width] duration-150", collapsed ? "w-14" : "w-64")}
+      className={cn("hidden shrink-0 flex-col border-r bg-surface transition-[width] duration-150 md:flex", collapsed ? "w-14" : "w-64")}
     >
       <div className={cn("flex items-center gap-2 p-2", collapsed ? "flex-col" : "justify-between")}>
         {!collapsed && <h2 className="px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("sidebar.label")}</h2>}

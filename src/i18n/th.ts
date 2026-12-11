@@ -143,12 +143,14 @@ export const th: Dictionary = {
     pending: "รอคุณ {n} รายการ",
   },
   header: {
+    allProjects: "โครงการทั้งหมด",
     members: "สมาชิกโครงการ",
     membersCount: "สมาชิก {n} คน",
     settings: "ตั้งค่าโครงการ",
     currentStage: "ขั้นปัจจุบัน",
   },
   workspace: {
+    phonePanes: "บทสนทนาหรือพื้นที่ทำงาน",
     tabs: "พื้นที่ทำงาน",
     preview: "ตัวอย่าง",
     code: "โค้ด",

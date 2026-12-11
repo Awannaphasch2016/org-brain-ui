@@ -50,7 +50,7 @@ export function TorView({ inputHref }: { inputHref: (id: string) => string }) {
       <div className="rounded-lg border bg-background">
         <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
           <FileText className="size-4 shrink-0 text-primary" aria-hidden />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-[14rem] flex-1">
             <div className="truncate text-sm font-medium" data-testid="tor-name">
               intake/{tor.name}
             </div>
