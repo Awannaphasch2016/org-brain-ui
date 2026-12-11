@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { Scale } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { CostArchitectureStats } from "@/domain/types";
 import { useI18n, type TFunction } from "@/i18n";
-import { ArchSwatch, BasisBadge, Card, Empty, Kpi, Td, Th, useCosts } from "./costs-shell";
+import { ArchSwatch, BasisBadge, Card, Empty, Kpi, Segmented, Td, Th, useCosts } from "./costs-shell";
 import { ARCHITECTURES, V1, V2, architecturesOf, dollars, money, number } from "./format";
 
 export function archName(t: TFunction, arch: string) {
@@ -101,8 +103,19 @@ function Verdict({ v1, v2 }: { v1?: CostArchitectureStats; v2?: CostArchitecture
   let caution: string | null = null;
   if (v1 && v2) {
     const n = v1.n + v2.n;
+    const [lower, higher] = v1.mean <= v2.mean ? [v1, v2] : [v2, v1];
     if (Math.abs(v1.mean - v2.mean) < 0.005) text = t("costs.verdict.same", { a: money(v1.mean) });
-    else {
+    else if (v1.basis !== v2.basis) {
+      // An estimate against a measurement is not like for like: no percentage.
+      const [estimated, measured] = v1.basis === "estimated" ? [v1, v2] : [v2, v1];
+      text = t("costs.verdict.mixedBasis", {
+        lower: archName(t, lower.architecture),
+        a: money(lower.mean),
+        b: money(higher.mean),
+        estimated: archName(t, estimated.architecture),
+        measured: archName(t, measured.architecture),
+      });
+    } else {
       const [cheap, dear] = v1.mean < v2.mean ? [v1, v2] : [v2, v1];
       const pct = dear.mean > 0 ? Math.round(((dear.mean - cheap.mean) / dear.mean) * 100) : 0;
       text = t("costs.verdict.cheaper", { cheaper: archName(t, cheap.architecture), other: archName(t, dear.architecture), pct, a: money(cheap.mean), b: money(dear.mean) });
@@ -121,18 +134,42 @@ function Verdict({ v1, v2 }: { v1?: CostArchitectureStats; v2?: CostArchitecture
   );
 }
 
+const RUNS_PAGE = 20;
+type RunSort = "newest" | "cost";
+
 function Runs() {
   const { t, formatDateTime } = useI18n();
   const { report } = useCosts();
-  const runs = [...report.runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const [sort, setSort] = useState<RunSort>("newest");
+  const [shown, setShown] = useState(RUNS_PAGE);
+  const sorted = [...report.runs].sort((a, b) => (sort === "cost" ? b.costUsd - a.costUsd : 0) || b.startedAt.localeCompare(a.startedAt));
+  const runs = sorted.slice(0, shown);
+  const left = sorted.length - runs.length;
   return (
-    <Card title={t("costs.runs.title")} description={t("costs.runs.description")} className="lg:col-span-2">
+    <Card
+      title={t("costs.runs.title")}
+      description={t("costs.runs.description")}
+      className="lg:col-span-2"
+      badge={
+        sorted.length > 1 ? (
+          <Segmented<RunSort>
+            label={t("costs.runs.sortLabel")}
+            value={sort}
+            onChange={setSort}
+            options={[
+              { value: "newest", label: t("costs.runs.sortNewest") },
+              { value: "cost", label: t("costs.runs.sortCost") },
+            ]}
+          />
+        ) : undefined
+      }
+    >
       {runs.length === 0 ? (
         <Empty title={t("costs.runs.empty")} hint={t("costs.runs.emptyHint")} />
       ) : (
-        <div className="max-h-[480px] overflow-auto">
+        <div className="overflow-x-auto">
           <table className="w-full border-collapse">
-            <thead className="sticky top-0">
+            <thead>
               <tr>
                 <Th>{t("costs.runs.project")}</Th>
                 <Th>{t("costs.runs.architecture")}</Th>
@@ -173,6 +210,16 @@ function Runs() {
               ))}
             </tbody>
           </table>
+          {sorted.length > RUNS_PAGE && (
+            <div className="flex items-center justify-between gap-3 pt-3 text-xs text-muted-foreground">
+              <span>{t("costs.runs.shown", { shown: runs.length, total: sorted.length })}</span>
+              {left > 0 && (
+                <Button variant="outline" size="sm" onClick={() => setShown((n) => n + RUNS_PAGE)}>
+                  {t("costs.runs.showMore", { n: Math.min(RUNS_PAGE, left) })}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </Card>

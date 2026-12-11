@@ -20,7 +20,7 @@ export function BudgetSimulator() {
   const { report } = useCosts();
   const budgetId = useId();
   const [budget, setBudget] = useState("500");
-  const [baseline, setBaseline] = useState<Baseline>("mean");
+  const [baseline, setBaseline] = useState<Baseline>("p90");
   const amount = Number(budget);
   const valid = budget.trim() !== "" && Number.isFinite(amount) && amount > 0;
   const stats = new Map(report.architectures.map((row) => [row.architecture, row]));
@@ -76,6 +76,9 @@ export function BudgetSimulator() {
                   <p className="mt-3 text-xs font-medium text-muted-foreground">{t("costs.budget.runsPerMonth")}</p>
                   <p className="mt-1 text-[28px] leading-8 font-semibold tracking-tight tabular-nums">{valid && perRun > 0 ? number(Math.floor(amount / perRun)) : "—"}</p>
                   <p className="mt-2 text-xs text-muted-foreground">{t("costs.budget.perRun", { baseline: t(`costs.budget.baselines.${baseline}`), cost: money(perRun) })}</p>
+                  {baseline !== "mean" && valid && row.mean > 0 && (
+                    <p className="mt-1 text-xs text-muted-foreground">{t("costs.budget.atMean", { cost: money(row.mean), runs: number(Math.floor(amount / row.mean)) })}</p>
+                  )}
                   <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
                     {t("costs.budget.basedOn", { n: row.n })}
                     <BasisBadge basis={row.basis} />

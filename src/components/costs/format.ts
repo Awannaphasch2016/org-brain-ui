@@ -5,12 +5,15 @@ export const V2 = "v2-eve";
 export const ARCHITECTURES = [V1, V2] as const;
 export type KnownArchitecture = (typeof ARCHITECTURES)[number];
 
-/** Org Brain's ISO stages, in workflow order (lib/phases.mjs). */
+/**
+ * Org Brain's ten ISO steps, in workflow order (PHASES in lib/phases.mjs).
+ * Steps of other workflows, such as UI/UX design, are not among them: their
+ * calls appear as an "Other" row.
+ */
 export const ISO_STEPS = [
   "tor",
   "project-plan",
   "srs",
-  "uiux",
   "architecture",
   "planning",
   "implementation",

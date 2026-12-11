@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { CostStep } from "@/domain/types";
 import { useI18n, type TFunction } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { ArchSwatch, Card, Empty, Segmented, Td, Th, useCosts } from "./costs-shell";
 import { archName } from "./overview";
 import { ISO_STEPS, V1, V2, dollars, duration, isIsoStep, money, number, tokens, type KnownArchitecture } from "./format";
@@ -105,11 +106,17 @@ function ShareBar({ value, max, arch, label }: { value: number; max: number; arc
 
 function OneArchitecture({ arch, rows }: { arch: KnownArchitecture; rows: StepRow[] }) {
   const { t } = useI18n();
+  const [details, setDetails] = useState(false);
   if (rows.length === 0) return <Empty title={t("costs.execution.empty")} hint={t("costs.execution.emptyHint")} />;
   const total = rows.reduce((sum, r) => sum + r.total, 0);
   const max = Math.max(...rows.map((r) => r.total));
   return (
     <div className="overflow-x-auto">
+      <div className="flex justify-end pb-2">
+        <Button variant="outline" size="sm" aria-expanded={details} onClick={() => setDetails((d) => !d)}>
+          {t(details ? "costs.execution.hideDetails" : "costs.execution.showDetails")}
+        </Button>
+      </div>
       <table className="w-full border-collapse">
         <thead>
           <tr>
@@ -118,11 +125,15 @@ function OneArchitecture({ arch, rows }: { arch: KnownArchitecture; rows: StepRo
             <Th numeric>{t("costs.execution.meanCost")}</Th>
             <Th numeric>{t("costs.execution.totalCost")}</Th>
             <Th>{t("costs.execution.share")}</Th>
-            <Th numeric>{t("costs.execution.calls")}</Th>
-            <Th numeric>{t("costs.execution.tokens")}</Th>
-            <Th numeric>{t("costs.execution.duration")}</Th>
-            <Th numeric>{t("costs.execution.revisions")}</Th>
-            <Th numeric>{t("costs.execution.failed")}</Th>
+            {details && (
+              <>
+                <Th numeric>{t("costs.execution.calls")}</Th>
+                <Th numeric>{t("costs.execution.tokens")}</Th>
+                <Th numeric>{t("costs.execution.duration")}</Th>
+                <Th numeric>{t("costs.execution.revisions")}</Th>
+                <Th numeric>{t("costs.execution.failed")}</Th>
+              </>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -140,15 +151,19 @@ function OneArchitecture({ arch, rows }: { arch: KnownArchitecture; rows: StepRo
                     <span className="w-9 text-right text-xs tabular-nums">{pct}%</span>
                   </span>
                 </Td>
-                <Td numeric>{number(row.calls)}</Td>
-                <Td numeric>
-                  {tokens(row.inputTokens)} / {tokens(row.outputTokens)}
-                </Td>
-                <Td numeric>{duration(row.durationMs)}</Td>
-                <Td numeric>{number(row.revisions)}</Td>
-                <Td numeric className={row.failed > 0 ? "text-destructive" : undefined}>
-                  {number(row.failed)}
-                </Td>
+                {details && (
+                  <>
+                    <Td numeric>{number(row.calls)}</Td>
+                    <Td numeric>
+                      {tokens(row.inputTokens)} / {tokens(row.outputTokens)}
+                    </Td>
+                    <Td numeric>{duration(row.durationMs)}</Td>
+                    <Td numeric>{number(row.revisions)}</Td>
+                    <Td numeric className={row.failed > 0 ? "text-destructive" : undefined}>
+                      {number(row.failed)}
+                    </Td>
+                  </>
+                )}
               </tr>
             );
           })}

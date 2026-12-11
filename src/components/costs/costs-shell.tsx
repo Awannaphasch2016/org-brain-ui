@@ -96,7 +96,7 @@ function CostsData({ organizationId, children }: { organizationId: string; child
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{t(`costs.pages.${page.key}`)}</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t("costs.subtitle")}</p>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t(`costs.subtitles.${page.key}`)}</p>
         </div>
         <Segmented label={t("costs.range.label")} value={range} options={RANGES.map((r) => ({ value: r, label: t(`costs.range.${r}`) }))} onChange={setRange} />
       </div>
@@ -140,10 +140,10 @@ function MobilePages() {
 function Provenance({ report }: { report: CostReport }) {
   const { t, formatDateTime } = useI18n();
   return (
-    <div className="mt-6 flex gap-3 rounded-lg border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-warning">
+    <div className="mt-6 flex gap-3 rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground">
       <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
       <div className="space-y-1">
-        <p className="font-medium">
+        <p className="font-medium text-foreground">
           {report.dataSince ? t("costs.provenance.recordingSince", { date: formatDateTime(report.dataSince) }) : t("costs.provenance.nothingRecorded")}
         </p>
         <p>{t("costs.provenance.modelOnly")}</p>
