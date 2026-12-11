@@ -135,6 +135,7 @@ export function ReviewCard({ review: r }: { review: Review }) {
   const approveNote = isClosure ? t("review.closureNote") : r.stage === "iss" ? t("review.issNote") : r.stage === "rel" ? t("review.releaseNote") : null;
   const block = r.approveBlockedBy;
   const stageIdx = STAGE_KEYS.indexOf(r.stage);
+  // D11: after Approve, the approval is recorded before the next step starts.
   const dueItems = r.openItems.filter((i) => STAGE_KEYS.indexOf(i.dueBy) <= stageIdx);
 
   const nameList = (ids: string[]) => ids.map((u) => userById(u)?.name ?? u).join(", ");

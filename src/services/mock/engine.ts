@@ -26,7 +26,7 @@ import {
 } from "@/domain/types";
 import { emit, getDb, nextId, nowIso, persist, type MockDb, type MockDocument, type MockMessage, type MockReview, type MockRun } from "./db";
 import { createDesignModel } from "./design-model";
-import type { EngineState, HandlerName, Step } from "./engine-types";
+import type { EngineState, HandlerName, Step, Wait } from "./engine-types";
 import { DOCUMENTS, STAGE_DOCUMENTS } from "./scenario/documents";
 import { APPROVAL_STEPS, QUESTIONS, REVIEWS } from "./scenario/script";
 import { applicationFiles, releaseFiles } from "./scenario/code";
@@ -482,6 +482,46 @@ export function rejectProject(reviewId: string) {
 // ---------------------------------------------------------------------------
 // Stage transitions
 // ---------------------------------------------------------------------------
+
+/** How long the mock takes to record an approval (Slack: a recording pull request merges). */
+const RECORDING_MS = 2500;
+const DEFAULT_RECORDING_BLOCK = L(
+  "การตรวจสอบของพูลรีเควสต์บันทึกผลไม่ผ่านภายใน 5 นาที (จำลอง)",
+  "the recording pull request's check did not pass within 5 minutes (simulated)",
+);
+
+/** D11: after Approve the step stays active while Org Brain records the approval. */
+function beginRecording(db: MockDb, pid: ProjectId, st: EngineState, now: number) {
+  // A string, or a bilingual value from L() (typed as string but an object at runtime).
+  const blocked = st.vars.blockNextRecording ? (st.vars.blockNextRecording as string) : undefined;
+  delete st.vars.blockNextRecording;
+  st.wait = { type: "recording", until: now + RECORDING_MS, blocked };
+  const stage = db.projects[pid].stages.find((s) => s.key === st.stage);
+  if (stage) stage.recording = { state: "recording", since: nowIso() };
+  emitP({ type: "stage.updated", projectId: pid, stage: st.stage });
+  touchProject(db, pid);
+}
+
+/** Recording finishes (the next step may start) or is blocked for good: no retry, as in Slack. */
+function checkRecording(db: MockDb, pid: ProjectId, st: EngineState, w: Extract<Wait, { type: "recording" }>, now: number): boolean {
+  if (now < w.until) return false;
+  const stage = db.projects[pid].stages.find((s) => s.key === st.stage);
+  if (w.blocked) {
+    if (!w.reported) {
+      w.reported = true;
+      // The conversation shows this from stage.recording (RecordingNotice); no extra message.
+      if (stage) stage.recording = { state: "blocked", since: nowIso(), reason: w.blocked };
+      emitP({ type: "stage.updated", projectId: pid, stage: st.stage });
+      touchProject(db, pid);
+      persist();
+    }
+    return false;
+  }
+  if (stage) delete stage.recording;
+  st.wait = null;
+  emitP({ type: "stage.updated", projectId: pid, stage: st.stage });
+  return true;
+}
 
 function completeStage(db: MockDb, pid: ProjectId, st: EngineState) {
   const project = db.projects[pid];
@@ -987,6 +1027,7 @@ function execute(db: MockDb, pid: ProjectId, st: EngineState, step: Step, now: n
 function checkWait(db: MockDb, pid: ProjectId, st: EngineState, now: number): boolean {
   const w = st.wait;
   if (!w) return true;
+  if (w.type === "recording") return checkRecording(db, pid, st, w, now);
   if (w.type === "review") {
     const r = db.reviews[w.reviewId];
     if (r?.status === "pending") {
@@ -1016,6 +1057,8 @@ function checkWait(db: MockDb, pid: ProjectId, st: EngineState, now: number): bo
           ? [{ t: "call", handler: "closure.finalize" } as const]
           : [...structuredClone(APPROVAL_STEPS[r.stage] ?? []), { t: "complete_stage" } as const]),
       );
+      // D11: the approval is recorded first; the work above waits until it is.
+      beginRecording(db, pid, st, now);
     } else if (r.status === "revision_requested" && decided) {
       st.vars.rejectReason = reason;
       st.vars.clarification = "";
@@ -1106,7 +1149,8 @@ function checkWait(db: MockDb, pid: ProjectId, st: EngineState, now: number): bo
 function deriveStatus(db: MockDb, pid: ProjectId, st: EngineState) {
   const p = db.projects[pid];
   if (["completed", "cancelled", "failed", "finalizing", "rejected"].includes(p.status)) return;
-  const next = st.wait?.type === "review" ? "in_review" : st.wait ? "waiting_for_human" : "running";
+  const next =
+    st.wait?.type === "review" ? "in_review" : st.wait?.type === "recording" ? "recording" : st.wait ? "waiting_for_human" : "running";
   if (p.status !== next) {
     p.status = next;
     touchProject(db, pid);
@@ -1159,6 +1203,11 @@ function advanceProject(db: MockDb, pid: ProjectId, now: number): boolean {
   if (st.wait && !checkWait(db, pid, st, now)) {
     deriveStatus(db, pid, st);
     return changed;
+  }
+  // A decision can start a new wait (D11: recording the approval).
+  if (st.wait) {
+    deriveStatus(db, pid, st);
+    return true;
   }
   if (now < st.nextAt) return changed;
   const step = st.queue.shift();
@@ -1316,7 +1365,7 @@ function deriveRun(db: MockDb, pid: ProjectId, now: number): boolean {
   const over = st.halted || ["completed", "cancelled", "failed", "rejected"].includes(project.status) || run.step !== st.stage;
   if (!over && HELD.has(run.status)) return false;
   let status: AgentRunStatus;
-  if (over || st.wait?.type === "review") status = "finished";
+  if (over || st.wait?.type === "review" || st.wait?.type === "recording") status = "finished";
   else if (run.startsAt && now < run.startsAt) status = "starting";
   else if (st.wait?.type === "questions") status = "waiting_for_answer";
   else if (!st.queue.length && !st.stream) status = "finished";
@@ -1564,6 +1613,13 @@ export function simulateFailure(pid: ProjectId) {
 export function failNextChecks(pid: ProjectId) {
   const st = getDb().engine[pid];
   if (st) st.vars.failNextChecks = true;
+  persist();
+}
+
+/** Development helper (D11): the next approval's recording is blocked, with Org Brain's reason. */
+export function blockNextRecording(pid: ProjectId, reason?: string) {
+  const st = getDb().engine[pid];
+  if (st) st.vars.blockNextRecording = reason ?? DEFAULT_RECORDING_BLOCK;
   persist();
 }
 

@@ -11,14 +11,14 @@
     },
     "counts": {
       "states": {
-        "mapped": 65,
-        "partial": 40,
-        "missing": 24
+        "mapped": 85,
+        "partial": 30,
+        "missing": 14
       },
       "transitions": {
-        "partial": 30,
-        "mapped": 129,
-        "missing": 43,
+        "partial": 19,
+        "mapped": 150,
+        "missing": 33,
         "server-only": 1
       }
     }
@@ -206,9 +206,9 @@
         "TR-*-08"
       ],
       "slack": "After Approve, Org Brain merges the step's pull request, then a recording pull request marks the step approved in project.yaml. The next step starts only when that merges. If its check fails within 5 minutes, the step shows \"recording blocked\" and nothing starts.",
-      "web": "Approve moves straight to the next stage. There is no \"approved, recording\" or \"recording blocked\" state.",
+      "web": "After Approve the step stays active while the approval is recorded: the approved card says \"Recording the approval… <next step> starts when it is recorded.\" (Closure: \"The project closes when it is recorded.\") and the project's status is \"Recording the approval\". The next step starts only when recording finishes. If recording is blocked, the card says \"Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here.\", a status line says the same, and nothing starts. From Org Brain's project view: step state recording / recording_blocked with blockedReason (StageState.recording).",
       "proposal": "A stage substate recording | recording_blocked on StageView, shown on the approved card (\"Recording the baseline…\" / \"Recording blocked: CI <state>\"), with the stage tracker advancing only when recording completes.",
-      "action": "Contract and UI change once the API is agreed in #16."
+      "action": "Done (#29)."
     },
     {
       "id": "D12",
@@ -816,22 +816,20 @@
       "id": "ST-TOR-05",
       "name": "TOR approved, recording",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage TOR (/projects/:id/stages/tor) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card Approved; the stage tracker moves on at once",
-        "discrepancy": "D11"
+        "feedback": "Card Approved with \"Recording the approval… <next> starts when it is recorded.\"; the step stays active"
       }
     },
     {
       "id": "ST-TOR-06",
       "name": "TOR recording blocked",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage TOR (/projects/:id/stages/tor) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "\"Recording blocked\" on the approved card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here.\" on the approved card, and a status line"
       }
     },
     {
@@ -890,22 +888,20 @@
       "id": "ST-PLN-05",
       "name": "Project plan approved, recording",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card Approved; the stage tracker moves on at once",
-        "discrepancy": "D11"
+        "feedback": "Card Approved with \"Recording the approval… <next> starts when it is recorded.\"; the step stays active"
       }
     },
     {
       "id": "ST-PLN-06",
       "name": "Project plan recording blocked",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "\"Recording blocked\" on the approved card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here.\" on the approved card, and a status line"
       }
     },
     {
@@ -954,22 +950,20 @@
       "id": "ST-SRS-05",
       "name": "Requirements (SRS) approved, recording",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card Approved; the stage tracker moves on at once",
-        "discrepancy": "D11"
+        "feedback": "Card Approved with \"Recording the approval… <next> starts when it is recorded.\"; the step stays active"
       }
     },
     {
       "id": "ST-SRS-06",
       "name": "Requirements (SRS) recording blocked",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "\"Recording blocked\" on the approved card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here.\" on the approved card, and a status line"
       }
     },
     {
@@ -1028,22 +1022,20 @@
       "id": "ST-ARC-05",
       "name": "Architecture approved, recording",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card Approved; the stage tracker moves on at once",
-        "discrepancy": "D11"
+        "feedback": "Card Approved with \"Recording the approval… <next> starts when it is recorded.\"; the step stays active"
       }
     },
     {
       "id": "ST-ARC-06",
       "name": "Architecture recording blocked",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "\"Recording blocked\" on the approved card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here.\" on the approved card, and a status line"
       }
     },
     {
@@ -1102,22 +1094,20 @@
       "id": "ST-ISS-05",
       "name": "Feature-issue plan approved, recording",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card Approved; the stage tracker moves on at once",
-        "discrepancy": "D11"
+        "feedback": "Card Approved with \"Recording the approval… <next> starts when it is recorded.\"; the step stays active"
       }
     },
     {
       "id": "ST-ISS-06",
       "name": "Feature-issue plan recording blocked",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "\"Recording blocked\" on the approved card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here.\" on the approved card, and a status line"
       }
     },
     {
@@ -1176,22 +1166,20 @@
       "id": "ST-BLD-05",
       "name": "Build approved, recording",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card Approved; the stage tracker moves on at once",
-        "discrepancy": "D11"
+        "feedback": "Card Approved with \"Recording the approval… <next> starts when it is recorded.\"; the step stays active"
       }
     },
     {
       "id": "ST-BLD-06",
       "name": "Build recording blocked",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "\"Recording blocked\" on the approved card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here.\" on the approved card, and a status line"
       }
     },
     {
@@ -1250,22 +1238,20 @@
       "id": "ST-TST-05",
       "name": "Testing approved, recording",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card Approved; the stage tracker moves on at once",
-        "discrepancy": "D11"
+        "feedback": "Card Approved with \"Recording the approval… <next> starts when it is recorded.\"; the step stays active"
       }
     },
     {
       "id": "ST-TST-06",
       "name": "Testing recording blocked",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "\"Recording blocked\" on the approved card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here.\" on the approved card, and a status line"
       }
     },
     {
@@ -1324,22 +1310,20 @@
       "id": "ST-UAT-05",
       "name": "User acceptance (UAT) approved, recording",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card Approved; the stage tracker moves on at once",
-        "discrepancy": "D11"
+        "feedback": "Card Approved with \"Recording the approval… <next> starts when it is recorded.\"; the step stays active"
       }
     },
     {
       "id": "ST-UAT-06",
       "name": "User acceptance (UAT) recording blocked",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "\"Recording blocked\" on the approved card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here.\" on the approved card, and a status line"
       }
     },
     {
@@ -1398,22 +1382,20 @@
       "id": "ST-REL-05",
       "name": "Release approved, recording",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Release (/projects/:id/stages/rel) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card Approved; the stage tracker moves on at once",
-        "discrepancy": "D11"
+        "feedback": "Card Approved with \"Recording the approval… <next> starts when it is recorded.\"; the step stays active"
       }
     },
     {
       "id": "ST-REL-06",
       "name": "Release recording blocked",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Release (/projects/:id/stages/rel) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "\"Recording blocked\" on the approved card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here.\" on the approved card, and a status line"
       }
     },
     {
@@ -1472,22 +1454,20 @@
       "id": "ST-CLS-05",
       "name": "Closure approved, recording",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Closure (/projects/:id/stages/cls) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Card Approved; the stage tracker moves on at once",
-        "discrepancy": "D11"
+        "feedback": "Card Approved with \"Recording the approval… <next> starts when it is recorded.\"; the step stays active"
       }
     },
     {
       "id": "ST-CLS-06",
       "name": "Closure recording blocked",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Closure (/projects/:id/stages/cls) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "\"Recording blocked\" on the approved card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here.\" on the approved card, and a status line"
       }
     },
     {
@@ -3022,11 +3002,10 @@
       "effects": "The tor agent's session starts; a run status message; binding record",
       "fail": "ST-TOR-08",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage TOR (/projects/:id/stages/tor) → stage tracker",
         "interaction": "stage.updated event",
-        "feedback": "The stage becomes active and its run starts",
-        "discrepancy": "D11"
+        "feedback": "Once the approval is recorded, the stage becomes active and its run starts"
       }
     },
     {
@@ -3129,11 +3108,10 @@
       "trigger": "The recording pull request's check does not pass in 5 minutes",
       "actor": "System",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage TOR (/projects/:id/stages/tor) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "stage.updated event",
-        "feedback": "\"Recording blocked\" on the card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>\" on the card; nothing starts"
       }
     },
     {
@@ -3162,11 +3140,10 @@
       "effects": "The project-planner agent's session starts; a run status message; binding record",
       "fail": "ST-TOR-06",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Project plan (/projects/:id/stages/plan) → stage tracker",
         "interaction": "stage.updated event",
-        "feedback": "The stage becomes active and its run starts",
-        "discrepancy": "D11"
+        "feedback": "Once the approval is recorded, the stage becomes active and its run starts"
       }
     },
     {
@@ -3269,11 +3246,10 @@
       "trigger": "The recording pull request's check does not pass in 5 minutes",
       "actor": "System",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "stage.updated event",
-        "feedback": "\"Recording blocked\" on the card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>\" on the card; nothing starts"
       }
     },
     {
@@ -3287,11 +3263,10 @@
       "effects": "The specification agent's session starts; a run status message; binding record",
       "fail": "ST-PLN-06",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Requirements (SRS) (/projects/:id/stages/srs) → stage tracker",
         "interaction": "stage.updated event",
-        "feedback": "The stage becomes active and its run starts",
-        "discrepancy": "D11"
+        "feedback": "Once the approval is recorded, the stage becomes active and its run starts"
       }
     },
     {
@@ -3394,11 +3369,10 @@
       "trigger": "The recording pull request's check does not pass in 5 minutes",
       "actor": "System",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "stage.updated event",
-        "feedback": "\"Recording blocked\" on the card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>\" on the card; nothing starts"
       }
     },
     {
@@ -3427,11 +3401,10 @@
       "effects": "The architecture agent's session starts; a run status message; binding record",
       "fail": "ST-SRS-06",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Architecture (/projects/:id/stages/arc) → stage tracker",
         "interaction": "stage.updated event",
-        "feedback": "The stage becomes active and its run starts",
-        "discrepancy": "D11"
+        "feedback": "Once the approval is recorded, the stage becomes active and its run starts"
       }
     },
     {
@@ -3534,11 +3507,10 @@
       "trigger": "The recording pull request's check does not pass in 5 minutes",
       "actor": "System",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "stage.updated event",
-        "feedback": "\"Recording blocked\" on the card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>\" on the card; nothing starts"
       }
     },
     {
@@ -3567,11 +3539,10 @@
       "effects": "The planning agent's session starts; a run status message; binding record",
       "fail": "ST-ARC-06",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Feature-issue plan (/projects/:id/stages/iss) → stage tracker",
         "interaction": "stage.updated event",
-        "feedback": "The stage becomes active and its run starts",
-        "discrepancy": "D11"
+        "feedback": "Once the approval is recorded, the stage becomes active and its run starts"
       }
     },
     {
@@ -3674,11 +3645,10 @@
       "trigger": "The recording pull request's check does not pass in 5 minutes",
       "actor": "System",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "stage.updated event",
-        "feedback": "\"Recording blocked\" on the card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>\" on the card; nothing starts"
       }
     },
     {
@@ -3707,11 +3677,10 @@
       "effects": "The implementation agent's session starts; a run status message; binding record",
       "fail": "ST-ISS-06",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Build (/projects/:id/stages/bld) → stage tracker",
         "interaction": "stage.updated event",
-        "feedback": "The stage becomes active and its run starts",
-        "discrepancy": "D11"
+        "feedback": "Once the approval is recorded, the stage becomes active and its run starts"
       }
     },
     {
@@ -3814,11 +3783,10 @@
       "trigger": "The recording pull request's check does not pass in 5 minutes",
       "actor": "System",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "stage.updated event",
-        "feedback": "\"Recording blocked\" on the card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>\" on the card; nothing starts"
       }
     },
     {
@@ -3847,11 +3815,10 @@
       "effects": "The tester agent's session starts; a run status message; binding record",
       "fail": "ST-BLD-06",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Testing (/projects/:id/stages/tst) → stage tracker",
         "interaction": "stage.updated event",
-        "feedback": "The stage becomes active and its run starts",
-        "discrepancy": "D11"
+        "feedback": "Once the approval is recorded, the stage becomes active and its run starts"
       }
     },
     {
@@ -3954,11 +3921,10 @@
       "trigger": "The recording pull request's check does not pass in 5 minutes",
       "actor": "System",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "stage.updated event",
-        "feedback": "\"Recording blocked\" on the card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>\" on the card; nothing starts"
       }
     },
     {
@@ -3987,11 +3953,10 @@
       "effects": "The acceptance agent's session starts; a run status message; binding record",
       "fail": "ST-TST-06",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage User acceptance (UAT) (/projects/:id/stages/uat) → stage tracker",
         "interaction": "stage.updated event",
-        "feedback": "The stage becomes active and its run starts",
-        "discrepancy": "D11"
+        "feedback": "Once the approval is recorded, the stage becomes active and its run starts"
       }
     },
     {
@@ -4094,11 +4059,10 @@
       "trigger": "The recording pull request's check does not pass in 5 minutes",
       "actor": "System",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "stage.updated event",
-        "feedback": "\"Recording blocked\" on the card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>\" on the card; nothing starts"
       }
     },
     {
@@ -4127,11 +4091,10 @@
       "effects": "The release agent's session starts; a run status message; binding record",
       "fail": "ST-UAT-06",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Release (/projects/:id/stages/rel) → stage tracker",
         "interaction": "stage.updated event",
-        "feedback": "The stage becomes active and its run starts",
-        "discrepancy": "D11"
+        "feedback": "Once the approval is recorded, the stage becomes active and its run starts"
       }
     },
     {
@@ -4234,11 +4197,10 @@
       "trigger": "The recording pull request's check does not pass in 5 minutes",
       "actor": "System",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Release (/projects/:id/stages/rel) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "stage.updated event",
-        "feedback": "\"Recording blocked\" on the card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>\" on the card; nothing starts"
       }
     },
     {
@@ -4267,11 +4229,10 @@
       "effects": "The closure agent's session starts; a run status message; binding record",
       "fail": "ST-REL-06",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Closure (/projects/:id/stages/cls) → stage tracker",
         "interaction": "stage.updated event",
-        "feedback": "The stage becomes active and its run starts",
-        "discrepancy": "D11"
+        "feedback": "Once the approval is recorded, the stage becomes active and its run starts"
       }
     },
     {
@@ -4374,11 +4335,10 @@
       "trigger": "The recording pull request's check does not pass in 5 minutes",
       "actor": "System",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Closure (/projects/:id/stages/cls) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "stage.updated event",
-        "feedback": "\"Recording blocked\" on the card",
-        "discrepancy": "D11"
+        "feedback": "\"Recording blocked: <reason>\" on the card; nothing starts"
       }
     },
     {
@@ -4687,11 +4647,10 @@
       "actor": "System",
       "effects": "No next step; completion notice",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Closure (/projects/:id/stages/cls) → stage tracker",
         "interaction": "stage.updated event",
-        "feedback": "The stage becomes active and its run starts",
-        "discrepancy": "D11"
+        "feedback": "Once the approval is recorded, the stage becomes active and its run starts"
       }
     },
     {

@@ -15,7 +15,7 @@ import { StageTracker } from "./stage-tracker";
 
 export function ProjectHeader({ viewing }: { viewing?: StageKey }) {
   const { t, stageName } = useI18n();
-  const { project, can } = useProject();
+  const { project, stages, can } = useProject();
   const { userById, roleById } = useSession();
   const stageNo = project.stages.findIndex((s) => s.key === project.currentStage) + 1;
 
@@ -29,7 +29,7 @@ export function ProjectHeader({ viewing }: { viewing?: StageKey }) {
             {t("common.stage", { n: stageNo })} · {stageName(project.currentStage)}
           </p>
         </div>
-        <StatusBadge status={project.status} />
+        <StatusBadge status={project.status} blocked={stages.find((s) => s.key === project.currentStage)?.recording?.state === "blocked"} />
         <Popover>
           <PopoverTrigger asChild>
             <button
