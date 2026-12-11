@@ -452,6 +452,15 @@ function uatScenarioList(pid: ProjectId, uat07: string): UatScenario[] {
 }
 
 /**
+ * Every approval the card's rule needs is in. Only approvals from people who approve
+ * the step now count (D6, as Slack's CD-045).
+ */
+export function approvalSetComplete(r: Pick<MockReview, "policy" | "eligibleReviewerIds" | "decisions">) {
+  const approved = new Set(r.decisions.filter((d) => d.decision === "approved" && r.eligibleReviewerIds.includes(d.userId)).map((d) => d.userId));
+  return r.policy === "any" ? approved.size > 0 : r.eligibleReviewerIds.every((u) => approved.has(u));
+}
+
+/**
  * Backend-side decision logic shared by the approval adapter and simulated co-reviewers.
  * Approve counts towards the review policy; Request revision, Reject draft and Reject
  * decide the card at once.
@@ -464,10 +473,7 @@ export function applyDecision(reviewId: string, userId: string, decision: Review
   review.decisions.push({ userId, decision, reason, decidedAt: nowIso(), simulated: simulated || undefined });
   if (decision !== "approved") review.status = decision;
   else {
-    const approvedBy = new Set(review.decisions.filter((d) => d.decision === "approved").map((d) => d.userId));
-    const done =
-      review.policy === "any" ? approvedBy.size > 0 : review.eligibleReviewerIds.every((u) => approvedBy.has(u));
-    if (done) review.status = "approved";
+    if (approvalSetComplete(review)) review.status = "approved";
   }
   // When the signed-in reviewer approves, the remaining (simulated) reviewers respond shortly after.
   const st = db.engine[review.projectId];
@@ -483,6 +489,46 @@ export function applyDecision(reviewId: string, userId: string, decision: Review
   emit({ type: "projects.changed" });
   persist();
   return review;
+}
+
+/**
+ * D6: after the Project Lead saves approvers, every waiting card follows the change,
+ * as Slack's card does. Its approvers and rule are read again, recorded decisions are kept
+ * (only those of people still named count), and the card is never decided by the change
+ * itself: the next Approve by a named approver completes it. Returns the stages touched.
+ */
+export function refreshWaitingCards(db: MockDb, pid: ProjectId, changedBy: UserId): StageKey[] {
+  const p = db.projects[pid];
+  const st = db.engine[pid];
+  const touched: StageKey[] = [];
+  for (const r of Object.values(db.reviews)) {
+    if (r.projectId !== pid || r.status !== "pending") continue;
+    const eligible = eligibleReviewers(db, pid, REVIEWS[r.stage]?.approverRole, r.stage);
+    const policy = p.stagePolicies?.[r.stage] ?? p.approvalPolicy;
+    if (policy === r.policy && eligible.length === r.eligibleReviewerIds.length && eligible.every((u) => r.eligibleReviewerIds.includes(u)))
+      continue;
+    r.eligibleReviewerIds = eligible;
+    r.policy = policy;
+    touched.push(r.stage);
+    if (st) {
+      // Simulated co-members who were removed don't press; new ones respond once the signed-in reviewer has approved.
+      st.simulatedDecisions = (st.simulatedDecisions ?? []).filter((d) => d.reviewId !== r.id || eligible.includes(d.userId));
+      const iApproved = r.decisions.some((d) => d.userId === db.currentUserId && d.decision === "approved");
+      if (iApproved) {
+        const scheduled = new Set(st.simulatedDecisions.filter((d) => d.reviewId === r.id).map((d) => d.userId));
+        const fresh = eligible.filter((u) => u !== db.currentUserId && !scheduled.has(u) && !r.decisions.some((d) => d.userId === u && d.decision === "approved"));
+        st.simulatedDecisions.push(...fresh.map((u, i) => ({ reviewId: r.id, userId: u, at: Date.now() + coMemberDelay() + i * 800 })));
+      }
+      // The change completed the set but the signed-in user can't press: a named co-member presses Approve again.
+      const presser = eligible.find((u) => u !== db.currentUserId);
+      if (approvalSetComplete(r) && !eligible.includes(db.currentUserId) && presser && !st.simulatedDecisions.some((d) => d.reviewId === r.id))
+        st.simulatedDecisions.push({ reviewId: r.id, userId: presser, at: Date.now() + coMemberDelay() });
+    }
+    const who = db.users.find((u) => u.id === changedBy)?.name ?? "";
+    status(db, pid, r.stage, L(`${who} เปลี่ยนผู้อนุมัติของขั้นนี้`, `Approvers changed by ${who}`));
+    emitP({ type: "review.updated", projectId: pid, reviewId: r.id });
+  }
+  return touched;
 }
 
 /**

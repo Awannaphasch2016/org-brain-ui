@@ -303,7 +303,13 @@ Refusals:
 - `400` with `fieldErrors.approvers: "unknown_member"`, or `fieldErrors.policies: "invalid"`.
 - `400` with `reason: "no_approver"` and `stages` when a step that isn't completed would have nobody to approve it (TR-X-04). The page also checks this before sending.
 
-A card already waiting keeps its `eligibleReviewerIds` and `policy`; the change applies from the next card for each step. A new card's `policy` is `stagePolicies[step]`, else `approvalPolicy`.
+A card already waiting follows the change, as Slack's card does (`refreshGateCard`):
+- its `eligibleReviewerIds` and `policy` are read again;
+- recorded decisions are kept, but only approvals from people still named count (CD-045);
+- the change never decides the card. If it completes the set, the next Approve by a named approver does; that approver may press again even if they approved before (`getReviewerContext` returns `canDecide: true` with their `myDecision`);
+- the web adds a status line "Approvers changed by <name>" in that step's timeline (Slack only redraws the card).
+
+A new card's `policy` is `stagePolicies[step]`, else `approvalPolicy`.
 
 ## 7. Invitations (org-brain, issue #44)
 

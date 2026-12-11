@@ -77,7 +77,8 @@ export interface ProjectService {
   cancel(projectId: ProjectId): Promise<Project>;
   /**
    * D6 (#24): set who approves each step and each step's policy. Needs project.manage. A card
-   * already waiting keeps its reviewers and policy; the change applies from the next card.
+   * already waiting follows the change (only approvals from people still named count) but is
+   * never decided by it: the next Approve by a named approver finishes it.
    */
   updateApprovals(projectId: ProjectId, input: ApprovalsInput): Promise<Project>;
   /** Records access for "most recently accessed" sidebar ordering. */
