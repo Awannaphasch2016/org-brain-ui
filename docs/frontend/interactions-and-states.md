@@ -2,8 +2,8 @@
 
 ## 1. AI–human protocol
 
-- **The AI initiates.** Every conversation item is produced by the factory: text and status messages, question cards, review cards, stage-completion dividers, and the closing-the-project card after Closure. Humans respond only through the controls inside those cards.
-- **The conversation is read-only** for humans, in every stage. A hint reads "The AI asks when it needs you. Answer questions and approvals in the cards below."
+- **The AI initiates.** Every conversation item is produced by the factory: text and status messages, question cards, review cards, stage-completion dividers, and the closing-the-project card after Closure. Humans respond through the controls inside those cards and, on the current step, through the reply composer (D4, below).
+- **No free-form chat.** A hint reads "The AI asks when it needs you. Answer questions and approvals in the cards below." Members reply to the agent only when it waits for them, replied without a card, or stopped; never while a card waits.
 - **Streaming.** AI text messages arrive with `streaming: true` and grow until `streaming: false`; a caret is shown while streaming and a polite live region announces each finished AI message (first 160 characters). A "AI is working…" / "AI is writing…" indicator shows while the project is `running`/`finalizing` in the viewed stage or a message is streaming, unless the agent-run status line below takes its place.
 - **Scrolling.** The panel sticks to the bottom while the reader is at the bottom; otherwise a "New messages" pill appears.
 
@@ -27,11 +27,38 @@ Under the conversation of the **current** step (never on a past step), the step'
 - A press on a run that is no longer the step's current one, or no longer stopped, is refused with `conflict` `run_changed`: toast "This run has changed since you looked. The status line shows where it is now."
 - A failed run does not change the project status: the project stays `running` (or waiting) and the run line carries the failure. Project-level failure (§11) is different: automatic recovery is exhausted and the project stops.
 
+### Reply composer (D4)
+
+At the bottom of the **current** step's conversation (never on a past step, never on a finished, cancelled, rejected or failed project), for members with `run.reply` only; others see no composer. Its state comes from the step's cards and run:
+
+| State (`data-reply-state`) | When | Line above the box | Box |
+|---|---|---|---|
+| `card` | an approval card on this step is `pending` (TR-X-18) | lock icon, orange: "This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card." | off; placeholder "Replies are off while the card waits" |
+| `running` | the run is `starting` or `running`, or an AI message is streaming | spinner, grey: "The agent is working. You can reply when it has finished or asks you something." | off; placeholder "The agent is working…" |
+| `open`, run `waiting_for_answer` | the agent asked a question | "The agent is waiting for an answer to its question above. Answer it in the card; a reply here is passed to the agent as well." | on; placeholder "Reply to the agent…" |
+| `open`, run `may_have_stopped` / `failed` / `stopped_before_start` | the run stopped | "A reply continues the agent's work from where it stopped." | on |
+| `open`, otherwise | the agent replied without a card (AR-06), or there is no run | "The agent replied without a card. Send an instruction, or "continue", to go on." | on |
+
+On the right of the line, while open: "Enter to send · Shift+Enter for a new line". Below the box, a toolbar: **Attach files** (paperclip, ghost), the rule "Files: .md, .txt, .csv, .json · up to 1 MB each · 5 per reply", and **Send** (primary; "Sending…" with a spinner while it sends).
+
+- **Keyboard.** Enter sends; Shift+Enter adds a line (Enter while an input method is composing does not send).
+- **Text is required.** A reply always has text. Send with files and no text shows "Write a message to send with the files."; with neither, Send stays off.
+- **Files** (agreed in #16): `.md`, `.txt`, `.csv`, `.json`, read in the browser as UTF-8; at most 1 MB each and 5 per reply. Attached files show as chips (file icon, name, size such as "55 B" or "2.4 KB", × "Remove <name>"). Anything else is refused before upload, one red line per file, naming it:
+  - type: `"<name>" can't be attached: only .md, .txt, .csv and .json files are allowed.`
+  - size: `"<name>" can't be attached: it is larger than 1 MB.`
+  - count (the 6th and later): `"<name>" can't be attached: a reply can carry at most 5 files.`
+  - not UTF-8: `"<name>" can't be attached: it isn't UTF-8 text.`
+  - same name twice: `"<name>" is already attached.`
+- **After Send** the box and chips clear and the reply appears in the timeline: the member's avatar, "You" (or their name), the time, the text in a bordered box and the file chips (with the stored path `intake/replies/<UTC stamp>-<name>` as the tooltip; a link when the backend gives a `url`).
+- **What the agent does.** While a question waits, it answers and keeps waiting for the card's answer. After a reply without a card, a new run starts and the agent answers (TR-AR-11). A run that may have stopped, failed or stopped before starting continues, logged as "<name> replied. The agent continues." (Slack's "continue").
+- **Refusals from the server.** `conflict` `reply_blocked_by_card` (Org Brain's `409 card_waiting`) shows the card line above in red under the box; `validation` with `details.files` shows the file lines; `conflict` `not_started` shows its message as given; other errors use the shared error messages.
+
 ### Message kinds
 
 | `MessageKind` | Author | Rendering |
 |---|---|---|
 | `text` | ai | Markdown body + reference chips |
+| `text` | user | A member's reply (D4): avatar, "You" or the name, the text (plain, line breaks kept) in a bordered box, and the file chips from `files` |
 | `status` | ai | Compact one-line status with references |
 | `status` | system | Highlighted (danger tone) notice — used for cancellation, failure and rejection; never folded into the finished-work history |
 | `question` | ai | `QuestionGroup` for `questionIds` (grouped card when >1 question or when `content` carries a group title) |

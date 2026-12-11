@@ -34,7 +34,18 @@ async function authorization(): Promise<Record<string, string>> {
 type DecisionAction = "approve" | "revise" | "reject" | "reject-draft";
 
 /** Error body: `{ error: { code, message, reason?, fieldErrors?, newestCardId? } }` (older endpoints send the fields flat). */
-type ErrorBody = { message?: string; reason?: string; fieldErrors?: Record<string, string>; conflictId?: string; newestCardId?: string };
+type ErrorBody = {
+  message?: string;
+  reason?: string;
+  fieldErrors?: Record<string, string>;
+  conflictId?: string;
+  newestCardId?: string;
+  /** Replies (web-api.md §4): `400` with the refused files. */
+  files?: { name: string; reason: string }[];
+};
+
+/** Org Brain's reply refusals (web-api.md §4) → the reasons the composer explains. */
+const REPLY_REASONS: Record<string, string> = { card_waiting: "reply_blocked_by_card" };
 
 /**
  * The latest agent run as GET /web/projects/:id returns it (web-api.md §2): either the
@@ -131,6 +142,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         conflictId: payload.conflictId,
         reason: payload.reason,
         newestCardId: payload.newestCardId,
+        files: payload.files,
       });
     }
     if (res.status === 204) return undefined as T;
@@ -262,6 +274,22 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       // POST /web/projects/:id/runs/retry → 202 { started: true }; 409 not_started + message.
       retry: async (runId) => {
         await call("POST", runPath(runId, "retry"));
+      },
+    },
+    replies: {
+      // POST /web/projects/:id/replies { text, files?: { name, text }[] } → 202 { started: true } (web-api.md §4).
+      // The browser has already read each file as UTF-8 text. 409 card_waiting is the server's
+      // backstop for the composer's own rule (reason reply_blocked_by_card); 409 not_started
+      // carries a message; 400 names each refused file with file_type, file_size or file_count.
+      send: async (id, input) => {
+        const body = { text: input.text, ...(input.files.length && { files: input.files.map((f) => ({ name: f.name, text: f.text })) }) };
+        try {
+          await call("POST", `/web/projects/${enc(id)}/replies`, body);
+        } catch (e) {
+          if (!(e instanceof ServiceError)) throw e;
+          const reason = REPLY_REASONS[e.details?.reason ?? ""] ?? e.details?.reason ?? e.details?.files?.[0]?.reason;
+          throw new ServiceError(e.code, e.message, { ...e.details, reason });
+        }
       },
     },
     documents: {

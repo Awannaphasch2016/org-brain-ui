@@ -7,7 +7,7 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 | File | Role |
 |---|---|
 | `index.ts` | `initMockBackend()`: registers the seed, creates services, loads the DB, starts the engine, installs dev helpers |
-| `db.ts` | Single JSON document persisted in `localStorage["wewebplus.mock.v1"]` (schema `version: 8`: the ten ISO step keys, the Closure card kind and the card facts (#27), and agent runs (`runs`, D3); a stored DB with another version is replaced by a fresh seed); throttled save (250 ms, flushed on `beforeunload`); cross-tab sync via the `storage` event (`db.reloaded`); in-process event emitter |
+| `db.ts` | Single JSON document persisted in `localStorage["wewebplus.mock.v1"]` (schema `version: 9`: the ten ISO step keys, the Closure card kind and the card facts (#27), agent runs (`runs`, D3), and replies with files (`Message.files`, the `run.reply` capability, D4); a stored DB with another version is replaced by a fresh seed); throttled save (250 ms, flushed on `beforeunload`); cross-tab sync via the `storage` event (`db.reloaded`); in-process event emitter |
 | `seed.ts` | Organization, users, roles, role→capability table, GitHub fixtures, the single sample project at Stage 1 (TOR) |
 | `adapters.ts` | Service implementations (validation, permissions, capabilities, attention items, `STAGE_TABS`) |
 | `engine.ts`, `engine-types.ts` | Simulation engine: persisted step queue, waits, streaming, handlers |
@@ -23,9 +23,9 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 
 | Role | Capabilities |
 |---|---|
-| Project Lead (`role_lead`) | all eight |
-| Reviewer (`role_reviewer`) | view, question.answer, stage.review, settings.view, run.continue |
-| Contributor (`role_contributor`) | view, question.answer, document.edit, inputs.manage, settings.view, run.continue |
+| Project Lead (`role_lead`) | all nine |
+| Reviewer (`role_reviewer`) | view, question.answer, stage.review, settings.view, run.continue, run.reply |
+| Contributor (`role_contributor`) | view, question.answer, document.edit, inputs.manage, settings.view, run.continue, run.reply |
 | Observer (`role_observer`) | view, settings.view |
 
 - One project, **Riverside Museum Website & CMS** (`prj_riverside`), members Nida (Lead), Arthit (Reviewer), Ploy (Contributor); approval policy `all`; repositories `riverside-museum/riverside-museum-web` and `…-iso-29110-deliverables`; inputs: *Terms of Reference* (TOR PDF, Annex B DOCX — extracted text only), *Brand & Design* (`brand-notes.md`), *Current Site* (`sitemap-current.csv`). It starts at Stage 1 (TOR) with status `running`.
@@ -48,6 +48,11 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
   - *may have stopped*: `lastActivityAt` is set 10 minutes back. **Check now** starts it again ("The agent had stopped. It was started again and continues where it stopped.") or, after `stallRun(id, true)`, finds it only quiet ("The agent is still running. It was only quiet for a while; nothing was lost."); either way the run goes back to running. On a run in any other state, Check now only reports it.
   - *failed* (error "the agent's session ended unexpectedly (simulated)" unless given) and *stopped before starting*: **Try again** logs "<name> pressed Try again. The agent continues.", starts a new run (shown as `starting` for 2.5 s) and the agent continues from where it stopped.
   - Check now and Try again need `run.continue` and the step's current run (`conflict` `run_changed` otherwise); Try again also needs a failed or stopped-before-starting run.
+- **Replies (D4).** `ReplyService.send` needs `run.reply`, text, and files that pass the rule (`.md .txt .csv .json`, 1 MB each, 5 per reply; `validation` with `reason` and `details.files` otherwise). While a card is `pending` on the current step it is refused with `conflict` `reply_blocked_by_card`. Otherwise the reply is posted as the member's `text` message with `files` (`path: intake/replies/<UTC stamp>-<name>`, as Org Brain stores them; no download link), and passed to the agent, which answers with a canned message that lists each file and its line count ("Thanks. I read your reply and the 2 attached files: …. I'll use them in this step's work."):
+  - while questions wait: the agent answers at once and adds "I still need your answer to the question above to continue."; the run stays `waiting_for_answer`;
+  - after a reply without a card (no queue, no wait): a new run starts (`starting`, then `running`), the agent answers, and the run is `finished` again;
+  - on a run that may have stopped: "<name> replied. The agent continues." is logged and the run goes back to `running`; on a failed or stopped-before-starting run the same line is logged and a new run starts (as Try again).
+  The mock accepts a reply while the agent runs (the answer comes next in its queue), as Slack does; the composer doesn't offer it then. In a production build, reach the "replied without a card" state by emptying `engine.<projectId>.queue` and clearing `wait` in the stored DB.
 - **Other timings**: input ingestion 1.6 s; document save re-processing 0.9 s; closing the project (publish, then verify) 2.5 s each.
 
 ## Simulated integrations

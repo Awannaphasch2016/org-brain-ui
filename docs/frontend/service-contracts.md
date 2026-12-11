@@ -16,7 +16,8 @@ This is the integration specification for a backend implementer. The UI depends 
 type ServiceErrorCode = "validation" | "permission" | "not_found" | "conflict" | "unavailable";
 class ServiceError extends Error {
   code: ServiceErrorCode;
-  details?: { fieldErrors?: Record<string, string>; conflictId?: string; reason?: string };
+  details?: { fieldErrors?: Record<string, string>; conflictId?: string; reason?: string;
+    newestCardId?: string; files?: { name: string; reason: string }[] };
 }
 ```
 
@@ -30,15 +31,15 @@ class ServiceError extends Error {
 | `conflict` | Duplicate name (`conflictId` = existing entity), stale document version, AI lock, question already locked | Duplicate dialog, conflict notice, toast |
 | `unavailable` | Backend unreachable | Toast for a single call; connection gate for a sustained outage |
 
-`fieldErrors` tokens used by the UI/mock: `name: required|invalid|format|duplicate`, `members: min_one`, `repositories: required|naming`, `answer: required|min_one`, `reason: required`, `value: required`.
+`fieldErrors` tokens used by the UI/mock: `name: required|invalid|format|duplicate`, `members: min_one`, `repositories: required|naming`, `answer: required|min_one`, `reason: required`, `value: required`, `text: required` (replies).
 
-`details.reason` carries the backend's machine-readable reason. The UI maps `not_ready` → "Approve isn't available yet: checks are running or failed, or open items are due.", `card_closed` / `card_replaced` → "This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.", `run_changed` → "This run has changed since you looked. The status line shows where it is now.", `slack_account_needed` / `no_thread` → "This action isn't available on the web yet."; other errors fall back to the `code` message.
+`details.reason` carries the backend's machine-readable reason. The UI maps `not_ready` → "Approve isn't available yet: checks are running or failed, or open items are due.", `card_closed` / `card_replaced` → "This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.", `run_changed` → "This run has changed since you looked. The status line shows where it is now.", `reply_blocked_by_card` → "This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card.", `file_type` / `file_size` / `file_count` (with `details.files`) → one line per file (see ReplyService), `slack_account_needed` / `no_thread` → "This action isn't available on the web yet."; other errors fall back to the `code` message.
 
 ## 3. Capabilities
 
 ```ts
 type Capability = "project.view" | "project.cancel" | "question.answer" | "stage.review"
-  | "document.edit" | "inputs.manage" | "settings.view" | "run.continue";
+  | "document.edit" | "inputs.manage" | "settings.view" | "run.continue" | "run.reply";
 interface ProjectAccess { projectId; userId; roleId; capabilities: Capability[] }
 ```
 
@@ -56,6 +57,7 @@ interface ProjectAccess { projectId; userId; roleId; capabilities: Capability[] 
 | `inputs.manage` | Upload, new folder, rename, move, delete, replace; backend also reflects it in `InputNode.editable` |
 | `settings.view` | Settings link in the project header |
 | `run.continue` | *Check now* and *Try again* on the agent-run status line (D3): members who may reply in the thread, as Slack's `thread.reply`. Others see the run's state without the buttons |
+| `run.reply` | The reply composer at the bottom of the current step's conversation (D4): members who may reply in the thread, as Slack's `thread.reply`. Without it there is no composer |
 
 Other server-computed per-viewer flags: `ReviewerContext.canDecide`, `DocumentSummary.editable`, `InputNode.editable`, `Question.assigneeIds`, `Review.eligibleReviewerIds`, `ProjectSummary.pendingForMe`.
 
@@ -165,6 +167,21 @@ interface AgentRun {
 ```
 
 The adapter maps Org Brain's project-view states (`running`, `stalled`, `waiting`, `failed`, `workflow_unknown`) to `AgentRunStatus`; anything else (`done`, `decision`, `revision`) is `finished`, which shows no line.
+
+### ReplyService (replies to the agent, D4)
+
+| Method | → | HTTP | Semantics |
+|---|---|---|---|
+| `send(projectId, { text, files })` | `void` | `POST /web/projects/:id/replies` with `{ text, files?: { name, text }[] }` → `202 { started: true }` | Requires `run.reply`. Posts the member's reply, with its files, to the current step's agent; a run that may have stopped, failed or replied without a card continues. The reply arrives as a `Message` (`author.type: "user"`, `kind: "text"`, `files: ReplyFile[]`) through `message.created`; the run through `run.updated` |
+
+```ts
+interface ReplyInput { text: string; files: ReplyFileInput[] }          // text required
+interface ReplyFileInput { name: string; text: string; size: number }   // read in the browser as UTF-8
+interface ReplyFile { name: string; path: string; url?: string; size: number }   // on Message.files
+// REPLY_FILE_TYPES = .md .txt .csv .json; REPLY_MAX_FILE_BYTES = 1 MB; REPLY_MAX_FILES = 5
+```
+
+Refusals: `conflict` reason `reply_blocked_by_card` while an approval card waits on the step (Org Brain's `409 card_waiting`, mapped by the HTTP adapter; the composer is already off then); `conflict` `not_started` with a message, shown as given; `validation` with `reason` `file_type` / `file_size` / `file_count` and `details.files: { name, reason }[]` (Org Brain's `400` with `files`), or `fieldErrors.text: required`. The composer checks the same file rule before upload (`replyFileProblem`, `src/lib/reply-files.ts`), so the server's file refusals are a backstop.
 
 ### DocumentService (ISO work products)
 
@@ -306,6 +323,7 @@ Project list and attention streams (`/events/projects`, `/events/attention`) car
 | POST | `/web/projects/:id/cards/:rid/decision` |
 | GET | `/web/projects/:id` (agent run) |
 | POST | `/web/projects/:id/runs/check`, `/web/projects/:id/runs/retry` |
+| POST | `/web/projects/:id/replies` (JSON: text and files as UTF-8 text) |
 | GET | `/projects/:id/deliverables/structure`, `/projects/:id/documents`, `/projects/:id/documents/:did`, `/projects/:id/documents/:did/download` |
 | PUT | `/projects/:id/documents/:did` |
 | GET | `/projects/:id/inputs`, `/projects/:id/inputs/:nid`, `/projects/:id/inputs/:nid/download` |

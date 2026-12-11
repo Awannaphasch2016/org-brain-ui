@@ -17,6 +17,7 @@ const ALL: Capability[] = [
   "inputs.manage",
   "settings.view",
   "run.continue",
+  "run.reply",
 ];
 
 export const SAMPLE_PROJECT_ID = "prj_riverside";
@@ -93,7 +94,7 @@ export function createSeed(): MockDb {
   });
 
   const db: MockDb = {
-    version: 8,
+    version: 9,
     organization: { id: "org_main", name: "Siam Digital Studio", hasSlack: true },
     currentUserId: "u_nida",
     orgAdmins: ["u_nida"],
@@ -112,8 +113,8 @@ export function createSeed(): MockDb {
     ],
     roleCapabilities: {
       role_lead: ALL,
-      role_reviewer: ["project.view", "question.answer", "stage.review", "settings.view", "run.continue"],
-      role_contributor: ["project.view", "question.answer", "document.edit", "inputs.manage", "settings.view", "run.continue"],
+      role_reviewer: ["project.view", "question.answer", "stage.review", "settings.view", "run.continue", "run.reply"],
+      role_contributor: ["project.view", "question.answer", "document.edit", "inputs.manage", "settings.view", "run.continue", "run.reply"],
       role_observer: ["project.view", "settings.view"],
     },
     projects: {},

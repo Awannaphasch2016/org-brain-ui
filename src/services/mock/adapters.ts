@@ -34,9 +34,10 @@ import {
 import type { DecisionOptions, Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError } from "../errors";
 import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode, type MockMessage, type MockQuestion, type MockReview, type MockRun } from "./db";
-import { MAX_AUTO_FIXES, applyDecision, checkRun, currentRun, decideElsewhere, haltProject, rejectProject, replaceCard, retryRun } from "./engine";
+import { MAX_AUTO_FIXES, applyDecision, cardWaiting, checkRun, currentRun, decideElsewhere, haltProject, rejectProject, replaceCard, replyToAgent, retryRun } from "./engine";
 import { L, currentLang, localizeDeep, tx } from "./l10n";
 import { instantiateProject } from "./seed";
+import { replyFileProblem } from "@/lib/reply-files";
 
 /** Simulated network latency. Bilingual mock text is resolved to the selected UI language here. */
 const latency = <T>(value: T, ms = 60): Promise<T> =>
@@ -683,6 +684,27 @@ export function createMockServices(): WeWebPlusServices {
           throw new ServiceError("conflict", "The run has not stopped", { reason: "run_changed" });
         retryRun(runId, db.users.find((u) => u.id === me(db))!.name);
         return latency(undefined);
+      },
+    },
+
+    replies: {
+      async send(pid, input) {
+        const db = getDb();
+        require(db, pid, "run.reply");
+        if (!input.text.trim()) throw new ServiceError("validation", "Write a message to send", { fieldErrors: { text: "required" } });
+        // The same file rule the composer applies before upload (web-api.md §4).
+        const refused: { name: string; reason: string }[] = [];
+        const accepted: { name: string }[] = [];
+        for (const f of input.files) {
+          const problem = replyFileProblem(f, accepted);
+          if (problem) refused.push({ name: f.name, reason: problem === "file_duplicate" ? "file_count" : problem });
+          else accepted.push(f);
+        }
+        if (refused.length) throw new ServiceError("validation", "Some files can't be sent", { reason: refused[0].reason, files: refused });
+        if (cardWaiting(db, pid))
+          throw new ServiceError("conflict", "This step is waiting for a decision on its card", { reason: "reply_blocked_by_card" });
+        replyToAgent(pid, me(db), db.users.find((u) => u.id === me(db))!.name, input.text.trim(), input.files);
+        return latency(undefined, 250);
       },
     },
 

@@ -72,7 +72,9 @@ export type Capability =
   | "inputs.manage"
   | "settings.view"
   /** Check now and Try again on the step's agent run: members who may reply in the thread (Slack thread.reply). */
-  | "run.continue";
+  | "run.continue"
+  /** Reply to the agent in the step's conversation, with files (D4): members who may reply in the thread (Slack thread.reply). */
+  | "run.reply";
 
 export interface ProjectAccess {
   projectId: ProjectId;
@@ -240,7 +242,45 @@ export interface Message {
   reviewId?: ReviewId;
   /** Closure: outcome of closing the project after its card is approved. */
   finalization?: FinalizationState;
+  /** A member's reply to the agent: the files sent with it (D4). */
+  files?: ReplyFile[];
 }
+
+// ---------------------------------------------------------------------------
+// Replies to the agent (D4)
+// ---------------------------------------------------------------------------
+
+/** A file sent with a reply, as stored by Org Brain (`intake/replies/<UTC stamp>-<name>`). */
+export interface ReplyFile {
+  name: string;
+  /** Where Org Brain keeps it in the project repository. */
+  path: string;
+  /** Download address, when the backend offers one. */
+  url?: string;
+  /** Bytes. */
+  size: number;
+}
+
+/** A file to send with a reply: the browser reads it as UTF-8 text (web-api.md §4). */
+export interface ReplyFileInput {
+  name: string;
+  text: string;
+  size: number;
+}
+
+export interface ReplyInput {
+  /** Required: a reply always has text, files or not. */
+  text: string;
+  files: ReplyFileInput[];
+}
+
+/** Why a file can't go with a reply (web-api.md §4); `file_encoding`: not UTF-8 text. */
+export type ReplyFileProblem = "file_type" | "file_size" | "file_count" | "file_encoding" | "file_duplicate";
+
+/** The file rule for replies (#22, agreed in #16): these types, 1 MB each, 5 per reply. */
+export const REPLY_FILE_TYPES = [".md", ".txt", ".csv", ".json"] as const;
+export const REPLY_MAX_FILE_BYTES = 1024 * 1024;
+export const REPLY_MAX_FILES = 5;
 
 export type ConversationEvent =
   | { type: "message.created"; projectId: ProjectId; messageId: MessageId }

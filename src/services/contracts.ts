@@ -45,6 +45,7 @@ import type {
   Question,
   QuestionDraft,
   QuestionId,
+  ReplyInput,
   RepositoryRole,
   RepositoryValidation,
   Review,
@@ -164,6 +165,24 @@ export interface RunService {
   retry(runId: RunId): Promise<void>;
 }
 
+/**
+ * Replies to the agent in the current step's conversation, with files (D4).
+ * Requires `run.reply`. The reply appears in the conversation as the member's
+ * message with its files; a reply to a run that may have stopped, failed or
+ * replied without a card continues it (Slack's "continue").
+ *
+ * Refusals:
+ * - conflict, reason `reply_blocked_by_card`: an approval card waits on this
+ *   step; the message was not passed to the agent (the composer is off then;
+ *   this is the server's backstop).
+ * - conflict, reason `not_started` with a message: the agent could not be started.
+ * - validation, reason `file_type` | `file_size` | `file_count`, with
+ *   `details.files` naming each refused file; or `fieldErrors.text: required`.
+ */
+export interface ReplyService {
+  send(projectId: ProjectId, input: ReplyInput): Promise<void>;
+}
+
 export interface DocumentService {
   getStructure(projectId: ProjectId): Promise<DeliverableStructure>;
   list(projectId: ProjectId): Promise<DocumentSummary[]>;
@@ -253,6 +272,7 @@ export interface WeWebPlusServices {
   questions: QuestionService;
   approvals: ApprovalService;
   runs: RunService;
+  replies: ReplyService;
   documents: DocumentService;
   inputs: ProjectInputService;
   previews: PreviewService;

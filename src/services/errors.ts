@@ -19,11 +19,14 @@ export class ServiceError extends Error {
       conflictId?: string;
       /**
        * Machine-readable reason from the backend, e.g. not_ready, card_closed,
-       * card_replaced, slack_account_needed, no_thread.
+       * card_replaced, slack_account_needed, no_thread,
+       * reply_blocked_by_card, file_type, file_size, file_count.
        */
       reason?: string;
       /** With card_replaced: the newest card for the same step. */
       newestCardId?: string;
+      /** Replies (D4): the files refused, each with its reason (file_type, file_size, file_count). */
+      files?: { name: string; reason: string }[];
     },
   ) {
     super(message);

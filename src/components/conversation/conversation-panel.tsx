@@ -12,6 +12,7 @@ import { useWorkspace } from "@/components/workspace/workspace-context";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/states";
 import { ConversationTimeline } from "./conversation-timeline";
 import { RunStatusLine, useCurrentRun } from "./run-status-line";
+import { ReplyComposer, replyState } from "./reply-composer";
 
 export interface ConversationData {
   messages: Message[];
@@ -148,6 +149,7 @@ export function ConversationPanel() {
           {t("conversation.newMessages")}
         </button>
       )}
+      {currentStep && data && run !== undefined && <ReplyComposer state={replyState(run, data, ws.stage, streaming)} run={run} />}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>

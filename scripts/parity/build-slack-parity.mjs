@@ -30,9 +30,9 @@ const discrepancies = [
     action: "Done (#21) in the mock. Org Brain's project-view run should also carry the session id, progress, last activity and error (web-api.md §2, proposed)." },
   { id: "D4", title: "No way to reply to the agent", ids: ["AR-06", "TR-AR-04", "TR-AR-11", "TR-TM-01", "TR-X-18"],
     slack: "Members reply in the thread: a typed answer to a question, an instruction after a reply without a card, \"continue\". While an approval card waits, a typed message is held and the person is told privately to use the card.",
-    web: "Members can only answer structured question cards. There is no free-text composer (the Stage 4 design-instruction composer was removed in #31).",
+    web: "A conversation composer at the bottom of the current step (ReplyComposer), for members with run.reply. Enabled while the agent waits for an answer, replied without a card, or may have stopped, failed or stopped before starting; a reply continues the run (Slack's \"continue\"). While an approval card waits it is off with \"This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card.\"; while the agent works it is off with \"The agent is working. You can reply when it has finished or asks you something.\" Every reply can carry .md, .txt, .csv or .json files (UTF-8, at most 1 MB each and 5 per reply), shown as removable chips; anything else is refused before upload with a message naming the file and the reason. Sent replies show their files in the timeline. Enter sends, Shift+Enter adds a line; a reply needs text.",
     proposal: "A conversation composer, gated by run.reply, that is enabled while an agent run is waiting or has replied without a card. While an approval card waits, the composer is disabled with the reason shown, instead of accepting a message and then holding it. That's the same rule, enforced before the person types rather than after.",
-    action: "Fix in the UI once the contract is agreed in #16." },
+    action: "Done (#22) in the mock. ReplyService.send posts { text, files: { name, text }[] } to /web/projects/:id/replies (web-api.md §4)." },
   { id: "D5", title: "Setup is a different process", ids: ["SU-00", "SU-01", "SU-02", "SU-03", "SU-04", "SU-05", "SU-06", "SU-07", "SU-08", "SU-09", "SU-10", "SU-11", "SU-12", "SU-13"],
     slack: "Five persisted, shared steps: connections check, workflow choice, brief (text or one .md/.txt file of at most 1 MB), team with per-step approvers limited by role, then name and Create. Org Brain creates one repository. Anyone with project.create can continue someone else's setup.",
     web: "A five-step wizard that only exists in one browser until Create: details, members with a role, two repositories chosen by the person (application and ISO deliverables), an input file tree, then AI organization of the files. No connections check, no workflow choice, no per-step approvers.",
@@ -92,6 +92,7 @@ const C = {
   question: "Conversation timeline → question card (question-card.tsx)",
   status: "Conversation timeline → status message (message-item.tsx)",
   run: "Conversation timeline → agent-run status line (run-status-line.tsx)",
+  composer: "Conversation composer (reply-composer.tsx)",
   toast: "Toast (sonner)",
   wizard: "New project wizard (create-project-wizard.tsx)",
 };
@@ -124,22 +125,22 @@ set("TR-GT-09", "mapped", C.review, "Click on a card whose pull request moved", 
 set("AR-01", "mapped", C.run, "—", "\"<Step> started.\"");
 set("AR-02", "mapped", C.run, "—", "\"<Step> running · stage k of n: …\" with a progress bar and the elapsed time");
 set("AR-03", "mapped", C.question, "Choose an option or type the answer, then Submit", "Card shows Answered; Waiting on You lists it until answered");
-set("AR-04", "mapped", C.run, "Check now", "\"<Step> may have stopped: no activity for 10 minutes.\" with the last activity and Check now", undefined, "The web has no \"reply continue\" yet (D4)");
-set("AR-05", "mapped", C.run, "Try again", "\"<Step> stopped with an error: <error>.\" with Try again; the project status is unchanged", undefined, "The web has no \"reply continue\" yet (D4)");
-set("AR-06", "partial", C.status, "Reply in the composer", "The agent's reply", "D4", "No composer to reply with an instruction");
+set("AR-04", "mapped", C.run, "Check now, or a reply in the composer", "\"<Step> may have stopped: no activity for 10 minutes.\" with the last activity and Check now; a reply continues the run");
+set("AR-05", "mapped", C.run, "Try again, or a reply in the composer", "\"<Step> stopped with an error: <error>.\" with Try again; the project status is unchanged; a reply starts a new run");
+set("AR-06", "mapped", C.composer, "Reply in the composer with an instruction (or \"continue\"), with files", "The agent's reply in the timeline, no status line; the composer reads \"The agent replied without a card. Send an instruction, or \"continue\", to go on.\"");
 set("AR-07", "mapped", C.review, "The card's buttons", "Review card appears; Waiting on You lists it for its reviewers");
-set("AR-08", "mapped", C.run, "Try again", "\"<Step> stopped before doing any work: … Nothing was changed.\" with Try again", undefined, "The web has no \"reply continue\" yet (D4)");
+set("AR-08", "mapped", C.run, "Try again, or a reply in the composer", "\"<Step> stopped before doing any work: … Nothing was changed.\" with Try again; a reply starts a new run");
 set("TR-AR-01", "mapped", C.run, "run.updated event", "The line changes from started to running in place");
 set("TR-AR-02", "mapped", C.question, "question.updated event", "Question card appears; Waiting on You count rises");
 set("TR-AR-03", "mapped", C.question, "Choose an option, Submit", "Card shows the answer; the run continues");
-set("TR-AR-04", "mapped", C.question, "Type in the card's answer field (free text or note), Submit", "Card shows the answer", undefined, "The web takes typed answers in the card, not in a thread");
+set("TR-AR-04", "mapped", C.question, "Type in the card's answer field (free text or note), Submit", "Card shows the answer", undefined, "The web takes typed answers in the card. A reply in the composer while a question waits reaches the agent too; it answers and asks for the card's answer");
 set("TR-AR-05", "mapped", C.run, "run.updated event", "\"<Step> may have stopped: no activity for 10 minutes.\" with Check now");
 set("TR-AR-06", "mapped", C.run, "Check now (run.continue)", "Toast with what the check found; the line is back to running");
 set("TR-AR-07", "mapped", C.run, "run.updated event", "\"<Step> stopped with an error: <error>.\" with Try again");
 set("TR-AR-08", "mapped", C.run, "Try again (run.continue)", "\"<name> pressed Try again. The agent continues.\" in the conversation; a new run: \"<Step> started.\", then running");
 set("TR-AR-09", "mapped", C.status, "message.created event", "The agent's reply in the timeline");
 set("TR-AR-10", "mapped", C.review, "review.updated event", "Review card appears");
-set("TR-AR-11", "missing", "Conversation composer (new)", "Send an instruction", "Message appears; the run continues", "D4");
+set("TR-AR-11", "mapped", C.composer, "Send an instruction (Enter or Send), with files", "The reply with its file chips in the timeline; a new run starts and the agent answers");
 set("TR-AR-12", "mapped", C.run, "run.updated event", "\"<Step> stopped before doing any work: …\" with Try again");
 set("TR-AR-13", "mapped", C.run, "Try again (run.continue)", "\"<name> pressed Try again. The agent continues.\"; a new run starts and continues");
 
@@ -167,7 +168,7 @@ set("TR-HP-03", "mapped", C.review, "—", "\"You can approve this step.\" or \"
 set("TR-HP-04", "mapped", "Conversation timeline and stage tracker", "—", "The stage tracker shows the step; the agent-run status line under the conversation; question cards say \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\"", undefined, "No /help on the web (D10)");
 set("TR-HP-05", "mapped", "Project page (completed)", "—", "Banner: \"Nothing is waiting for anyone. The project is complete.\"", undefined, "No /help on the web (D10)");
 set("TR-HP-06", "mapped", "Home page", "—", "Home explains how to start a project; nothing is created", undefined, "No top-level mention on the web");
-set("TR-TM-01", "missing", "Conversation composer (new)", "Type a message", "While a card waits: composer disabled with the reason; while a run is active: sent to the agent", "D4");
+set("TR-TM-01", "mapped", C.composer, "Type a message, Enter", "While a card waits: composer off with the reason; while the agent waits, replied or stopped: sent to the agent", undefined, "While the agent is working the composer is off (\"The agent is working. You can reply when it has finished or asks you something.\"); Slack passes such a message to the running agent. Logging in the decision log is server-side");
 
 // Refused actions
 set("TR-X-01", "missing", "New project button", "—", "Hidden, or disabled with the reason; the server refuses", "D7");
@@ -183,7 +184,7 @@ set("TR-X-16", "mapped", C.toast, "Decision on a decided or replaced card", "Ref
 set("TR-X-17", "mapped", C.toast, "Decision on a card with no Org Brain record", "Refused (card_closed): \"This card is no longer open. Use the newest card.\"; nothing recorded", undefined, "Cards from before 9 Dec exist only in Slack; the web shows the same refusal if one is reached");
 set("TR-X-19", "mapped", C.review, "Approve", "Approve disabled with \"Open items due by this step: n\" and the items listed; the server refuses (not_ready)");
 set("TR-X-20", "partial", C.question, "—", "Only the assigned person can answer (Question.assigneeIds); others can't submit", undefined, "Slack takes another person's answer as input instead of refusing it. The assignee is the project's Project plan approver (agreed in #15)");
-set("TR-X-18", "missing", "Conversation composer (new)", "—", "Composer disabled while a card waits, with the reason", "D4");
+set("TR-X-18", "mapped", C.composer, "—", "Composer off while a card waits: \"This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card.\" The server's backstop is conflict reply_blocked_by_card (409 card_waiting)");
 
 // ISO steps
 const STEPS = {
@@ -203,7 +204,7 @@ const where = (code) => (STEPS[code] ? `Stage ${STEPS[code].label} (/projects/:i
 const stepRe = /^ST-([A-Z]+)-(\d\d)$/;
 const core = {
   "01": ["mapped", C.run, "—", "Stage active; the agent-run status line (\"<Step> running · stage k of n: …\", bar and elapsed time) and the streaming reply"],
-  "02": ["partial", C.status, "—", "The agent's reply explaining why no card was opened", "D4"],
+  "02": ["mapped", `${C.status} and ${C.composer}`, "Reply in the composer with what is missing", "The agent's reply explaining why no card was opened; the composer is on"],
   "03": ["partial", C.review, "Approve, Request revision, Reject", "Review card with the deliverable and verification", "D2"],
   "04": ["partial", C.review, "—", "Card shows the reason; a new round follows", "D1"],
   "05": ["partial", C.review, "—", "Card Approved; the stage tracker moves on at once", "D11"],
@@ -240,8 +241,8 @@ for (const t of slack.transitions) {
   const k = a && b && a[1] === b[1] ? `${a[2]}>${b[2]}` : null;
   const W = where(code);
   const map = {
-    "01>02": ["partial", C.status, "message.created event", "The agent's reply", "D4"],
-    "02>01": ["missing", "Conversation composer (new)", "Reply to the agent", "The run continues", "D4"],
+    "01>02": ["mapped", C.status, "message.created event", "The agent's reply; no status line; the composer is on"],
+    "02>01": ["mapped", C.composer, "Reply to the agent, with files", "A new run starts; the agent answers"],
     "01>03": ["mapped", C.review, "review.updated event", "Review card appears; Waiting on You lists it for reviewers"],
     "03>04": ["partial", C.review, "Request revision with a reason", "Card closed with the reason", "D1"],
     "04>03": ["mapped", C.review, "review.updated event", "A new round card, with changes since the last round highlighted"],

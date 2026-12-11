@@ -195,7 +195,8 @@ A web decision is signed by the Org Brain user (`web:<organizationId>:<userId>`;
 
 - The web calls these as `RunService.retry(runId)` and `RunService.checkNow(runId)`, for the step's current run, only for members with the capability `run.continue` (Slack's `thread.reply`). It shows `message` from Check now as given, and refreshes the run line from the `run` event.
 - Files: `.md .txt .csv .json`, UTF-8, at most 1 MB each and 5 per reply. The browser reads each file and sends its text in JSON. They are kept on the project's replies branch, as on Slack.
-- The composer is off while a card waits; `card_waiting` is the server's backstop.
+- The web sends replies as `ReplyService.send(projectId, { text, files })`, only for members with `run.reply`. `text` is required (the composer asks for it when only files are attached). The composer checks the file rule before upload and shows one line per refused file; a `400` with `files[{ name, reason }]` is shown the same way.
+- The composer is off while a card waits; `card_waiting` is the server's backstop (the web maps it to `reply_blocked_by_card`).
 - `202` means the run started. The web follows it through `run` in the project view and the event stream.
 - A reply also appears in the Slack thread ("<person> replied on Org Brain UI").
 - All three routes, and decisions that start agent work (Approve, Request revision, Reject draft), can answer `409 slack_account_needed` or `409 no_thread`. Under discussion with the owner (#38).

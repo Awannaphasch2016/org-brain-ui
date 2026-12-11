@@ -17,6 +17,7 @@ import {
   type Message,
   type ProjectId,
   type OpenItem,
+  type ReplyFileInput,
   type Reference,
   type ReviewDecisionKind,
   type StageKey,
@@ -1392,6 +1393,86 @@ export function retryRun(runId: string, userName: string) {
   const next = startRun(db, run.projectId, st, now, RUN_RETRY_START_MS);
   next.progress = run.progress ?? next.progress;
   touchProject(db, run.projectId);
+  persist();
+}
+
+// ---------------------------------------------------------------------------
+// Replies to the agent (D4)
+// ---------------------------------------------------------------------------
+
+/** Is an approval card waiting on the project's current step? Then a reply is held (TR-X-18). */
+export function cardWaiting(db: MockDb, pid: ProjectId): boolean {
+  const st = db.engine[pid];
+  if (!st) return false;
+  return Object.values(db.reviews).some((r) => r.projectId === pid && r.stage === st.stage && r.status === "pending");
+}
+
+/** What the agent says to a reply: a simple canned answer that names the files it read. */
+function replyAnswer(files: ReplyFileInput[], waiting: boolean) {
+  const lines = (f: ReplyFileInput) => f.text.split(/\r?\n/).filter((l) => l.trim()).length;
+  const list = (lang: Lang) =>
+    files.map((f) => (lang === "th" ? `- \`${f.name}\` (${lines(f)} บรรทัด)` : `- \`${f.name}\` (${lines(f)} ${lines(f) === 1 ? "line" : "lines"})`)).join("\n");
+  return LL((lang) => {
+    const th = lang === "th";
+    const head = files.length
+      ? th
+        ? `ขอบคุณครับ ผมอ่านข้อความและไฟล์ที่แนบมา ${files.length} ไฟล์แล้ว:\n\n${list(lang)}\n\nผมจะนำไปใช้ในงานขั้นนี้`
+        : `Thanks. I read your reply and the ${files.length} attached ${files.length === 1 ? "file" : "files"}:\n\n${list(lang)}\n\nI'll use them in this step's work.`
+      : th
+        ? "ขอบคุณครับ ผมอ่านข้อความแล้ว และจะนำไปใช้ในงานขั้นนี้"
+        : "Thanks. I read your reply and will take it into account in this step's work.";
+    const tail = waiting
+      ? th
+        ? "\n\nผมยังต้องการคำตอบของคำถามด้านบนเพื่อทำงานต่อ"
+        : "\n\nI still need your answer to the question above to continue."
+      : "";
+    return head + tail;
+  });
+}
+
+/**
+ * A member's reply (TR-TM-01, TR-AR-11): posted with its files, then passed to
+ * the agent. A run that may have stopped, failed or stopped before starting is
+ * continued (Slack's "continue"); after a reply without a card a new run starts.
+ * While questions wait, the agent answers and keeps waiting for them.
+ */
+export function replyToAgent(pid: ProjectId, userId: string, userName: string, text: string, files: ReplyFileInput[]) {
+  const db = getDb();
+  const st = db.engine[pid];
+  const now = Date.now();
+  const stamp = new Date(now).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  postMessage(db, pid, st.stage, {
+    kind: "text",
+    author: { type: "user", userId },
+    content: text,
+    files: files.map((f) => ({ name: f.name, path: `intake/replies/${stamp}-${f.name}`, size: f.size })),
+  });
+  const waiting = st.wait?.type === "questions";
+  const run = currentRun(db, pid);
+  if (run && run.step === st.stage && HELD.has(run.status)) {
+    postMessage(db, pid, st.stage, {
+      kind: "status",
+      content: L(`${userName} ตอบกลับ เอเจนต์ทำงานต่อ`, `${userName} replied. The agent continues.`),
+    });
+    if (run.status === "may_have_stopped") {
+      delete run.paused;
+      run.status = "running";
+      run.lastActivityAt = new Date(now).toISOString();
+      emitRun(pid, run);
+    } else {
+      const next = startRun(db, pid, st, now);
+      next.progress = run.progress ?? next.progress;
+    }
+  }
+  if (waiting) {
+    // The agent is waiting for its questions: it answers now and goes on waiting.
+    endStream(db, pid, st);
+    say(db, pid, st, replyAnswer(files, true));
+  } else {
+    st.queue.unshift({ t: "say", text: replyAnswer(files, false) });
+    st.nextAt = Math.max(st.nextAt, now + STEP_GAP_MS);
+  }
+  touchProject(db, pid);
   persist();
 }
 

@@ -11,14 +11,14 @@
     },
     "counts": {
       "states": {
-        "mapped": 54,
-        "partial": 51,
+        "mapped": 65,
+        "partial": 40,
         "missing": 24
       },
       "transitions": {
-        "partial": 40,
-        "mapped": 106,
-        "missing": 56,
+        "partial": 30,
+        "mapped": 129,
+        "missing": 43,
         "server-only": 1
       }
     }
@@ -91,9 +91,9 @@
         "TR-X-18"
       ],
       "slack": "Members reply in the thread: a typed answer to a question, an instruction after a reply without a card, \"continue\". While an approval card waits, a typed message is held and the person is told privately to use the card.",
-      "web": "Members can only answer structured question cards. There is no free-text composer (the Stage 4 design-instruction composer was removed in #31).",
+      "web": "A conversation composer at the bottom of the current step (ReplyComposer), for members with run.reply. Enabled while the agent waits for an answer, replied without a card, or may have stopped, failed or stopped before starting; a reply continues the run (Slack's \"continue\"). While an approval card waits it is off with \"This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card.\"; while the agent works it is off with \"The agent is working. You can reply when it has finished or asks you something.\" Every reply can carry .md, .txt, .csv or .json files (UTF-8, at most 1 MB each and 5 per reply), shown as removable chips; anything else is refused before upload with a message naming the file and the reason. Sent replies show their files in the timeline. Enter sends, Shift+Enter adds a line; a reply needs text.",
       "proposal": "A conversation composer, gated by run.reply, that is enabled while an agent run is waiting or has replied without a card. While an approval card waits, the composer is disabled with the reason shown, instead of accepting a message and then holding it. That's the same rule, enforced before the person types rather than after.",
-      "action": "Fix in the UI once the contract is agreed in #16."
+      "action": "Done (#22) in the mock. ReplyService.send posts { text, files: { name, text }[] } to /web/projects/:id/replies (web-api.md §4)."
     },
     {
       "id": "D5",
@@ -716,9 +716,8 @@
       "web": {
         "status": "mapped",
         "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
-        "interaction": "Check now",
-        "feedback": "\"<Step> may have stopped: no activity for 10 minutes.\" with the last activity and Check now",
-        "reason": "The web has no \"reply continue\" yet (D4)"
+        "interaction": "Check now, or a reply in the composer",
+        "feedback": "\"<Step> may have stopped: no activity for 10 minutes.\" with the last activity and Check now; a reply continues the run"
       }
     },
     {
@@ -727,21 +726,18 @@
       "web": {
         "status": "mapped",
         "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
-        "interaction": "Try again",
-        "feedback": "\"<Step> stopped with an error: <error>.\" with Try again; the project status is unchanged",
-        "reason": "The web has no \"reply continue\" yet (D4)"
+        "interaction": "Try again, or a reply in the composer",
+        "feedback": "\"<Step> stopped with an error: <error>.\" with Try again; the project status is unchanged; a reply starts a new run"
       }
     },
     {
       "id": "AR-06",
       "name": "Agent replied, no card",
       "web": {
-        "status": "partial",
-        "element": "Conversation timeline → status message (message-item.tsx)",
-        "interaction": "Reply in the composer",
-        "feedback": "The agent's reply",
-        "discrepancy": "D4",
-        "reason": "No composer to reply with an instruction"
+        "status": "mapped",
+        "element": "Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply in the composer with an instruction (or \"continue\"), with files",
+        "feedback": "The agent's reply in the timeline, no status line; the composer reads \"The agent replied without a card. Send an instruction, or \"continue\", to go on.\""
       }
     },
     {
@@ -760,9 +756,8 @@
       "web": {
         "status": "mapped",
         "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
-        "interaction": "Try again",
-        "feedback": "\"<Step> stopped before doing any work: … Nothing was changed.\" with Try again",
-        "reason": "The web has no \"reply continue\" yet (D4)"
+        "interaction": "Try again, or a reply in the composer",
+        "feedback": "\"<Step> stopped before doing any work: … Nothing was changed.\" with Try again; a reply starts a new run"
       }
     },
     {
@@ -789,11 +784,10 @@
       "id": "ST-TOR-02",
       "name": "TOR refused (no card)",
       "web": {
-        "status": "partial",
-        "element": "Stage TOR (/projects/:id/stages/tor) → Conversation timeline → status message (message-item.tsx)",
-        "interaction": "—",
-        "feedback": "The agent's reply explaining why no card was opened",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage TOR (/projects/:id/stages/tor) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply in the composer with what is missing",
+        "feedback": "The agent's reply explaining why no card was opened; the composer is on"
       }
     },
     {
@@ -864,11 +858,10 @@
       "id": "ST-PLN-02",
       "name": "Project plan refused (no card)",
       "web": {
-        "status": "partial",
-        "element": "Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → status message (message-item.tsx)",
-        "interaction": "—",
-        "feedback": "The agent's reply explaining why no card was opened",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply in the composer with what is missing",
+        "feedback": "The agent's reply explaining why no card was opened; the composer is on"
       }
     },
     {
@@ -929,11 +922,10 @@
       "id": "ST-SRS-02",
       "name": "Requirements (SRS) refused (no card)",
       "web": {
-        "status": "partial",
-        "element": "Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → status message (message-item.tsx)",
-        "interaction": "—",
-        "feedback": "The agent's reply explaining why no card was opened",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply in the composer with what is missing",
+        "feedback": "The agent's reply explaining why no card was opened; the composer is on"
       }
     },
     {
@@ -1004,11 +996,10 @@
       "id": "ST-ARC-02",
       "name": "Architecture refused (no card)",
       "web": {
-        "status": "partial",
-        "element": "Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → status message (message-item.tsx)",
-        "interaction": "—",
-        "feedback": "The agent's reply explaining why no card was opened",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply in the composer with what is missing",
+        "feedback": "The agent's reply explaining why no card was opened; the composer is on"
       }
     },
     {
@@ -1079,11 +1070,10 @@
       "id": "ST-ISS-02",
       "name": "Feature-issue plan refused (no card)",
       "web": {
-        "status": "partial",
-        "element": "Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → status message (message-item.tsx)",
-        "interaction": "—",
-        "feedback": "The agent's reply explaining why no card was opened",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply in the composer with what is missing",
+        "feedback": "The agent's reply explaining why no card was opened; the composer is on"
       }
     },
     {
@@ -1154,11 +1144,10 @@
       "id": "ST-BLD-02",
       "name": "Build refused (no card)",
       "web": {
-        "status": "partial",
-        "element": "Stage Build (/projects/:id/stages/bld) → Conversation timeline → status message (message-item.tsx)",
-        "interaction": "—",
-        "feedback": "The agent's reply explaining why no card was opened",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Build (/projects/:id/stages/bld) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply in the composer with what is missing",
+        "feedback": "The agent's reply explaining why no card was opened; the composer is on"
       }
     },
     {
@@ -1229,11 +1218,10 @@
       "id": "ST-TST-02",
       "name": "Testing refused (no card)",
       "web": {
-        "status": "partial",
-        "element": "Stage Testing (/projects/:id/stages/tst) → Conversation timeline → status message (message-item.tsx)",
-        "interaction": "—",
-        "feedback": "The agent's reply explaining why no card was opened",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Testing (/projects/:id/stages/tst) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply in the composer with what is missing",
+        "feedback": "The agent's reply explaining why no card was opened; the composer is on"
       }
     },
     {
@@ -1304,11 +1292,10 @@
       "id": "ST-UAT-02",
       "name": "User acceptance (UAT) refused (no card)",
       "web": {
-        "status": "partial",
-        "element": "Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → status message (message-item.tsx)",
-        "interaction": "—",
-        "feedback": "The agent's reply explaining why no card was opened",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply in the composer with what is missing",
+        "feedback": "The agent's reply explaining why no card was opened; the composer is on"
       }
     },
     {
@@ -1379,11 +1366,10 @@
       "id": "ST-REL-02",
       "name": "Release refused (no card)",
       "web": {
-        "status": "partial",
-        "element": "Stage Release (/projects/:id/stages/rel) → Conversation timeline → status message (message-item.tsx)",
-        "interaction": "—",
-        "feedback": "The agent's reply explaining why no card was opened",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Release (/projects/:id/stages/rel) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply in the composer with what is missing",
+        "feedback": "The agent's reply explaining why no card was opened; the composer is on"
       }
     },
     {
@@ -1454,11 +1440,10 @@
       "id": "ST-CLS-02",
       "name": "Closure refused (no card)",
       "web": {
-        "status": "partial",
-        "element": "Stage Closure (/projects/:id/stages/cls) → Conversation timeline → status message (message-item.tsx)",
-        "interaction": "—",
-        "feedback": "The agent's reply explaining why no card was opened",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Closure (/projects/:id/stages/cls) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply in the composer with what is missing",
+        "feedback": "The agent's reply explaining why no card was opened; the composer is on"
       }
     },
     {
@@ -2518,7 +2503,7 @@
         "element": "Conversation timeline → question card (question-card.tsx)",
         "interaction": "Type in the card's answer field (free text or note), Submit",
         "feedback": "Card shows the answer",
-        "reason": "The web takes typed answers in the card, not in a thread"
+        "reason": "The web takes typed answers in the card. A reply in the composer while a question waits reaches the agent too; it answers and asks for the card's answer"
       }
     },
     {
@@ -2620,11 +2605,10 @@
       "actor": "Project member",
       "effects": "Session continued",
       "web": {
-        "status": "missing",
-        "element": "Conversation composer (new)",
-        "interaction": "Send an instruction",
-        "feedback": "Message appears; the run continues",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Conversation composer (reply-composer.tsx)",
+        "interaction": "Send an instruction (Enter or Send), with files",
+        "feedback": "The reply with its file chips in the timeline; a new run starts and the agent answers"
       }
     },
     {
@@ -3021,11 +3005,10 @@
       "actor": "Anyone",
       "effects": "Held; told privately: \"This step is waiting for your decision on pull request #N, so this message was not passed to the agent and changed nothing. Use the buttons on its card…\" (#395)",
       "web": {
-        "status": "missing",
-        "element": "Conversation composer (new)",
+        "status": "mapped",
+        "element": "Conversation composer (reply-composer.tsx)",
         "interaction": "—",
-        "feedback": "Composer disabled while a card waits, with the reason",
-        "discrepancy": "D4"
+        "feedback": "Composer off while a card waits: \"This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card.\" The server's backstop is conflict reply_blocked_by_card (409 card_waiting)"
       }
     },
     {
@@ -3054,11 +3037,10 @@
       "trigger": "The step's tool refuses to open a pull request",
       "actor": "Agent",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage TOR (/projects/:id/stages/tor) → Conversation timeline → status message (message-item.tsx)",
         "interaction": "message.created event",
-        "feedback": "The agent's reply",
-        "discrepancy": "D4"
+        "feedback": "The agent's reply; no status line; the composer is on"
       }
     },
     {
@@ -3069,11 +3051,10 @@
       "trigger": "A reply in the thread",
       "actor": "Project member (thread.reply)",
       "web": {
-        "status": "missing",
-        "element": "Stage TOR (/projects/:id/stages/tor) → Conversation composer (new)",
-        "interaction": "Reply to the agent",
-        "feedback": "The run continues",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage TOR (/projects/:id/stages/tor) → Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply to the agent, with files",
+        "feedback": "A new run starts; the agent answers"
       }
     },
     {
@@ -3196,11 +3177,10 @@
       "trigger": "The step's tool refuses to open a pull request",
       "actor": "Agent",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → status message (message-item.tsx)",
         "interaction": "message.created event",
-        "feedback": "The agent's reply",
-        "discrepancy": "D4"
+        "feedback": "The agent's reply; no status line; the composer is on"
       }
     },
     {
@@ -3211,11 +3191,10 @@
       "trigger": "A reply in the thread",
       "actor": "Project member (thread.reply)",
       "web": {
-        "status": "missing",
-        "element": "Stage Project plan (/projects/:id/stages/plan) → Conversation composer (new)",
-        "interaction": "Reply to the agent",
-        "feedback": "The run continues",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Project plan (/projects/:id/stages/plan) → Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply to the agent, with files",
+        "feedback": "A new run starts; the agent answers"
       }
     },
     {
@@ -3323,11 +3302,10 @@
       "trigger": "The step's tool refuses to open a pull request",
       "actor": "Agent",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → status message (message-item.tsx)",
         "interaction": "message.created event",
-        "feedback": "The agent's reply",
-        "discrepancy": "D4"
+        "feedback": "The agent's reply; no status line; the composer is on"
       }
     },
     {
@@ -3338,11 +3316,10 @@
       "trigger": "A reply in the thread",
       "actor": "Project member (thread.reply)",
       "web": {
-        "status": "missing",
-        "element": "Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation composer (new)",
-        "interaction": "Reply to the agent",
-        "feedback": "The run continues",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply to the agent, with files",
+        "feedback": "A new run starts; the agent answers"
       }
     },
     {
@@ -3465,11 +3442,10 @@
       "trigger": "The step's tool refuses to open a pull request",
       "actor": "Agent",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → status message (message-item.tsx)",
         "interaction": "message.created event",
-        "feedback": "The agent's reply",
-        "discrepancy": "D4"
+        "feedback": "The agent's reply; no status line; the composer is on"
       }
     },
     {
@@ -3480,11 +3456,10 @@
       "trigger": "A reply in the thread",
       "actor": "Project member (thread.reply)",
       "web": {
-        "status": "missing",
-        "element": "Stage Architecture (/projects/:id/stages/arc) → Conversation composer (new)",
-        "interaction": "Reply to the agent",
-        "feedback": "The run continues",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Architecture (/projects/:id/stages/arc) → Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply to the agent, with files",
+        "feedback": "A new run starts; the agent answers"
       }
     },
     {
@@ -3607,11 +3582,10 @@
       "trigger": "The step's tool refuses to open a pull request",
       "actor": "Agent",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → status message (message-item.tsx)",
         "interaction": "message.created event",
-        "feedback": "The agent's reply",
-        "discrepancy": "D4"
+        "feedback": "The agent's reply; no status line; the composer is on"
       }
     },
     {
@@ -3622,11 +3596,10 @@
       "trigger": "A reply in the thread",
       "actor": "Project member (thread.reply)",
       "web": {
-        "status": "missing",
-        "element": "Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation composer (new)",
-        "interaction": "Reply to the agent",
-        "feedback": "The run continues",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply to the agent, with files",
+        "feedback": "A new run starts; the agent answers"
       }
     },
     {
@@ -3749,11 +3722,10 @@
       "trigger": "The step's tool refuses to open a pull request",
       "actor": "Agent",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Build (/projects/:id/stages/bld) → Conversation timeline → status message (message-item.tsx)",
         "interaction": "message.created event",
-        "feedback": "The agent's reply",
-        "discrepancy": "D4"
+        "feedback": "The agent's reply; no status line; the composer is on"
       }
     },
     {
@@ -3764,11 +3736,10 @@
       "trigger": "A reply in the thread",
       "actor": "Project member (thread.reply)",
       "web": {
-        "status": "missing",
-        "element": "Stage Build (/projects/:id/stages/bld) → Conversation composer (new)",
-        "interaction": "Reply to the agent",
-        "feedback": "The run continues",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Build (/projects/:id/stages/bld) → Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply to the agent, with files",
+        "feedback": "A new run starts; the agent answers"
       }
     },
     {
@@ -3891,11 +3862,10 @@
       "trigger": "The step's tool refuses to open a pull request",
       "actor": "Agent",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Testing (/projects/:id/stages/tst) → Conversation timeline → status message (message-item.tsx)",
         "interaction": "message.created event",
-        "feedback": "The agent's reply",
-        "discrepancy": "D4"
+        "feedback": "The agent's reply; no status line; the composer is on"
       }
     },
     {
@@ -3906,11 +3876,10 @@
       "trigger": "A reply in the thread",
       "actor": "Project member (thread.reply)",
       "web": {
-        "status": "missing",
-        "element": "Stage Testing (/projects/:id/stages/tst) → Conversation composer (new)",
-        "interaction": "Reply to the agent",
-        "feedback": "The run continues",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Testing (/projects/:id/stages/tst) → Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply to the agent, with files",
+        "feedback": "A new run starts; the agent answers"
       }
     },
     {
@@ -4033,11 +4002,10 @@
       "trigger": "The step's tool refuses to open a pull request",
       "actor": "Agent",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → status message (message-item.tsx)",
         "interaction": "message.created event",
-        "feedback": "The agent's reply",
-        "discrepancy": "D4"
+        "feedback": "The agent's reply; no status line; the composer is on"
       }
     },
     {
@@ -4048,11 +4016,10 @@
       "trigger": "A reply in the thread",
       "actor": "Project member (thread.reply)",
       "web": {
-        "status": "missing",
-        "element": "Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation composer (new)",
-        "interaction": "Reply to the agent",
-        "feedback": "The run continues",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply to the agent, with files",
+        "feedback": "A new run starts; the agent answers"
       }
     },
     {
@@ -4175,11 +4142,10 @@
       "trigger": "The step's tool refuses to open a pull request",
       "actor": "Agent",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Release (/projects/:id/stages/rel) → Conversation timeline → status message (message-item.tsx)",
         "interaction": "message.created event",
-        "feedback": "The agent's reply",
-        "discrepancy": "D4"
+        "feedback": "The agent's reply; no status line; the composer is on"
       }
     },
     {
@@ -4190,11 +4156,10 @@
       "trigger": "A reply in the thread",
       "actor": "Project member (thread.reply)",
       "web": {
-        "status": "missing",
-        "element": "Stage Release (/projects/:id/stages/rel) → Conversation composer (new)",
-        "interaction": "Reply to the agent",
-        "feedback": "The run continues",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Release (/projects/:id/stages/rel) → Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply to the agent, with files",
+        "feedback": "A new run starts; the agent answers"
       }
     },
     {
@@ -4317,11 +4282,10 @@
       "trigger": "The step's tool refuses to open a pull request",
       "actor": "Agent",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Stage Closure (/projects/:id/stages/cls) → Conversation timeline → status message (message-item.tsx)",
         "interaction": "message.created event",
-        "feedback": "The agent's reply",
-        "discrepancy": "D4"
+        "feedback": "The agent's reply; no status line; the composer is on"
       }
     },
     {
@@ -4332,11 +4296,10 @@
       "trigger": "A reply in the thread",
       "actor": "Project member (thread.reply)",
       "web": {
-        "status": "missing",
-        "element": "Stage Closure (/projects/:id/stages/cls) → Conversation composer (new)",
-        "interaction": "Reply to the agent",
-        "feedback": "The run continues",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Stage Closure (/projects/:id/stages/cls) → Conversation composer (reply-composer.tsx)",
+        "interaction": "Reply to the agent, with files",
+        "feedback": "A new run starts; the agent answers"
       }
     },
     {
@@ -4804,11 +4767,11 @@
       "actor": "Project member",
       "effects": "While an approval card waits: held, and told privately to use the card. While a step's agent runs: passed to that agent. Logged in the decision log.",
       "web": {
-        "status": "missing",
-        "element": "Conversation composer (new)",
-        "interaction": "Type a message",
-        "feedback": "While a card waits: composer disabled with the reason; while a run is active: sent to the agent",
-        "discrepancy": "D4"
+        "status": "mapped",
+        "element": "Conversation composer (reply-composer.tsx)",
+        "interaction": "Type a message, Enter",
+        "feedback": "While a card waits: composer off with the reason; while the agent waits, replied or stopped: sent to the agent",
+        "reason": "While the agent is working the composer is off (\"The agent is working. You can reply when it has finished or asks you something.\"); Slack passes such a message to the running agent. Logging in the decision log is server-side"
       }
     },
     {

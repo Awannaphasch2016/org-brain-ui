@@ -1,6 +1,6 @@
 # WeWebPlus Frontend — Overview
 
-WeWebPlus is the web frontend of an AI Software Factory. A project moves through Org Brain's ten ISO steps (TOR → Project plan → Requirements (SRS) → Architecture → Feature-issue plan → Build → Testing → UAT → Release → Closure), each an agent run ending in an approval card. The AI does the work and initiates every interaction; humans answer questions, review and approve stage deliverables, edit documents and inputs, and give design instructions in Stage 4. No deployment credentials are collected: Release deploys through the organization's hosting connection.
+WeWebPlus is the web frontend of an AI Software Factory. A project moves through Org Brain's ten ISO steps (TOR → Project plan → Requirements (SRS) → Architecture → Feature-issue plan → Build → Testing → UAT → Release → Closure), each an agent run ending in an approval card. The AI does the work and initiates every interaction; humans answer questions, review and approve stage deliverables, edit documents and inputs, and reply to the agent (with text files) when it waits for them or has replied without a card. No deployment credentials are collected: Release deploys through the organization's hosting connection.
 
 This folder specifies the frontend as implemented in this repository (`ui-prototype`). It describes what the UI does and what it needs from a backend. It does not describe how the backend orchestrates AI agents.
 
