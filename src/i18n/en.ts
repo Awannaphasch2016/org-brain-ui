@@ -141,12 +141,14 @@ export const en = {
     pending: "{n} waiting on you",
   },
   header: {
+    allProjects: "All projects",
     members: "Project members",
     membersCount: "{n} members",
     settings: "Project settings",
     currentStage: "Current stage",
   },
   workspace: {
+    phonePanes: "Conversation or workspace",
     tabs: "Workspace",
     preview: "Preview",
     code: "Code",

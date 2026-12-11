@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/utils";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowDown, Loader2, MessagesSquare } from "lucide-react";
@@ -21,7 +22,7 @@ export interface ConversationData {
   reviews: Record<string, Review>;
 }
 
-export function ConversationPanel() {
+export function ConversationPanel({ className }: { className?: string } = {}) {
   const { t } = useI18n();
   const services = useServices();
   const ws = useWorkspace();
@@ -114,9 +115,9 @@ export function ConversationPanel() {
   const showRun = Boolean(currentStep && run && run.step === ws.stage && run.status !== "finished" && data);
 
   return (
-    <section aria-label={t("conversation.label")} className="relative flex min-w-[380px] flex-1 flex-col bg-surface">
+    <section aria-label={t("conversation.label")} className={cn("relative flex min-w-0 flex-1 flex-col bg-surface md:min-w-[380px]", className)}>
       <div ref={scroller} onScroll={onScroll} className="flex-1 overflow-y-auto scrollbar-thin">
-        <div className="mx-auto max-w-3xl space-y-4 px-6 py-6">
+        <div className="mx-auto max-w-3xl space-y-4 px-3 py-4 md:px-6 md:py-6">
           {loading ? (
             <LoadingState />
           ) : error && !data ? (

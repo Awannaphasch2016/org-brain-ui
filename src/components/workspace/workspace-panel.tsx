@@ -17,10 +17,12 @@ export function WorkspacePanel({
   tabs,
   fullWidth,
   onFullWidthChange,
+  className,
 }: {
   tabs: WorkspaceTab[];
   fullWidth: boolean;
   onFullWidthChange: (v: boolean) => void;
+  className?: string;
 }) {
   const { t } = useI18n();
   const ws = useWorkspace();
@@ -29,7 +31,11 @@ export function WorkspacePanel({
   return (
     <aside
       aria-label={t("workspace.tabs")}
-      className={cn("flex min-h-0 flex-col border-l bg-background", fullWidth ? "flex-1" : "w-[44%] min-w-[340px] max-w-[760px] shrink-0")}
+      className={cn(
+        "flex min-h-0 flex-col bg-background max-md:w-full max-md:flex-1 md:border-l",
+        fullWidth ? "flex-1" : "md:w-[44%] md:min-w-[340px] md:max-w-[760px] md:shrink-0",
+        className,
+      )}
     >
       <Tabs value={active} onValueChange={(v) => ws.setTab(v as WorkspaceTab)} className="flex min-h-0 flex-1 flex-col gap-0">
         <div className="flex h-11 shrink-0 items-center border-b px-3">

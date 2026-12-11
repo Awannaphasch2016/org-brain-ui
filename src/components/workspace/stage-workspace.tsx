@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -23,6 +24,8 @@ export function StageWorkspace({ stage }: { stage: string }) {
   const [previewFocus, setPreviewFocus] = useState<WorkspaceController["previewFocus"]>(null);
   const [codeFocus, setCodeFocus] = useState<string | null>(null);
   const [fullWidth, setFullWidth] = useState(false);
+  // #72: which pane a phone shows. Opening a workspace tab from the conversation shows the workspace.
+  const [phonePane, setPhonePane] = useState<"conversation" | "workspace">("conversation");
 
   const stageKey = (STAGE_KEYS as readonly string[]).includes(stage) ? (stage as StageKey) : null;
   const view = stages.find((s) => s.key === stageKey);
@@ -33,6 +36,7 @@ export function StageWorkspace({ stage }: { stage: string }) {
     (tab: WorkspaceTab) => {
       const params = new URLSearchParams(searchParams.toString());
       params.set("tab", tab);
+      setPhonePane("workspace");
       router.replace(`${pathname}?${params.toString()}`, { scroll: false });
     },
     [pathname, router, searchParams],
@@ -124,10 +128,37 @@ export function StageWorkspace({ stage }: { stage: string }) {
           )}
         </div>
       )}
+      {/* #72: below 768 px the conversation and the workspace share the screen through this switch. */}
+      {view.tabs.length > 0 && !fullWidth && (
+        <div role="tablist" aria-label={t("workspace.phonePanes")} className="flex shrink-0 gap-1 border-b bg-background px-3 py-1.5 md:hidden" data-testid="phone-panes">
+          {(["conversation", "workspace"] as const).map((p) => (
+            <button
+              key={p}
+              type="button"
+              role="tab"
+              aria-selected={phonePane === p}
+              onClick={() => setPhonePane(p)}
+              className={cn(
+                "flex-1 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground",
+                phonePane === p && "bg-accent text-accent-foreground",
+              )}
+            >
+              {p === "conversation" ? t("conversation.label") : t("workspace.tabs")}
+            </button>
+          ))}
+        </div>
+      )}
       <main id="main" tabIndex={-1} className="flex min-h-0 flex-1 outline-none">
-        {!fullWidth && <ConversationPanel key={`${project.id}:${stageKey}`} />}
+        {!fullWidth && (
+          <ConversationPanel key={`${project.id}:${stageKey}`} className={cn(view.tabs.length > 0 && phonePane !== "conversation" && "max-md:hidden")} />
+        )}
         {view.tabs.length > 0 && (
-          <WorkspacePanel tabs={view.tabs} fullWidth={fullWidth} onFullWidthChange={setFullWidth} />
+          <WorkspacePanel
+            tabs={view.tabs}
+            fullWidth={fullWidth}
+            onFullWidthChange={setFullWidth}
+            className={cn(!fullWidth && phonePane !== "workspace" && "max-md:hidden")}
+          />
         )}
       </main>
     </WorkspaceContext.Provider>

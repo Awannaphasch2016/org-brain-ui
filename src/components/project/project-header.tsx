@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Settings } from "lucide-react";
+import { ChevronLeft, Settings } from "lucide-react";
 import type { StageKey } from "@/domain/types";
 import { useI18n } from "@/i18n";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -20,8 +20,17 @@ export function ProjectHeader({ viewing }: { viewing?: StageKey }) {
   const stageNo = project.stages.findIndex((s) => s.key === project.currentStage) + 1;
 
   return (
-    <header className="shrink-0 border-b bg-background px-5 pb-3 pt-3">
-      <div className="flex items-center gap-3">
+    <header className="shrink-0 border-b bg-background px-3 pb-3 pt-3 md:px-5">
+      <div className="flex items-center gap-2 md:gap-3">
+        {/* #72: below 768 px the projects sidebar is hidden; this goes back to the list. */}
+        <Link
+          href="/"
+          aria-label={t("header.allProjects")}
+          className="-ml-1 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground md:hidden"
+          data-testid="back-to-projects"
+        >
+          <ChevronLeft className="size-5" aria-hidden />
+        </Link>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-base font-semibold leading-tight">{project.name}</h1>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
