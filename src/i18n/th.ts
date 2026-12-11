@@ -471,6 +471,7 @@ export const th: Dictionary = {
     approvalsPolicyAll: "ทุกคน",
     approvalsPolicyAny: "คนใดคนหนึ่ง",
     approvalsPolicySingle: "“ทุกคน” ต้องมีผู้อนุมัติอย่างน้อยสองคน",
+    approvalsPolicySingleShort: "“ทุกคน” ต้องมี 2 คนขึ้นไป",
     approvalsDone: "เสร็จแล้ว",
     approvalsTick: "{name} อนุมัติ {step}",
     approvalsSave: "บันทึกการอนุมัติ",
