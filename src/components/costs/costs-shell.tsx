@@ -33,7 +33,11 @@ const PAGES = [
   { href: "/costs", key: "overview" },
   { href: "/costs/execution", key: "execution" },
   { href: "/costs/budget", key: "budget" },
+  { href: "/costs/infrastructure", key: "infrastructure" },
 ] as const;
+
+/** Tabs whose figures are not model costs: they bring their own note instead of the model-cost one. */
+const OWN_NOTE = ["/costs/infrastructure"];
 
 /**
  * The admin-only Costs page of the signed-in organization: one page with
@@ -129,6 +133,7 @@ function OrganizationPicker({ organizationId, organizations, onOrganization, cla
 function CostsData({ organizationId, organizationName, organizations, onOrganization, children }: { organizationId: string; organizationName: string; children: ReactNode } & OrgChoice) {
   const { t } = useI18n();
   const services = useServices();
+  const pathname = usePathname();
   const [range, setRange] = useState<RangeKey>("all");
   const since = useMemo(() => sinceOf(range), [range]);
   const { data, error, loading, reload } = useLive(() => services.costs.get(organizationId, since ? { since } : {}), [organizationId, since]);
@@ -156,7 +161,7 @@ function CostsData({ organizationId, organizationName, organizations, onOrganiza
         <ErrorState error={error} onRetry={reload} className="mt-6 rounded-xl border bg-card" />
       ) : data ? (
         <CostsContext.Provider value={{ report: data, range }}>
-          <Provenance report={data} />
+          {!OWN_NOTE.includes(pathname) && <Provenance report={data} />}
           <div className="mt-6 space-y-6">{children}</div>
         </CostsContext.Provider>
       ) : null}

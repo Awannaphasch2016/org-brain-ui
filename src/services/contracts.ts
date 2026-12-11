@@ -17,6 +17,7 @@ import type {
   CodeTreeNode,
   CostRange,
   CostReport,
+  InfraCostReport,
   ConnectionState,
   ConversationEvent,
   CreateProjectInput,
@@ -270,6 +271,12 @@ export interface CostService {
    * not exist in Org Brain, so the page asks Org Brain which organization it is for.
    */
   scope?(organizationId?: OrganizationId): Promise<CostScope>;
+  /**
+   * This organization's allocated share of the Vercel bill (Infrastructure tab).
+   * Only Org Brain has it: the mock leaves it out, and the tab says so instead of
+   * showing made-up figures.
+   */
+  infra?(organizationId: OrganizationId, range?: CostRange): Promise<InfraCostReport>;
 }
 
 export interface SystemService {
