@@ -876,3 +876,31 @@ export interface CostRange {
   since?: ISODateString;
   until?: ISODateString;
 }
+
+/**
+ * GET /web/orgs/:orgId/infra-costs (Org Brain, lib/vercel-usage.mjs): this
+ * organization's share of the Vercel bill. Its own apps count in full; the
+ * shared platform (Org Brain and its web app) is split each billing day
+ * (08:00–08:00 UTC) by the organization's share of that day's AI model spend.
+ * List prices, so figures are "allocated", not an invoice.
+ */
+export interface InfraCostReport {
+  organization: { id: OrganizationId; name: string };
+  periodStart: ISODateString;
+  periodEnd: ISODateString;
+  asOf: ISODateString;
+  basis: "allocated";
+  /** Org Brain's one-sentence allocation rule (English). */
+  rule: string;
+  totalUsd: number;
+  ownApps: { vercelProject: string; usd: number }[];
+  shared: { vercelProject: string; poolUsd: number; sharePct: number; usd: number }[];
+  /** One entry per billing day that had any allocated cost, oldest first. */
+  days: { day: ISODateString; usd: number }[];
+  /** Running totals at each reading of the open billing day. */
+  readings: { at: ISODateString; usd: number }[];
+  /** Least-squares rate over today's readings; null with fewer than two. */
+  fit: { usdPerHour: number; since: ISODateString } | null;
+  /** Vercel projects named like this organization's apps that match no project. */
+  unattributed: { vercelProjects: number };
+}
