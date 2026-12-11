@@ -287,13 +287,13 @@ What the adapter does on Create:
 2. Sends the TOR, then each team member's stages, removing anyone dropped since an earlier try.
 3. Sends `create` with the name, then polls `GET /web/setups/:id` every 3 seconds, for at most 5 minutes. There is no event for setups.
 4. **Success** is `status: "done"` with `projectId`: the page opens `/projects/<projectId>`, whose events take over.
-5. **Failure** is `step: "failed"`; the reason is posted in the setup's thread. Try again sends `create` again with the same name on the same setup; the server moves it from `failed` to `creating` in one database step, so a second press or a second tab never makes a second project (TR-SU-24).
+5. **Failure** is `step: "failed"` (the status stays `"creating"`); the reason is posted in the setup's thread. Try again sends `create` again with the same name on the same setup whenever the step is `failed`; the server moves it from `failed` to `creating` in one database step, so a second press or a second tab never makes a second project (SU-12, TR-SU-24, TR-SU-25).
 
 Refusals and what the page shows:
 
 - `input`: `400 validation` with a message (empty; a file that is empty, over 1 MB, the wrong type or binary; pasted text over 1 MB) → the TOR field's error. The web keeps its own UTF-8 and file-type checks. `409` "Check the connections first." while the step is still `connections`.
 - `team`: `400` with `error.steps: [{ stage, state }]` for steps the person's job role doesn't allow (Closure is the PM's alone; a Dev doesn't approve SRS, TR-SU-14) → "approver not allowed" on that person. `404` when the userId isn't an organization member. `400` when removing the starter.
-- `create`: `409 { reason: "setup_blocked" }` → the connections step's blocked message. `409 { reason: "name_taken", plan }` → the name field shows "taken" with `plan.name` as the suggested name, the same as Slack's (TR-SU-26). `409` with a message for a closed setup or a missing TOR.
+- `create`: `409 { reason: "setup_blocked", message }` whenever Create can't go on yet. The adapter reads the setup again to tell why: a non-empty `blockedConnections` → back to the connections step, checked afresh; otherwise the steps in `uncovered` → the team step, naming them ("Someone must approve the first step" when TOR is among them, TR-SU-17). `409 { reason: "name_taken", plan }` → the name field shows "taken" with `plan.name` as the suggested name, the same as Slack's (TR-SU-26). `409` with a message for a closed setup or a missing TOR.
 - Any route on a closed setup: `409` "This setup is closed…".
 - A `failed` step, or no answer within 5 minutes → "The project couldn't be made" with Try again (SU-12).
 

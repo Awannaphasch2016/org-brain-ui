@@ -76,6 +76,8 @@ const ORG_BRAIN_STAGE: Record<StageKey, string> = {
   cls: "closure",
 };
 
+const STEP_OF_STAGE: Record<string, string> = Object.fromEntries(Object.entries(ORG_BRAIN_STAGE).map(([k, v]) => [v, k]));
+
 /** Org Brain's server-side setup (org-brain #448, #493; web-api.md §6). */
 type WireSetup = {
   id: string;
@@ -83,6 +85,7 @@ type WireSetup = {
   step: "connections" | "input" | "team" | "create" | "creating" | "failed" | "done";
   projectId: string | null;
   team: { userId: string; starter: boolean }[];
+  uncovered?: string[];
   connections?: SetupConnections["connections"];
   blockedConnections?: string[];
 };
@@ -335,6 +338,15 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     }
   }
 
+  /** `setup_blocked` covers a broken connection and a step nobody may approve: read the setup to tell which. */
+  async function blockedReason(id: string, message: string): Promise<ServiceError> {
+    const s = await call<WireSetup>("GET", await setupPath(`/${id}`));
+    if (s.blockedConnections?.length) return new ServiceError("validation", message, { reason: "connections_missing" });
+    const steps = (s.uncovered ?? []).map((stage) => STEP_OF_STAGE[stage] ?? stage);
+    if (steps.includes("tor")) return new ServiceError("validation", message, { reason: "no_first_step_approver", stages: steps });
+    return new ServiceError("validation", message, { reason: "steps_uncovered", stages: steps });
+  }
+
   async function createProject(input: CreateProjectInput): Promise<Project> {
     let setupId = setupsByKey.get(input.idempotencyKey);
     if (!setupId) {
@@ -352,14 +364,14 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     const id = enc(setupId);
     // Try again after a failed Create presses Create again with the same name (the server retries once, in one step).
     if (s.status === "open" && s.step !== "failed") await sendSetup(setupId, input);
-    if (s.status !== "done" && s.status !== "creating") {
+    // After a failure Org Brain leaves the setup at status "creating", step "failed": send Create again then too.
+    if ((s.status !== "done" && s.status !== "creating") || s.step === "failed") {
       try {
         await call("POST", await setupPath(`/${id}/create`), { name: input.name });
       } catch (e) {
         if (e instanceof ServiceError && e.details?.reason === "name_taken")
           throw new ServiceError("conflict", e.message, { ...e.details, fieldErrors: { name: "taken" } });
-        if (e instanceof ServiceError && e.details?.reason === "setup_blocked")
-          throw new ServiceError("validation", e.message, { reason: "connections_missing" });
+        if (e instanceof ServiceError && e.details?.reason === "setup_blocked") throw await blockedReason(id, e.message);
         throw e;
       }
     }
