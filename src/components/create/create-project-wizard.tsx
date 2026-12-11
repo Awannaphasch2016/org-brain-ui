@@ -5,39 +5,62 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Check,
   CheckCircle2,
-  FlaskConical,
-  FolderPlus,
-  FolderUp,
-  GitBranch,
+  FileText,
   Loader2,
   Lock,
-  MoreHorizontal,
+  Pencil,
   Plus,
-  Sparkles,
+  RefreshCw,
   Trash2,
   Upload,
+  Workflow,
+  X,
   XCircle,
 } from "lucide-react";
-import type { GitHubConnection, GitHubRepository, ProjectMember, RepositoryValidation, StagedInputNode } from "@/domain/types";
-import { useI18n, type TranslationKey } from "@/i18n";
+import {
+  STAGE_KEYS,
+  type ProjectSummary,
+  type SetupConnections,
+  type SetupTeamMember,
+  type SetupTor,
+  type StageKey,
+} from "@/domain/types";
+import {
+  TOR_EXTENSIONS,
+  TOR_MAX_BYTES,
+  canApproveStep,
+  freeName,
+  torTitle,
+} from "@/domain/setup";
+import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
+import { hasErrorReason } from "@/services/errors";
 import { useLive } from "@/hooks/use-live";
 import { useNavigationGuard } from "@/hooks/use-navigation-guard";
 import { useSession } from "@/components/app/session";
 import { UserAvatar } from "@/components/common/user-avatar";
-import { LoadingState, errorMessage } from "@/components/common/states";
-import { FileTree, folderOptions } from "@/components/files/file-tree";
-import { DeleteDialog, MoveDialog, NameDialog } from "@/components/files/file-dialogs";
+import {
+  EmptyState,
+  LoadingState,
+  errorMessage,
+} from "@/components/common/states";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/common/states";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -46,47 +69,36 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { readUpload } from "@/lib/download";
 import { cn } from "@/lib/utils";
 
-const ISO_SUFFIX = "-iso-29110-deliverables";
-const SHOWN_CHECKS = new Set(["accessible", "private"]);
-const STEPS = ["stepDetails", "stepMembers", "stepRepos", "stepInputs", "stepOrganize"] as const;
+/** Org Brain's setup, as in Slack (SU-00…SU-13): connections, workflow, TOR, team and approvals, then name and create. */
+const STEPS = [
+  "stepConnections",
+  "stepWorkflow",
+  "stepTor",
+  "stepTeam",
+  "stepCreate",
+] as const;
+const MAX_NAME = 80;
 
-type TreeNode = StagedInputNode & { id: string; parentId: string | null };
-const tmpId = () => `tmp_${Math.random().toString(36).slice(2, 10)}`;
-
-// Sample defaults: a fully random project name, so every new project starts pre-filled.
-const ADJECTIVES = ["Amber", "Bright", "Cedar", "Coral", "Harbor", "Jade", "Lotus", "Maple", "Nova", "Silver", "Summit", "Willow"];
-const NOUNS = ["Bridge", "Compass", "Garden", "Gallery", "Lantern", "Lighthouse", "Market", "Orchard", "River", "Studio"];
-const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
-function randomProjectName() {
-  return `${pick(ADJECTIVES)} ${pick(NOUNS)} Website`;
-}
-/** GitHub-safe repository name from a project name (falls back for non-Latin names). */
-function repoSlug(name: string, fallback: string) {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
-  return slug || fallback;
-}
+type TorRefusal = "file_type" | "file_size" | "file_count";
 
 export function CreateProjectWizard() {
   const { session } = useSession();
   // D7 (TR-X-01): someone whose role lacks project.create gets the reason, not the wizard.
-  if (!session.capabilities.includes("project.create")) return <CreateNotAllowed />;
+  if (!session.capabilities.includes("project.create"))
+    return <CreateNotAllowed />;
   return <CreateProjectWizardForm />;
 }
 
 function CreateNotAllowed() {
   const { t } = useI18n();
   return (
-    <main id="main" tabIndex={-1} className="flex flex-1 items-center justify-center bg-surface outline-none">
+    <main
+      id="main"
+      tabIndex={-1}
+      className="flex flex-1 items-center justify-center bg-surface outline-none"
+    >
       <EmptyState
         icon={Lock}
         title={t("home.createDeniedTitle")}
@@ -102,185 +114,320 @@ function CreateNotAllowed() {
   );
 }
 
+/** The steps a member may approve, given their job role. */
+function allowedSteps(
+  jobRole: Parameters<typeof canApproveStep>[0],
+): StageKey[] {
+  return STAGE_KEYS.filter((k) => canApproveStep(jobRole, k));
+}
+
+const newKey = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `key_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
+
 function CreateProjectWizardForm() {
   const { t } = useI18n();
   const services = useServices();
   const router = useRouter();
-  const { session, roles } = useSession();
+  const { session, roles, userById } = useSession();
   const [step, setStep] = useState(0);
-  // Only generic, low-impact values get defaults; project-specific ones (description, inputs) start empty.
-  const [defaultName] = useState(randomProjectName);
-  const [name, setName] = useState(defaultName);
-  const [description, setDescription] = useState("");
-  const [preparingRepos, setPreparingRepos] = useState(false);
-  const { users } = useSession();
-  const [members, setMembers] = useState<ProjectMember[]>(() => {
-    const others = users.filter((u) => u.id !== session.user.id).slice(0, 2);
-    return [
-      { userId: session.user.id, roleId: roles[0]?.id ?? "" },
-      ...others.map((u, i) => ({ userId: u.id, roleId: roles[Math.min(i + 1, roles.length - 1)]?.id ?? "" })),
-    ];
-  });
-  const [appRepo, setAppRepo] = useState<GitHubRepository | null>(null);
-  const [isoRepo, setIsoRepo] = useState<GitHubRepository | null>(null);
-  const [appValidation, setAppValidation] = useState<RepositoryValidation | null>(null);
-  const [isoValidation, setIsoValidation] = useState<RepositoryValidation | null>(null);
-  const [inputs, setInputs] = useState<StagedInputNode[]>([]);
-  const [organized, setOrganized] = useState(false);
-  const [organizing, setOrganizing] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [creating, setCreating] = useState(false);
-  const [done, setDone] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  const dirty = !done && (name !== defaultName || description.trim() !== "" || inputs.length > 0);
+  // SU-01/02: connections.
+  const [connections, setConnections] = useState<SetupConnections | null>(null);
+  const [checking, setChecking] = useState(true);
+  // SU-03: workflow.
+  const [workflow, setWorkflow] = useState<"iso" | null>(null);
+  // SU-04/05/06: TOR.
+  const [tor, setTor] = useState<SetupTor | null>(null);
+  // SU-07/08: team and approvals. The starter approves every step their job role allows.
+  const [team, setTeam] = useState<SetupTeamMember[]>(() => [
+    {
+      userId: session.user.id,
+      roleId: roles[0]?.id ?? "",
+      approverFor: allowedSteps(userById(session.user.id)?.jobRole),
+    },
+  ]);
+  const [teamError, setTeamError] = useState<string>();
+  // SU-09…SU-13: name and create. One key for the whole setup, so Try again never makes a second project.
+  const [idempotencyKey] = useState(newKey);
+  const [name, setName] = useState<string | null>(null);
+  const [nameNotice, setNameNotice] = useState<string>();
+  const [creating, setCreating] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const { data: projects } = useLive<ProjectSummary[]>(
+    () => services.projects.list(),
+    [],
+  );
+  const takenNames = useMemo(
+    () => (projects ?? []).map((p) => p.name),
+    [projects],
+  );
 
-  /** Selects (creating if needed) the default repositories derived from the project name. */
-  const prepareDefaultRepos = async () => {
-    if (appRepo && isoRepo && appRepo.name === repoSlug(name, appRepo.name)) return;
-    setPreparingRepos(true);
+  const dirty = !done && (workflow !== null || tor !== null || team.length > 1);
+  const releaseGuard = useNavigationGuard(dirty, t("create.leave"));
+
+  const check = async () => {
+    setChecking(true);
     try {
-      const connection = await services.github.getConnection();
-      if (!connection.connected) await services.github.connect();
-      const appName = repoSlug(name, `project-${Date.now().toString(36)}`);
-      const isoName = `${appName}${ISO_SUFFIX}`;
-      const existing = await services.github.listRepositories();
-      const ensure = async (repoName: string) => existing.find((r) => r.name === repoName) ?? (await services.github.createRepository(repoName));
-      const app = await ensure(appName);
-      const iso = await ensure(isoName);
-      setAppRepo(app);
-      setIsoRepo(iso);
-      setAppValidation(await services.github.validateRepository(app.id, "application"));
-      setIsoValidation(await services.github.validateRepository(iso.id, "iso_deliverables", app.name));
+      setConnections(await services.setup.checkConnections());
     } catch (e) {
       toast.error(errorMessage(t, e));
     } finally {
-      setPreparingRepos(false);
+      setChecking(false);
     }
   };
-  const releaseGuard = useNavigationGuard(dirty, t("create.leave"));
+  useEffect(() => {
+    let live = true;
+    services.setup
+      .checkConnections()
+      .then((c) => live && setConnections(c))
+      .catch((e) => toast.error(errorMessage(t, e)))
+      .finally(() => live && setChecking(false));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     headingRef.current?.focus();
   }, [step]);
 
-  const validate = (s: number) => {
-    const e: Record<string, string> = {};
-    if (s === 0 && !name.trim()) e.name = t("create.errorName");
-    if (s === 1 && members.length === 0) e.members = t("create.errorMembers");
-    if (s === 2 && !(appValidation?.ok && isoValidation?.ok)) e.repos = t("create.errorRepos");
-    setErrors(e);
-    return Object.keys(e).length === 0;
-  };
+  // TR-SU-17: the name is suggested from the TOR's title; a taken name gets a number.
+  const suggested = useMemo(
+    () =>
+      tor
+        ? freeName(torTitle(tor.text) || t("create.untitled"), takenNames)
+        : "",
+    [tor, takenNames, t],
+  );
+  const projectName = name ?? suggested;
 
-  const next = async () => {
-    if (!validate(step)) return;
-    if (step === 3 && !organized) {
-      setStep(4);
-      setOrganizing(true);
-      try {
-        const proposal = await services.inputs.proposeOrganization(inputs);
-        setInputs(proposal);
-        setOrganized(true);
-      } catch (e) {
-        toast.error(errorMessage(t, e));
-        setStep(3);
-      } finally {
-        setOrganizing(false);
+  const connected =
+    connections?.github === "connected" && connections?.hosting === "connected";
+  const canNext =
+    step === 0
+      ? connected && !checking
+      : step === 1
+        ? workflow !== null
+        : step === 2
+          ? tor !== null
+          : true;
+
+  const next = () => {
+    if (step === 3) {
+      // TR-SU-17: Done needs someone who may approve the first step (TOR).
+      if (!team.some((m) => m.approverFor.includes("tor"))) {
+        setTeamError(t("create.errorNoTorApprover"));
+        return;
       }
-      return;
+      setTeamError(undefined);
     }
-    if (step === 1) await prepareDefaultRepos();
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
   };
 
+  const cancel = async () => {
+    // TR-SU-25/28: Cancel setup on every step; nothing is made.
+    await releaseGuard();
+    setDone(true);
+    toast.message(t("create.cancelled"));
+    router.push("/");
+  };
+
   const create = async () => {
-    if (!appRepo || !isoRepo) return;
+    if (!tor || !workflow) return;
     setCreating(true);
+    setFailed(null);
+    setNameNotice(undefined);
     try {
       const project = await services.projects.create({
-        name: name.trim(),
-        description: description.trim() || undefined,
-        members,
-        repositories: { application: appRepo, isoDeliverables: isoRepo },
-        inputs,
+        name: projectName.trim(),
+        workflow,
+        tor,
+        team,
+        idempotencyKey,
       });
       await releaseGuard();
       setDone(true);
+      toast.success(t("create.created", { name: project.name }));
       router.push(`/projects/${project.id}/stages/tor`);
     } catch (e) {
-      toast.error(errorMessage(t, e));
       setCreating(false);
+      if (hasErrorReason(e, "name_taken")) {
+        // TR-SU-26: taken meanwhile; nothing was made. Offer the server's free name.
+        const free =
+          e.details?.suggestedName ??
+          freeName(projectName, [...takenNames, projectName]);
+        setNameNotice(
+          t("create.nameTakenMeanwhile", { name: projectName, free }),
+        );
+        setName(free);
+        return;
+      }
+      if (hasErrorReason(e, "no_first_step_approver")) {
+        setTeamError(t("create.errorNoTorApprover"));
+        setStep(3);
+        return;
+      }
+      // SU-12: creation failed; Try again repeats the same key.
+      setFailed(errorMessage(t, e));
     }
   };
 
   return (
-    <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto bg-surface outline-none">
-      <div className="mx-auto max-w-4xl px-8 py-8">
+    <main
+      id="main"
+      tabIndex={-1}
+      className="flex-1 overflow-y-auto bg-surface outline-none"
+    >
+      <div className="mx-auto max-w-4xl px-4 py-6 md:px-8 md:py-8">
         <Button variant="ghost" size="sm" asChild className="-ml-2 mb-3">
           <Link href="/">
             <ArrowLeft aria-hidden />
             {t("nav.home")}
           </Link>
         </Button>
-        <h1 className="text-2xl font-semibold tracking-tight">{t("create.title")}</h1>
-        <ol aria-label={t("create.steps")} className="mt-6 flex items-center gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {t("create.title")}
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {t("create.subtitle")}
+        </p>
+        <ol
+          aria-label={t("create.steps")}
+          className="mt-6 flex items-center gap-2"
+          data-testid="setup-steps"
+        >
           {STEPS.map((s, i) => (
-            <li key={s} className="flex flex-1 items-center gap-2" aria-current={i === step ? "step" : undefined}>
+            <li
+              key={s}
+              className="flex flex-1 items-center gap-2"
+              aria-current={i === step ? "step" : undefined}
+            >
               <span
                 className={cn(
                   "flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold",
-                  i < step && "border-primary bg-primary text-primary-foreground",
-                  i === step && "border-primary text-primary ring-2 ring-primary/20",
+                  i < step &&
+                    "border-primary bg-primary text-primary-foreground",
+                  i === step &&
+                    "border-primary text-primary ring-2 ring-primary/20",
                   i > step && "text-muted-foreground",
                 )}
               >
                 {i < step ? <Check className="size-3.5" aria-hidden /> : i + 1}
               </span>
-              <span className={cn("text-sm", i === step ? "font-medium" : "text-muted-foreground")}>{t(`create.${s}`)}</span>
-              {i < STEPS.length - 1 && <span className="h-px flex-1 bg-border" aria-hidden />}
+              <span
+                className={cn(
+                  "hidden text-sm sm:inline",
+                  i === step ? "font-medium" : "text-muted-foreground",
+                )}
+              >
+                {t(`create.${s}`)}
+              </span>
+              {i < STEPS.length - 1 && (
+                <span className="h-px flex-1 bg-border" aria-hidden />
+              )}
             </li>
           ))}
         </ol>
 
-        <section className="mt-6 rounded-xl border bg-background p-6 shadow-xs" aria-labelledby="step-heading">
-          <h2 id="step-heading" ref={headingRef} tabIndex={-1} className="mb-5 text-lg font-semibold outline-none">
+        <section
+          className="mt-6 rounded-xl border bg-background p-4 shadow-xs md:p-6"
+          aria-labelledby="step-heading"
+          data-testid={`setup-${STEPS[step]}`}
+        >
+          <h2
+            id="step-heading"
+            ref={headingRef}
+            tabIndex={-1}
+            className="mb-5 text-lg font-semibold outline-none"
+          >
             {t(`create.${STEPS[step]}`)}
           </h2>
           {step === 0 && (
-            <DetailsStep name={name} setName={setName} description={description} setDescription={setDescription} error={errors.name} />
-          )}
-          {step === 1 && <MembersStep members={members} setMembers={setMembers} error={errors.members} />}
-          {step === 2 && (
-            <ReposStep
-              appRepo={appRepo}
-              isoRepo={isoRepo}
-              setAppRepo={setAppRepo}
-              setIsoRepo={setIsoRepo}
-              appValidation={appValidation}
-              isoValidation={isoValidation}
-              setAppValidation={setAppValidation}
-              setIsoValidation={setIsoValidation}
-              error={errors.repos}
+            <ConnectionsStep
+              connections={connections}
+              checking={checking}
+              onCheck={check}
             />
           )}
-          {step === 3 && <InputsStep inputs={inputs} setInputs={setInputs} />}
-          {step === 4 && (organizing ? <LoadingState label={t("create.organizing")} /> : <OrganizeStep inputs={inputs} setInputs={setInputs} />)}
+          {step === 1 && (
+            <WorkflowStep workflow={workflow} setWorkflow={setWorkflow} />
+          )}
+          {step === 2 && <TorStep tor={tor} setTor={setTor} />}
+          {step === 3 && (
+            <TeamStep team={team} setTeam={setTeam} error={teamError} />
+          )}
+          {step === 4 && (
+            <CreateStep
+              name={projectName}
+              setName={(v) => {
+                setName(v);
+                setNameNotice(undefined);
+              }}
+              takenNames={takenNames}
+              tor={tor}
+              team={team}
+              creating={creating}
+              failed={failed}
+              notice={nameNotice}
+            />
+          )}
 
-          <div className="mt-8 flex items-center justify-between border-t pt-5">
-            <Button variant="outline" onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0 || creating}>
-              <ArrowLeft aria-hidden />
-              {t("common.back")}
-            </Button>
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t pt-5">
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setStep((s) => Math.max(0, s - 1))}
+                disabled={step === 0 || creating}
+              >
+                <ArrowLeft aria-hidden />
+                {t("common.back")}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={cancel}
+                disabled={creating}
+                data-testid="setup-cancel"
+              >
+                <X aria-hidden />
+                {t("create.cancel")}
+              </Button>
+            </div>
             {step < STEPS.length - 1 ? (
-              <Button onClick={next} disabled={preparingRepos}>
-                {t("create.next")}
+              <Button
+                onClick={next}
+                disabled={!canNext}
+                data-testid="setup-next"
+              >
+                {step === 3 ? t("create.teamDone") : t("create.next")}
                 <ArrowRight aria-hidden />
               </Button>
             ) : (
-              <Button onClick={create} disabled={creating || organizing}>
-                {creating ? <Loader2 className="animate-spin" aria-hidden /> : <CheckCircle2 aria-hidden />}
-                {creating ? t("create.creating") : t("create.approveBegin")}
+              <Button
+                onClick={create}
+                disabled={
+                  creating ||
+                  !projectName.trim() ||
+                  projectName.length > MAX_NAME
+                }
+                data-testid="setup-create"
+              >
+                {creating ? (
+                  <Loader2 className="animate-spin" aria-hidden />
+                ) : failed ? (
+                  <RefreshCw aria-hidden />
+                ) : (
+                  <CheckCircle2 aria-hidden />
+                )}
+                {creating
+                  ? t("create.creating")
+                  : failed
+                    ? t("create.tryAgain")
+                    : t("create.create")}
               </Button>
             )}
           </div>
@@ -293,83 +440,366 @@ function CreateProjectWizardForm() {
 function FieldError({ id, children }: { id: string; children?: string }) {
   if (!children) return null;
   return (
-    <p id={id} role="alert" className="mt-1 text-sm text-destructive">
+    <p id={id} role="alert" className="mt-2 text-sm text-destructive">
       {children}
     </p>
   );
 }
 
-function DetailsStep({
-  name,
-  setName,
-  description,
-  setDescription,
-  error,
+function ConnectionsStep({
+  connections,
+  checking,
+  onCheck,
 }: {
-  name: string;
-  setName: (v: string) => void;
-  description: string;
-  setDescription: (v: string) => void;
-  error?: string;
+  connections: SetupConnections | null;
+  checking: boolean;
+  onCheck: () => void;
 }) {
   const { t } = useI18n();
-  const id = useId();
+  if (!connections)
+    return <LoadingState label={t("create.checkingConnections")} />;
+  const rows = [
+    {
+      key: "github" as const,
+      label: t("create.connGithub"),
+      hint: t("create.connGithubHint"),
+    },
+    {
+      key: "hosting" as const,
+      label: t("create.connHosting"),
+      hint: t("create.connHostingHint"),
+    },
+  ];
+  const blocked = rows.some((r) => connections[r.key] !== "connected");
   return (
-    <div className="space-y-5">
-      <div>
-        <Label htmlFor={`${id}-name`} className="mb-1.5">
-          {t("create.name")} <span aria-hidden className="text-destructive">*</span>
-        </Label>
-        <Input
-          id={`${id}-name`}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={t("create.namePlaceholder")}
-          required
-          aria-invalid={Boolean(error) || undefined}
-          aria-describedby={error ? `${id}-name-err` : undefined}
-        />
-        <FieldError id={`${id}-name-err`}>{error}</FieldError>
-      </div>
-      <div>
-        <Label htmlFor={`${id}-desc`} className="mb-1.5">
-          {t("create.description")} <span className="font-normal text-muted-foreground">({t("common.optional")})</span>
-        </Label>
-        <Textarea id={`${id}-desc`} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("create.descriptionPlaceholder")} />
-      </div>
+    <div>
+      <p className="mb-4 text-sm text-muted-foreground">
+        {t("create.connectionsHint")}
+      </p>
+      <ul className="divide-y rounded-md border">
+        {rows.map((r) => {
+          const ok = connections[r.key] === "connected";
+          return (
+            <li
+              key={r.key}
+              className="flex items-center gap-3 px-4 py-3"
+              data-testid={`conn-${r.key}`}
+              data-state={connections[r.key]}
+            >
+              {checking ? (
+                <Loader2
+                  className="size-5 animate-spin text-muted-foreground"
+                  aria-hidden
+                />
+              ) : ok ? (
+                <CheckCircle2 className="size-5 text-success" aria-hidden />
+              ) : (
+                <XCircle className="size-5 text-destructive" aria-hidden />
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium">{r.label}</div>
+                <div className="text-xs text-muted-foreground">{r.hint}</div>
+              </div>
+              <span
+                className={cn(
+                  "text-sm",
+                  ok ? "text-muted-foreground" : "font-medium text-destructive",
+                )}
+              >
+                {ok ? t("create.connected") : t("create.missing")}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {blocked && (
+        <div
+          role="alert"
+          className="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-warning/40 bg-warning-soft px-4 py-3 text-sm"
+          data-testid="conn-blocked"
+        >
+          <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden />
+          <span className="min-w-0 flex-1">
+            {t("create.connectionsBlocked")}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={onCheck}
+            disabled={checking}
+            data-testid="conn-check-again"
+          >
+            <RefreshCw className={cn(checking && "animate-spin")} aria-hidden />
+            {t("create.checkAgain")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
 
-function MembersStep({
-  members,
-  setMembers,
+function WorkflowStep({
+  workflow,
+  setWorkflow,
+}: {
+  workflow: "iso" | null;
+  setWorkflow: (w: "iso") => void;
+}) {
+  const { t } = useI18n();
+  const chosen = workflow === "iso";
+  return (
+    <div>
+      <p className="mb-4 text-sm text-muted-foreground">
+        {t("create.workflowHint")}
+      </p>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={chosen}
+        onClick={() => setWorkflow("iso")}
+        data-testid="workflow-iso"
+        className={cn(
+          "flex w-full items-start gap-3 rounded-lg border p-4 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          chosen && "border-primary ring-2 ring-primary/20",
+        )}
+      >
+        <Workflow className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium">
+            {t("create.workflowIso")}
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            {t("create.workflowIsoHint")}
+          </span>
+        </span>
+        <span
+          className={cn(
+            "flex size-5 items-center justify-center rounded-full border",
+            chosen && "border-primary bg-primary text-primary-foreground",
+          )}
+          aria-hidden
+        >
+          {chosen && <Check className="size-3" />}
+        </span>
+      </button>
+      {chosen && (
+        <p className="mt-3 text-sm" data-testid="workflow-chosen">
+          {t("create.workflowChosen")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function TorStep({
+  tor,
+  setTor,
+}: {
+  tor: SetupTor | null;
+  setTor: (t: SetupTor | null) => void;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState("");
+  const [refusal, setRefusal] = useState<TorRefusal | null>(null);
+
+  const pickFiles = async (list: FileList | null) => {
+    if (!list || list.length === 0) return;
+    setRefusal(null);
+    // TR-SU-10: one .md or .txt file of at most 1 MB.
+    if (list.length > 1) return setRefusal("file_count");
+    const file = list[0];
+    if (!TOR_EXTENSIONS.some((ext) => file.name.toLowerCase().endsWith(ext)))
+      return setRefusal("file_type");
+    if (file.size > TOR_MAX_BYTES) return setRefusal("file_size");
+    const text = await file.text();
+    if (!text.trim()) return setRefusal("file_type");
+    setTor({ text, fileName: file.name });
+  };
+
+  // SU-05: TOR received.
+  if (tor) {
+    const title = torTitle(tor.text);
+    const preview = tor.text
+      .split(/\r?\n/)
+      .filter((l) => l.trim())
+      .slice(0, 6)
+      .join("\n");
+    return (
+      <div data-testid="tor-received">
+        <div className="flex items-start gap-3 rounded-md border p-4">
+          <FileText
+            className="mt-0.5 size-5 shrink-0 text-primary"
+            aria-hidden
+          />
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-medium">
+              {title || t("create.untitled")}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {tor.fileName
+                ? t("create.torFromFile", { name: tor.fileName })
+                : t("create.torPasted")}{" "}
+              ·{" "}
+              {t("create.torSize", {
+                kb: Math.max(1, Math.round(new Blob([tor.text]).size / 1024)),
+              })}
+            </div>
+            <pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-muted p-3 font-sans text-xs text-muted-foreground">
+              {preview}
+            </pre>
+          </div>
+        </div>
+        <p className="mt-3 text-sm text-muted-foreground">
+          {t("create.torReceivedHint")}
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-3"
+          onClick={() => {
+            setTor(null);
+            setDraft("");
+          }}
+          data-testid="tor-clear"
+        >
+          <Trash2 aria-hidden />
+          {t("create.torClear")}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <p className="mb-4 text-sm text-muted-foreground">
+        {t("create.torHint")}
+      </p>
+      <Label htmlFor={`${id}-text`} className="mb-1.5">
+        {t("create.torPaste")}
+      </Label>
+      <Textarea
+        id={`${id}-text`}
+        rows={8}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        placeholder={t("create.torPlaceholder")}
+        data-testid="tor-text"
+      />
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button
+          onClick={() => {
+            if (new Blob([draft]).size > TOR_MAX_BYTES)
+              return setRefusal("file_size");
+            setRefusal(null);
+            setTor({ text: draft });
+          }}
+          disabled={!draft.trim()}
+          data-testid="tor-use-text"
+        >
+          <Check aria-hidden />
+          {t("create.torUseText")}
+        </Button>
+        <span className="text-sm text-muted-foreground">{t("create.or")}</span>
+        <input
+          ref={fileRef}
+          type="file"
+          accept={TOR_EXTENSIONS.join(",")}
+          multiple
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden
+          data-testid="tor-file"
+          onChange={(e) => {
+            void pickFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        <Button variant="outline" onClick={() => fileRef.current?.click()}>
+          <Upload aria-hidden />
+          {t("create.torUpload")}
+        </Button>
+      </div>
+      {refusal && (
+        // SU-06: TOR refused, with the reason.
+        <p
+          role="alert"
+          className="mt-3 flex items-center gap-2 text-sm text-destructive"
+          data-testid="tor-refused"
+          data-reason={refusal}
+        >
+          <XCircle className="size-4 shrink-0" aria-hidden />
+          {t(`create.torRefused_${refusal}`)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function TeamStep({
+  team,
+  setTeam,
   error,
 }: {
-  members: ProjectMember[];
-  setMembers: (m: ProjectMember[]) => void;
+  team: SetupTeamMember[];
+  setTeam: (m: SetupTeamMember[]) => void;
   error?: string;
 }) {
   const { t } = useI18n();
-  const { users, roles, userById } = useSession();
-  const available = users.filter((u) => !members.some((m) => m.userId === u.id));
-  const [adding, setAdding] = useState<string>("");
+  const { users, roles, userById, session } = useSession();
+  const available = users.filter((u) => !team.some((m) => m.userId === u.id));
+  const [adding, setAdding] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
   const id = useId();
+  const update = (userId: string, patch: Partial<SetupTeamMember>) =>
+    setTeam(team.map((m) => (m.userId === userId ? { ...m, ...patch } : m)));
+  const editingMember = team.find((m) => m.userId === editing);
+
   return (
     <div>
-      <p className="mb-4 text-sm text-muted-foreground">{t("create.membersHint")}</p>
-      <ul className="divide-y rounded-md border" aria-describedby={error ? `${id}-err` : undefined}>
-        {members.map((m) => {
+      <p className="mb-4 text-sm text-muted-foreground">
+        {t("create.teamHint")}
+      </p>
+      <ul
+        className="divide-y rounded-md border"
+        aria-describedby={error ? `${id}-err` : undefined}
+      >
+        {team.map((m) => {
           const u = userById(m.userId);
+          const starter = m.userId === session.user.id;
           return (
-            <li key={m.userId} className="flex items-center gap-3 px-4 py-2.5">
+            <li
+              key={m.userId}
+              className="flex flex-wrap items-center gap-3 px-4 py-2.5"
+              data-testid={`team-${m.userId}`}
+            >
               <UserAvatar user={u} />
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium">{u?.name}</div>
-                <div className="text-xs text-muted-foreground">{u?.email}</div>
+                <div className="text-sm font-medium">
+                  {u?.name}
+                  {starter && (
+                    <span className="ml-2 text-xs font-normal text-muted-foreground">
+                      {t("create.starter")}
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {u?.jobRole ? `${u.jobRole} · ` : ""}
+                  {t("create.approvesCount", {
+                    n: m.approverFor.length,
+                    total: STAGE_KEYS.length,
+                  })}
+                </div>
               </div>
-              <Select value={m.roleId} onValueChange={(v) => setMembers(members.map((x) => (x.userId === m.userId ? { ...x, roleId: v } : x)))}>
-                <SelectTrigger className="w-44" aria-label={`${t("settings.role")}: ${u?.name}`}>
+              <Select
+                value={m.roleId}
+                onValueChange={(v) => update(m.userId, { roleId: v })}
+              >
+                <SelectTrigger
+                  className="w-40"
+                  aria-label={`${t("settings.role")}: ${u?.name}`}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -380,24 +810,48 @@ function MembersStep({
                   ))}
                 </SelectContent>
               </Select>
-              <Button variant="ghost" size="icon-sm" onClick={() => setMembers(members.filter((x) => x.userId !== m.userId))} aria-label={t("create.removeMember", { name: u?.name ?? "" })}>
-                <Trash2 aria-hidden />
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setEditing(m.userId)}
+                data-testid={`approvals-${m.userId}`}
+              >
+                <Pencil aria-hidden />
+                {t("create.approvals")}
               </Button>
+              {/* TR-SU-16: the starter can't be removed. */}
+              {!starter && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() =>
+                    setTeam(team.filter((x) => x.userId !== m.userId))
+                  }
+                  aria-label={t("create.removeMember", { name: u?.name ?? "" })}
+                >
+                  <Trash2 aria-hidden />
+                </Button>
+              )}
             </li>
           );
         })}
       </ul>
       <FieldError id={`${id}-err`}>{error}</FieldError>
       {available.length > 0 && (
-        <div className="mt-4 flex items-center gap-2">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           <Select value={adding} onValueChange={setAdding}>
-            <SelectTrigger className="w-72" aria-label={t("create.addMember")}>
+            <SelectTrigger
+              className="w-72 max-w-full"
+              aria-label={t("create.addMember")}
+              data-testid="team-add-select"
+            >
               <SelectValue placeholder={t("create.addMember")} />
             </SelectTrigger>
             <SelectContent>
               {available.map((u) => (
                 <SelectItem key={u.id} value={u.id}>
-                  {u.name} · {u.email}
+                  {u.name}
+                  {u.jobRole ? ` · ${u.jobRole}` : ""}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -405,8 +859,16 @@ function MembersStep({
           <Button
             variant="outline"
             disabled={!adding}
+            data-testid="team-add"
             onClick={() => {
-              setMembers([...members, { userId: adding, roleId: roles[Math.min(2, roles.length - 1)].id }]);
+              setTeam([
+                ...team,
+                {
+                  userId: adding,
+                  roleId: roles[Math.min(1, roles.length - 1)].id,
+                  approverFor: [],
+                },
+              ]);
               setAdding("");
             }}
           >
@@ -415,486 +877,249 @@ function MembersStep({
           </Button>
         </div>
       )}
-    </div>
-  );
-}
-
-function ReposStep(props: {
-  appRepo: GitHubRepository | null;
-  isoRepo: GitHubRepository | null;
-  setAppRepo: (r: GitHubRepository | null) => void;
-  setIsoRepo: (r: GitHubRepository | null) => void;
-  appValidation: RepositoryValidation | null;
-  isoValidation: RepositoryValidation | null;
-  setAppValidation: (v: RepositoryValidation | null) => void;
-  setIsoValidation: (v: RepositoryValidation | null) => void;
-  error?: string;
-}) {
-  const { t } = useI18n();
-  const services = useServices();
-  const [authOpen, setAuthOpen] = useState(false);
-  const [connecting, setConnecting] = useState(false);
-  const { data: connection, reload: reloadConnection } = useLive<GitHubConnection>(() => services.github.getConnection(), []);
-  const { data: repos, reload: reloadRepos } = useLive<GitHubRepository[]>(
-    () => (connection?.connected ? services.github.listRepositories() : Promise.resolve([])),
-    [connection?.connected],
-  );
-
-  const connect = async () => {
-    setConnecting(true);
-    try {
-      await services.github.connect();
-      setAuthOpen(false);
-      reloadConnection();
-    } catch (e) {
-      toast.error(errorMessage(t, e));
-    } finally {
-      setConnecting(false);
-    }
-  };
-
-  const chooseApp = async (repo: GitHubRepository) => {
-    props.setAppRepo(repo);
-    props.setAppValidation(null);
-    props.setIsoRepo(null);
-    props.setIsoValidation(null);
-    props.setAppValidation(await services.github.validateRepository(repo.id, "application"));
-  };
-  const chooseIso = async (repo: GitHubRepository) => {
-    props.setIsoRepo(repo);
-    props.setIsoValidation(null);
-    props.setIsoValidation(await services.github.validateRepository(repo.id, "iso_deliverables", props.appRepo?.name));
-  };
-
-  const isoName = props.appRepo ? `${props.appRepo.name}${ISO_SUFFIX}` : "";
-
-  return (
-    <div className="space-y-6">
-      <div className="rounded-lg border p-4">
-        <div className="flex items-center gap-3">
-          <GitBranch className="size-5" aria-hidden />
-          <div className="flex-1">
-            <h3 className="text-sm font-semibold">{t("create.githubTitle")}</h3>
-          </div>
-          {connection?.connected ? (
-            <span className="inline-flex items-center gap-1.5 text-sm text-success">
-              <CheckCircle2 className="size-4" aria-hidden />
-              {t("create.connectedAs", { login: connection.accountLogin ?? "" })}
-            </span>
-          ) : (
-            <Button onClick={() => setAuthOpen(true)}>
-              <GitBranch aria-hidden />
-              {t("create.connect")}
-            </Button>
-          )}
-        </div>
-      </div>
-      {connection?.connected && repos && (
-        <>
-          <RepoPicker
-            title={t("create.appRepo")}
-            repos={repos.filter((r) => !r.name.endsWith(ISO_SUFFIX))}
-            selected={props.appRepo}
-            validation={props.appValidation}
-            onSelect={chooseApp}
-            onCreated={(r) => {
-              reloadRepos();
-              chooseApp(r);
-            }}
-          />
-          <RepoPicker
-            title={t("create.isoRepo")}
-            repos={repos.filter((r) => r.name.endsWith(ISO_SUFFIX))}
-            selected={props.isoRepo}
-            validation={props.isoValidation}
-            onSelect={chooseIso}
-            onCreated={(r) => {
-              reloadRepos();
-              chooseIso(r);
-            }}
-            fixedName={isoName}
-            disabled={!props.appValidation?.ok}
-          />
-        </>
-      )}
-      {props.error && (
-        <p role="alert" className="text-sm text-destructive">
-          {props.error}
-        </p>
-      )}
-      <Dialog open={authOpen} onOpenChange={setAuthOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("create.authorizeTitle")}</DialogTitle>
-            <DialogDescription>{t("create.authorizeBody")}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAuthOpen(false)}>
-              {t("common.cancel")}
-            </Button>
-            <Button onClick={connect} disabled={connecting}>
-              {connecting && <Loader2 className="animate-spin" aria-hidden />}
-              {connecting ? t("create.connecting") : t("create.authorize")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
-
-function RepoPicker({
-  title,
-  repos,
-  selected,
-  validation,
-  onSelect,
-  onCreated,
-  fixedName,
-  disabled,
-}: {
-  title: string;
-  repos: GitHubRepository[];
-  selected: GitHubRepository | null;
-  validation: RepositoryValidation | null;
-  onSelect: (r: GitHubRepository) => void;
-  onCreated: (r: GitHubRepository) => void;
-  fixedName?: string;
-  disabled?: boolean;
-}) {
-  const { t } = useI18n();
-  const services = useServices();
-  const id = useId();
-  const [newName, setNewName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const create = async (name: string) => {
-    setBusy(true);
-    setError(null);
-    try {
-      onCreated(await services.github.createRepository(name));
-      setNewName("");
-    } catch (e) {
-      setError(errorMessage(t, e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const fixedExists = fixedName ? repos.some((r) => r.name === fixedName) : false;
-
-  return (
-    <fieldset disabled={disabled} className="rounded-lg border p-4 disabled:opacity-50">
-      <legend className="sr-only">{title}</legend>
-      <h3 className="mb-3 text-sm font-semibold">{title}</h3>
-      <div className="flex flex-wrap items-center gap-2">
-        <Select value={selected?.id ?? ""} onValueChange={(v) => onSelect(repos.find((r) => r.id === v)!)}>
-          <SelectTrigger id={id} className="w-80" aria-label={`${title}: ${t("create.selectRepo")}`}>
-            <SelectValue placeholder={t("create.selectRepo")} />
-          </SelectTrigger>
-          <SelectContent>
-            {repos.map((r) => (
-              <SelectItem key={r.id} value={r.id}>
-                {r.fullName}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {fixedName ? (
-          !fixedExists && (
-            <Button variant="outline" onClick={() => create(fixedName)} disabled={busy || !fixedName}>
-              {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
-              {t("create.createRepoAs", { name: fixedName })}
-            </Button>
-          )
-        ) : (
-          <form
-            className="flex items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (newName.trim()) create(newName.trim());
-            }}
-          >
-            <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="new-repository" aria-label={t("create.createRepo")} className="w-48 font-mono" />
-            <Button type="submit" variant="outline" disabled={busy || !newName.trim()}>
-              {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
-              {t("common.create")}
-            </Button>
-          </form>
-        )}
-      </div>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      {selected && (
-        <ul className="mt-3 space-y-1" aria-live="polite">
-          {validation === null ? (
-            <li className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="size-3.5 animate-spin" aria-hidden />
-              {t("common.loading")}
-            </li>
-          ) : (
-            // Only access and visibility are shown; other checks appear only when they fail.
-            validation.checks.filter((c) => SHOWN_CHECKS.has(c.id) || !c.passed).map((c) => (
-              <li key={c.id} className={cn("flex items-center gap-2 text-xs", c.passed ? "text-success" : "text-destructive")}>
-                {c.passed ? <CheckCircle2 className="size-3.5" aria-hidden /> : <XCircle className="size-3.5" aria-hidden />}
-                {t(`create.check_${c.id}` as TranslationKey)}
-              </li>
-            ))
-          )}
-        </ul>
-      )}
-    </fieldset>
-  );
-}
-
-function InputsStep({ inputs, setInputs }: { inputs: StagedInputNode[]; setInputs: (v: StagedInputNode[]) => void }) {
-  const { t } = useI18n();
-  const services = useServices();
-  const filesRef = useRef<HTMLInputElement>(null);
-  const folderRef = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-
-  const add = async (files: FileList | File[]) => {
-    const next = [...inputs];
-    const folderMap = new Map<string, string>();
-    for (const f of Array.from(files)) {
-      const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath;
-      let parent: string | null = null;
-      if (rel) {
-        const parts = rel.split("/").slice(0, -1);
-        let path = "";
-        for (const p of parts) {
-          path = `${path}/${p}`;
-          if (!folderMap.has(path)) {
-            const existing = next.find((n) => n.kind === "folder" && n.parentTempId === parent && n.name === p);
-            const id = existing?.tempId ?? tmpId();
-            if (!existing) next.push({ tempId: id, parentTempId: parent, kind: "folder", name: p });
-            folderMap.set(path, id);
-          }
-          parent = folderMap.get(path)!;
-        }
-      }
-      const u = await readUpload(f);
-      next.push({ tempId: tmpId(), parentTempId: parent, kind: "file", name: u.name, mimeType: u.mimeType, size: u.size, text: u.text });
-    }
-    setInputs(next);
-  };
-
-  const remove = (tempId: string) => {
-    const drop = new Set([tempId]);
-    let changed = true;
-    while (changed) {
-      changed = false;
-      inputs.forEach((n) => {
-        if (n.parentTempId && drop.has(n.parentTempId) && !drop.has(n.tempId)) {
-          drop.add(n.tempId);
-          changed = true;
-        }
-      });
-    }
-    setInputs(inputs.filter((n) => !drop.has(n.tempId)));
-  };
-
-  return (
-    <div>
-      <p className="mb-4 text-sm text-muted-foreground">{t("create.inputsHint")}</p>
-      {services.adapter === "mock" && (
-        <p className="mb-4 flex items-start gap-2 rounded-md border border-dashed border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning">
-          <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {t("create.mockInputsNotice")}
-        </p>
-      )}
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setOver(false);
-          add(e.dataTransfer.files);
-        }}
-        className={cn("rounded-lg border-2 border-dashed p-8 text-center text-sm text-muted-foreground", over && "border-primary bg-accent")}
-      >
-        <Upload className="mx-auto mb-2 size-6" aria-hidden />
-        {t("inputs.dropHint")}{" "}
-        <button type="button" className="font-medium text-primary hover:underline" onClick={() => filesRef.current?.click()}>
-          {t("inputs.chooseFiles")}
-        </button>{" "}
-        /{" "}
-        <button type="button" className="font-medium text-primary hover:underline" onClick={() => folderRef.current?.click()}>
-          {t("inputs.chooseFolder")}
-        </button>
-        <input ref={filesRef} type="file" multiple className="sr-only" tabIndex={-1} onChange={(e) => e.target.files && add(e.target.files).then(() => (e.target.value = ""))} />
-        <input
-          ref={folderRef}
-          type="file"
-          multiple
-          className="sr-only"
-          tabIndex={-1}
-          {...({ webkitdirectory: "" } as Record<string, string>)}
-          onChange={(e) => e.target.files && add(e.target.files).then(() => (e.target.value = ""))}
+      {editingMember && (
+        <ApprovalsDialog
+          key={editingMember.userId}
+          member={editingMember}
+          onClose={() => setEditing(null)}
+          onSave={(steps) => {
+            update(editingMember.userId, { approverFor: steps });
+            setEditing(null);
+          }}
         />
-      </div>
-      {inputs.length === 0 ? (
-        <p className="mt-4 text-sm text-muted-foreground">{t("create.noInputs")}</p>
-      ) : (
-        <div className="mt-4 rounded-md border p-2">
-          <FileTree
-            nodes={inputs.map((n) => ({ ...n, id: n.tempId, parentId: n.parentTempId }))}
-            label={t("create.stepInputs")}
-            actions={(n) => (
-              <Button variant="ghost" size="icon-xs" onClick={() => remove(n.id)} aria-label={`${t("common.delete")} ${n.name}`}>
-                <Trash2 aria-hidden />
-              </Button>
-            )}
-          />
-        </div>
       )}
     </div>
   );
 }
 
-type OrganizeDialog =
-  | { type: "newFolder"; parentId: string | null }
-  | { type: "rename"; node: TreeNode }
-  | { type: "move"; node: TreeNode }
-  | { type: "delete"; node: TreeNode }
-  | null;
-
-/** Staged (unsaved) correction of the AI-proposed folder tree. */
-function OrganizeStep({ inputs, setInputs }: { inputs: StagedInputNode[]; setInputs: (v: StagedInputNode[]) => void }) {
+/** SU-08: one member's approvals. Ticks the job role doesn't allow are shown, disabled, with the reason. */
+function ApprovalsDialog({
+  member,
+  onClose,
+  onSave,
+}: {
+  member: SetupTeamMember;
+  onClose: () => void;
+  onSave: (steps: StageKey[]) => void;
+}) {
   const { t } = useI18n();
-  const [dialog, setDialog] = useState<OrganizeDialog>(null);
-  const nodes = useMemo<TreeNode[]>(() => inputs.map((n) => ({ ...n, id: n.tempId, parentId: n.parentTempId })), [inputs]);
+  const { userById } = useSession();
+  const [steps, setSteps] = useState<StageKey[]>(member.approverFor);
+  const u = userById(member.userId);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent data-testid="approvals-dialog">
+        <DialogHeader>
+          <DialogTitle>
+            {t("create.approvalsTitle", { name: u?.name ?? "" })}
+          </DialogTitle>
+          <DialogDescription>{t("create.approvalsHint")}</DialogDescription>
+        </DialogHeader>
+        <ul className="grid gap-1 sm:grid-cols-2">
+          {STAGE_KEYS.map((k, i) => {
+            const allowed = canApproveStep(u?.jobRole, k);
+            const checked = steps.includes(k);
+            return (
+              <li key={k}>
+                <label
+                  className={cn(
+                    "flex items-start gap-2 rounded px-2 py-1.5 text-sm",
+                    allowed
+                      ? "cursor-pointer hover:bg-accent/40"
+                      : "opacity-60",
+                  )}
+                >
+                  <Checkbox
+                    checked={checked}
+                    disabled={!allowed}
+                    onCheckedChange={(v) =>
+                      setSteps(
+                        v
+                          ? STAGE_KEYS.filter(
+                              (s) => s === k || steps.includes(s),
+                            )
+                          : steps.filter((s) => s !== k),
+                      )
+                    }
+                    data-testid={`tick-${k}`}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    {i + 1}. {t(`stages.${k}`)}
+                    {!allowed && (
+                      <span className="block text-xs text-muted-foreground">
+                        {t(k === "cls" ? "create.onlyPm" : "create.notDev")}
+                      </span>
+                    )}
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button onClick={() => onSave(steps)} data-testid="approvals-save">
+            {t("common.save")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
-  const siblingsHave = (parentId: string | null, name: string, exclude?: string) =>
-    inputs.some((n) => n.parentTempId === parentId && n.name === name && n.tempId !== exclude);
-  const assertUnique = (parentId: string | null, name: string, exclude?: string) => {
-    if (siblingsHave(parentId, name, exclude)) throw new Error(t("errors.conflict"));
-  };
-  const isDescendant = (nodeId: string, target: string | null) => {
-    for (let cur = target; cur; cur = inputs.find((n) => n.tempId === cur)?.parentTempId ?? null) if (cur === nodeId) return true;
-    return false;
-  };
-  const move = (id: string, folder: string | null) => {
-    const node = inputs.find((n) => n.tempId === id);
-    if (!node || isDescendant(id, folder)) return;
-    assertUnique(folder, node.name, id);
-    setInputs(inputs.map((n) => (n.tempId === id ? { ...n, parentTempId: folder } : n)));
-  };
-  const remove = (id: string) => {
-    const drop = new Set([id]);
-    let changed = true;
-    while (changed) {
-      changed = false;
-      inputs.forEach((n) => n.parentTempId && drop.has(n.parentTempId) && !drop.has(n.tempId) && (drop.add(n.tempId), (changed = true)));
-    }
-    setInputs(inputs.filter((n) => !drop.has(n.tempId)));
-  };
+function CreateStep(props: {
+  name: string;
+  setName: (v: string) => void;
+  takenNames: string[];
+  tor: SetupTor | null;
+  team: SetupTeamMember[];
+  creating: boolean;
+  failed: string | null;
+  notice?: string;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(props.name);
+  const draftError = !draft.trim()
+    ? t("create.errorName")
+    : draft.trim().length > MAX_NAME
+      ? t("create.errorNameLong", { n: MAX_NAME })
+      : props.takenNames.some(
+            (n) => n.trim().toLowerCase() === draft.trim().toLowerCase(),
+          )
+        ? t("create.errorNameTaken")
+        : undefined;
+  const approvers = props.team.filter((m) => m.approverFor.length > 0).length;
+
+  if (props.creating)
+    // SU-11: creating.
+    return <LoadingState label={t("create.creatingHint")} />;
 
   return (
-    <div>
-      <p className="mb-3 flex items-start gap-2 rounded-md bg-info-soft px-3 py-2 text-sm text-accent-foreground">
-        <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
-        {t("create.organizeHint")}
-      </p>
-      <div className="mb-2 flex items-center justify-between">
-        <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning">{t("create.staged")}</span>
-        <Button size="sm" variant="outline" onClick={() => setDialog({ type: "newFolder", parentId: null })}>
-          <FolderPlus aria-hidden />
-          {t("create.createFolderAt")}
-        </Button>
-      </div>
-      <div className="rounded-md border p-2">
-        {nodes.length === 0 ? (
-          <p className="p-4 text-sm text-muted-foreground">{t("create.noInputs")}</p>
+    <div className="space-y-5">
+      <dl className="grid gap-3 text-sm sm:grid-cols-3">
+        <div className="rounded-md border p-3">
+          <dt className="text-xs text-muted-foreground">
+            {t("create.summaryWorkflow")}
+          </dt>
+          <dd className="font-medium">{t("create.workflowIso")}</dd>
+        </div>
+        <div className="rounded-md border p-3">
+          <dt className="text-xs text-muted-foreground">
+            {t("create.summaryTor")}
+          </dt>
+          <dd className="truncate font-medium">
+            {props.tor?.fileName ?? t("create.torPasted")}
+          </dd>
+        </div>
+        <div className="rounded-md border p-3">
+          <dt className="text-xs text-muted-foreground">
+            {t("create.summaryTeam")}
+          </dt>
+          <dd className="font-medium">
+            {t("create.summaryTeamValue", { n: props.team.length, approvers })}
+          </dd>
+        </div>
+      </dl>
+
+      <div>
+        <div className="text-xs text-muted-foreground">{t("create.name")}</div>
+        {!renaming ? (
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            <span className="text-lg font-semibold" data-testid="setup-name">
+              {props.name}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setDraft(props.name);
+                setRenaming(true);
+              }}
+              data-testid="setup-rename"
+            >
+              <Pencil aria-hidden />
+              {t("create.changeName")}
+            </Button>
+          </div>
         ) : (
-          <FileTree
-            nodes={nodes}
-            label={t("create.stepOrganize")}
-            onMove={(id, folder) => {
-              try {
-                move(id, folder);
-              } catch (e) {
-                toast.error((e as Error).message);
-              }
-            }}
-            actions={(n) => (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-xs" aria-label={t("inputs.actions", { name: n.name })}>
-                    <MoreHorizontal aria-hidden />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {n.kind === "folder" && (
-                    <>
-                      <DropdownMenuItem onSelect={() => setDialog({ type: "newFolder", parentId: n.id })}>
-                        <FolderUp aria-hidden />
-                        {t("inputs.newFolder")}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                    </>
-                  )}
-                  <DropdownMenuItem onSelect={() => setDialog({ type: "rename", node: n })}>{t("common.rename")}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setDialog({ type: "move", node: n })}>{t("common.move")}</DropdownMenuItem>
-                  <DropdownMenuItem variant="destructive" onSelect={() => setDialog({ type: "delete", node: n })}>
-                    {t("common.delete")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          />
+          // SU-10: changing the name.
+          <div className="mt-1">
+            <Label htmlFor={`${id}-name`} className="sr-only">
+              {t("create.name")}
+            </Label>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                id={`${id}-name`}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                className="max-w-md"
+                aria-invalid={!!draftError}
+                aria-describedby={draftError ? `${id}-name-err` : undefined}
+                data-testid="setup-name-input"
+              />
+              <Button
+                size="sm"
+                disabled={!!draftError}
+                onClick={() => {
+                  props.setName(draft.trim());
+                  setRenaming(false);
+                }}
+                data-testid="setup-name-save"
+              >
+                {t("common.save")}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setRenaming(false)}
+              >
+                {t("common.cancel")}
+              </Button>
+            </div>
+            <FieldError id={`${id}-name-err`}>{draftError}</FieldError>
+          </div>
         )}
+        <p className="mt-2 text-xs text-muted-foreground">
+          {t("create.nameHint")}
+        </p>
       </div>
-      <NameDialog
-        open={dialog?.type === "newFolder"}
-        title={t("inputs.newFolder")}
-        label={t("inputs.folderName")}
-        submitLabel={t("common.create")}
-        onOpenChange={(o) => !o && setDialog(null)}
-        onSubmit={(name) => {
-          const parent = dialog?.type === "newFolder" ? dialog.parentId : null;
-          assertUnique(parent, name);
-          setInputs([...inputs, { tempId: tmpId(), parentTempId: parent, kind: "folder", name }]);
-        }}
-      />
-      <NameDialog
-        open={dialog?.type === "rename"}
-        title={t("common.rename")}
-        label={t("inputs.newName")}
-        initial={dialog?.type === "rename" ? dialog.node.name : ""}
-        submitLabel={t("common.save")}
-        onOpenChange={(o) => !o && setDialog(null)}
-        onSubmit={(name) => {
-          const node = (dialog as { node: TreeNode }).node;
-          assertUnique(node.parentId, name, node.id);
-          setInputs(inputs.map((n) => (n.tempId === node.id ? { ...n, name } : n)));
-        }}
-      />
-      <MoveDialog
-        open={dialog?.type === "move"}
-        name={dialog?.type === "move" ? dialog.node.name : ""}
-        current={dialog?.type === "move" ? dialog.node.parentId : null}
-        options={dialog?.type === "move" ? folderOptions(nodes, dialog.node.id) : []}
-        onOpenChange={(o) => !o && setDialog(null)}
-        onSubmit={(folder) => move((dialog as { node: TreeNode }).node.id, folder)}
-      />
-      <DeleteDialog
-        open={dialog?.type === "delete"}
-        name={dialog?.type === "delete" ? dialog.node.name : ""}
-        isFolder={dialog?.type === "delete" && dialog.node.kind === "folder"}
-        onOpenChange={(o) => !o && setDialog(null)}
-        onConfirm={() => {
-          remove((dialog as { node: TreeNode }).node.id);
-          setDialog(null);
-        }}
-      />
+
+      {props.notice && (
+        <p
+          role="status"
+          className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning-soft px-4 py-3 text-sm"
+          data-testid="setup-name-taken"
+        >
+          <AlertTriangle
+            className="mt-0.5 size-4 shrink-0 text-warning"
+            aria-hidden
+          />
+          {props.notice}
+        </p>
+      )}
+      {props.failed && (
+        // SU-12: creation failed. Try again uses the same key, so it never makes a second project.
+        <p
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm"
+          data-testid="setup-failed"
+        >
+          <XCircle
+            className="mt-0.5 size-4 shrink-0 text-destructive"
+            aria-hidden
+          />
+          <span>
+            {t("create.failed")}{" "}
+            <span className="text-muted-foreground">{props.failed}</span>
+          </span>
+        </p>
+      )}
+      <p className="text-sm text-muted-foreground">{t("create.createHint")}</p>
     </div>
   );
 }

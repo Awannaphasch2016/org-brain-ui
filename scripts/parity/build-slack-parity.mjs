@@ -35,14 +35,14 @@ const discrepancies = [
     action: "Done (#22) in the mock. ReplyService.send posts { text, files: { name, text }[] } to /web/projects/:id/replies (web-api.md §4)." },
   { id: "D5", title: "Setup is a different process", ids: ["SU-00", "SU-01", "SU-02", "SU-03", "SU-04", "SU-05", "SU-06", "SU-07", "SU-08", "SU-09", "SU-10", "SU-11", "SU-12", "SU-13"],
     slack: "Five persisted, shared steps: connections check, workflow choice, brief (text or one .md/.txt file of at most 1 MB), team with per-step approvers limited by role, then name and Create. Org Brain creates one repository. Anyone with project.create can continue someone else's setup.",
-    web: "A five-step wizard that only exists in one browser until Create: details, members with a role, two repositories chosen by the person (application and ISO deliverables), an input file tree, then AI organization of the files. No connections check, no workflow choice, no per-step approvers.",
+    web: "Org Brain's five steps (#23): connections (GitHub and hosting, with Check again), the ISO workflow, one TOR (pasted, or one .md/.txt file of at most 1 MB), the team with per-step approval ticks limited by job role, then the name (from the TOR's title) and Create. The server makes one repository; Try again reuses the setup's idempotency key. The setup lives in one browser until Create, so nobody else continues it (TR-SU-27).",
     proposal: "Rebuild the web wizard on Slack's steps once the owner decides the model: Connections (read-only check), Workflow, Brief, Team and approvals, Create. Keep it client-side until Create unless the owner wants a setup that several people continue (TR-SU-27). In that case setups need the persisted project_setups row through the API.",
-    action: "Owner decided (10 Dec): follow Org Brain's setup, with one repository (ISO-3) and one TOR (ISO-4)." },
-  { id: "D6", title: "Approvers are per project, not per step", ids: ["SU-07", "SU-08", "TR-SU-15", "TR-X-04", "TR-X-05", "TR-X-07", "TR-X-14"],
+    action: "Done (#23) in the mock: SetupService.checkConnections (GET /web/setup/connections) and POST /web/projects { name, workflow, tor, team[].approverFor, idempotencyKey } (web-api.md §6). Next: the project's Inputs become the TOR view (ISO-4)." },
+  { id: "D6", title: "Approvers are per project, not per step", ids: ["TR-X-04", "TR-X-05", "TR-X-07", "TR-X-14"],
     slack: "Each step has named approvers. The organization limits roles per step (Closure: PM only; Requirements (SRS): not Dev). Setup refuses Done while nobody may approve the first step.",
-    web: "One approval policy (all or any) per project, and a project-wide stage.review capability.",
+    web: "Setup ticks the steps each member approves (#23), limited by job role, and those ticks decide each step's eligible reviewers. Settings can't change them yet, and the approval policy (all or any) is still per project.",
     proposal: "Review.eligibleReviewerIds and ReviewerContext.canDecide already let the server decide per step, so the card needs no change. Setup and Settings need a per-step approvers editor with role-locked ticks, and the policy moves per step.",
-    action: "Contract change; follows D5." },
+    action: "Setup's part is done (#23): ProjectMember.approverFor decides each step's eligible reviewers. Next (#24): Settings edits the approvers, and the policy moves per step." },
   { id: "D7", title: "No project.create permission", ids: ["TR-SU-01", "TR-SU-03", "TR-X-01"],
     slack: "Only roles the organization allows (PM by default) may start or continue a setup.",
     web: "CurrentSession.capabilities carries project.create (and org.manage). Without project.create, Home replaces Create project with the reason (\"Your role can't start projects. Project managers can by default; ask an organization admin if you need to.\"), the sidebar hides its + button and /projects/new shows \"You can't start a project\" with Back to projects. The server still refuses ProjectService.create with permission.",
@@ -145,23 +145,55 @@ set("TR-AR-12", "mapped", C.run, "run.updated event", "\"<Step> stopped before d
 set("TR-AR-13", "mapped", C.run, "Try again (run.continue)", "\"<name> pressed Try again. The agent continues.\"; a new run starts and continues");
 
 // Setup
-for (const s of slack.states.filter((s) => s.id.startsWith("SU-")))
-  set(s.id, "missing", C.wizard, "—", "—", "D5", "The web wizard has different steps; rebuild after the model decision");
-set("SU-09", "partial", C.wizard + " → Details step", "Name field", "Inline name errors (required, format, duplicate)", "D5");
-set("SU-10", "partial", C.wizard + " → Details step", "Edit the name", "Inline name error", "D5");
-set("SU-11", "partial", C.wizard, "Create (button disabled while creating)", "Spinner on Create", "D5");
-set("SU-12", "partial", C.wizard, "Create again", "Error toast; the wizard keeps its data", "D5");
-set("SU-13", "partial", "Project page", "—", "Redirect to the new project; stage 1 starts", "D5");
-for (const t of slack.transitions.filter((t) => t.id.startsWith("TR-SU-")))
-  set(t.id, "missing", C.wizard, "—", "—", "D5", "Follows the rebuilt setup");
-set("TR-SU-01", "partial", "Create project (Home) → " + C.wizard, "Create project", "Only people with project.create see Create project and can open the wizard; the server refuses the rest", "D5", "The project.create guard is done (D7, #25); the setup steps follow the rebuilt setup (D5)");
-set("TR-SU-03", "partial", "Create project (Home) → " + C.wizard, "Create project", "Only people with project.create see Create project and can open the wizard; the server refuses the rest", "D5", "The project.create guard is done (D7, #25); the setup steps follow the rebuilt setup (D5)");
-set("TR-SU-20", "partial", C.wizard, "Enter an invalid name", "Inline name error", "D5");
-set("TR-SU-21", "partial", C.wizard, "Create", "Create disabled while creating", "D5");
-set("TR-SU-23", "partial", C.wizard, "—", "Error toast", "D5");
-set("TR-SU-26", "partial", C.wizard, "Create with a taken name", "Inline \"duplicate\" name error (Slack suggests a new name instead)", "D5");
-set("TR-SU-28", "mapped", C.wizard, "Cancel / leave the wizard", "Nothing is created (the wizard stores nothing before Create)");
-set("TR-SU-25", "mapped", C.wizard, "Cancel / leave the wizard", "Nothing is created");
+// Setup (D5, #23): the wizard follows Org Brain's five steps.
+const SU = {
+  "SU-00": ["Home page", "Create project", "Home's Create project starts a setup (the web has no menu card)"],
+  "SU-01": [C.wizard + " → Connections", "—", "\"Checking the connections…\" while GET /web/setup/connections runs"],
+  "SU-02": [C.wizard + " → Connections", "Check again", "The connection that is not ready is marked \"Not connected\"; \"Setup can't continue until both are connected…\"; Next is off"],
+  "SU-03": [C.wizard + " → Workflow", "Choose ISO/IEC 29110 workflow", "One workflow card; Next is off until it is chosen"],
+  "SU-04": [C.wizard + " → Terms of reference", "Paste the TOR, or Upload a file", "Text box and file button (one .md or .txt of at most 1 MB)"],
+  "SU-05": [C.wizard + " → Terms of reference", "Clear and give another, or Next", "The TOR's title, source (file name or pasted text), size and first lines"],
+  "SU-06": [C.wizard + " → Terms of reference", "Give another", "The reason: \"Only a .md or .txt file can be used.\", \"Upload one file only.\" or \"The TOR is over 1 MB.\""],
+  "SU-07": [C.wizard + " → Team and approvals", "Add member, Approvals, Done", "Each member with their job role, project role and \"Approves n of 10 steps\"; the starter can't be removed"],
+  "SU-08": [C.wizard + " → Approvals dialog", "Tick the steps; Save or Cancel", "Ten ticks; those the job role doesn't allow are off with the reason (\"PM only\", \"Not for developers\")"],
+  "SU-09": [C.wizard + " → Name and create", "Create project, Change name", "Workflow, TOR and team summary; the name suggested from the TOR's title"],
+  "SU-10": [C.wizard + " → Name and create", "Save the name, or Cancel", "Name field with its problem (required, over 80 characters, taken)"],
+  "SU-11": [C.wizard + " → Name and create", "—", "\"Creating the project and its repository…\""],
+  "SU-12": [C.wizard + " → Name and create", "Try again", "\"The project couldn't be created. Nothing was made; try again.\""],
+  "SU-13": ["Project page", "—", "\"<name> created\"; the project opens at its TOR step, which starts"],
+};
+for (const [id, [where, action, shows]] of Object.entries(SU)) set(id, "mapped", where, action, shows);
+const TRSU = {
+  "TR-SU-01": [C.wizard, "Create project (Home)", "Setup opens and checks the connections. Only people with project.create see Create project; the server refuses the rest (D7)"],
+  "TR-SU-02": ["Home page", "—", "Home shows Create project (the web's menu)"],
+  "TR-SU-03": [C.wizard, "Create project (Home)", "Setup opens and checks the connections (project.create required, D7)"],
+  "TR-SU-04": [C.wizard, "Next", "Both connected: Next goes to Workflow"],
+  "TR-SU-05": [C.wizard, "—", "GitHub or hosting not connected: the blocked note with Check again", undefined, "Slack also checks Slack and the knowledge connection; the web checks what web setup needs (GitHub and hosting)"],
+  "TR-SU-06": [C.wizard, "Check again", "Connections checked again"],
+  "TR-SU-07": [C.wizard, "Choose the workflow", "The card shows the choice"],
+  "TR-SU-08": [C.wizard, "Next with ISO chosen", "\"Workflow: ISO. It has 10 approval steps.\"; the TOR step follows"],
+  "TR-SU-09": [C.wizard, "Use this text, or upload one .md/.txt file", "TOR received: title, source and first lines"],
+  "TR-SU-10": [C.wizard, "Upload a refused file (not .md/.txt, several, over 1 MB)", "The reason; nothing is kept"],
+  "TR-SU-11": [C.wizard, "Clear and give another", "Back to the empty TOR step"],
+  "TR-SU-12": [C.wizard, "Next", "The TOR is used; the name will come from its title"],
+  "TR-SU-13": [C.wizard, "Approvals on a member", "The member's approvals dialog with role-limited ticks"],
+  "TR-SU-14": [C.wizard, "Tick or untick a step", "Dialog redrawn (nothing kept until Save)"],
+  "TR-SU-15": [C.wizard, "Save, or Add member", "The member listed with \"Approves n of 10 steps\"; the ticks go to Create as team[].approverFor"],
+  "TR-SU-16": [C.wizard, "Remove, or Cancel", "The member removed (not the starter), or the ticks unchanged"],
+  "TR-SU-17": [C.wizard, "Done", "Without anyone ticked for TOR: \"Someone must approve the first step (TOR)…\"; otherwise the name is suggested from the TOR (a taken name gets a number)"],
+  "TR-SU-18": [C.wizard, "Change name", "Name field"],
+  "TR-SU-19": [C.wizard, "Save a valid name, or Cancel", "The name shown"],
+  "TR-SU-20": [C.wizard, "Enter an invalid name", "The problem under the field; Save is off"],
+  "TR-SU-21": [C.wizard, "Create project", "Creating; POST /web/projects with one idempotency key for the setup"],
+  "TR-SU-22": [C.wizard, "—", "One private repository made; project.yaml, intake/tor-source.md and the register committed; the project opens at TOR"],
+  "TR-SU-23": [C.wizard, "—", "The failure note; Create becomes Try again"],
+  "TR-SU-24": [C.wizard, "Try again", "Same key, so the server returns the same project, never a second"],
+  "TR-SU-26": [C.wizard, "Create project with a name taken meanwhile", "\"… was taken while you were setting up, so nothing was created. It is now …\"; the server's free name is used"],
+  "TR-SU-27": [C.wizard, "—", "—", "D5", "A web setup lives in one browser until Create, so someone else can't continue it"],
+  "TR-SU-25": [C.wizard, "Cancel setup (every step)", "\"Setup cancelled. Nothing was created.\"; Home"],
+  "TR-SU-28": [C.wizard, "Cancel setup (every step)", "\"Setup cancelled. Nothing was created.\"; Home"],
+};
+for (const [id, [where, action, shows, tag, note]] of Object.entries(TRSU)) set(id, tag ? "partial" : "mapped", where, action, shows, tag, note);
 
 // Help and typed messages
 set("TR-HP-01", "mapped", "Home page and Waiting on You", "Open the app", "Projects, your role in each and what waits for you", undefined, "No /help on the web (D10): the facts are on the screens");
@@ -279,7 +311,7 @@ set("TR-UAT-11", "mapped", C.question, "Submit the answer", "Card shows the answ
 
 // Lifecycle
 set("PH-0", "mapped", "Home page", "—", "No projects yet; New project");
-set("PH-1", "partial", C.wizard, "—", "The wizard's steps", "D5");
+set("PH-1", "mapped", C.wizard, "—", "Setup's five steps: connections, workflow, TOR, team and approvals, name and create");
 for (const [code, ph] of Object.entries({ TOR: "PH-TOR", PLN: "PH-PLN", SRS: "PH-SRS", ARC: "PH-ARC", ISS: "PH-ISS", BLD: "PH-BLD", TST: "PH-TST", UAT: "PH-UAT", REL: "PH-REL", CLS: "PH-CLS" }))
   if (STEPS[code]) set(ph, STEPS[code].note ? "partial" : "mapped", `Stage tracker → ${STEPS[code].label}`, "—", "Active stage highlighted", STEPS[code].note ? "ISO-2" : undefined, STEPS[code].note);
   else set(ph, "missing", "Stage tracker", "—", "—", "D9", noStage());
@@ -293,7 +325,7 @@ for (const t of slack.transitions.filter((t) => t.id.startsWith("TR-L0-"))) {
     if (from && from.status !== "missing") set(t.id, "mapped", "Reject confirmation dialog", "Reject on the card", "Project Rejected; nothing merged; the project stops");
     else set(t.id, "missing", "Reject confirmation dialog", "Reject on the card", "Project stops", "D9", noStage());
   }
-  else if (t.to === "PH-1") set(t.id, "partial", C.wizard, "New project", "Wizard opens", "D5");
+  else if (t.to === "PH-1") set(t.id, "mapped", C.wizard, "Create project", "Setup opens");
   else if (t.to === "PH-X") set(t.id, "mapped", C.wizard, "Cancel / leave", "Nothing is created");
   else if (t.id === "TR-L0-13") set(t.id, "mapped", "Stage tracker", "Approve with open defects on the Testing card", "Build active again for a fix round, then Testing again (round 2)");
   else if (to && from && to.status !== "missing" && from.status !== "missing") set(t.id, "mapped", "Stage tracker", "Approve on the card", "The next stage becomes active");

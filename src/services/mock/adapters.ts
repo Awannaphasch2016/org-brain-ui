@@ -38,6 +38,7 @@ import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type M
 import { MAX_AUTO_FIXES, applyDecision, cardWaiting, checkRun, currentRun, decideElsewhere, haltProject, rejectProject, replaceCard, replyToAgent, retryRun } from "./engine";
 import { L, currentLang, localizeDeep, tx } from "./l10n";
 import { instantiateProject } from "./seed";
+import { TOR_MAX_BYTES, canApproveStep, freeName } from "@/domain/setup";
 import { replyFileProblem } from "@/lib/reply-files";
 
 /** Simulated network latency. Bilingual mock text is resolved to the selected UI language here. */
@@ -78,6 +79,24 @@ function orgCapabilities(db: MockDb): OrganizationCapability[] {
   if (!db.projectCreators || db.projectCreators.includes(me(db))) caps.push("project.create");
   if ((db.orgAdmins ?? ["u_nida"]).includes(me(db))) caps.push("org.manage");
   return caps;
+}
+
+function setupConnections(db: MockDb) {
+  return db.setupConnections ?? { github: "connected" as const, hosting: "connected" as const };
+}
+
+/** Setup's connection check (SU-01/02, mock test helper): marks GitHub or hosting as connected or missing. */
+export function setSetupConnection(kind: "github" | "hosting", connected: boolean) {
+  const db = getDb();
+  db.setupConnections = { ...setupConnections(db), [kind]: connected ? "connected" : "missing" };
+  flush();
+}
+
+/** The next setup Create fails once, with nothing made (SU-12; mock test helper). */
+export function failNextCreate() {
+  const db = getDb();
+  db.failNextCreate = true;
+  flush();
 }
 
 /** Turns the current user's `project.create` on or off (mock test helper, D7). Reload the page to see it. */
@@ -395,34 +414,71 @@ export function createMockServices(): WeWebPlusServices {
         const db = getDb();
         // TR-X-01: the server refuses whoever lacks project.create, whatever the UI shows.
         if (!orgCapabilities(db).includes("project.create")) throw new ServiceError("permission", "Your role can't start projects");
+        // TR-SU-24: Try again repeats the same key and gets the same project, never a second one.
+        const madeBefore = db.createKeys?.[input.idempotencyKey];
+        if (madeBefore && db.projects[madeBefore]) return latency({ ...db.projects[madeBefore], pendingForMe: 0 }, 300);
+        const connections = setupConnections(db);
+        if (connections.github !== "connected" || connections.hosting !== "connected")
+          throw new ServiceError("validation", "Setup's connections are not ready", { reason: "connections_missing" });
+        const name = input.name.trim();
         const fieldErrors: Record<string, string> = {};
-        if (!input.name.trim()) fieldErrors.name = "required";
-        if (!input.members.length) fieldErrors.members = "min_one";
-        const app = input.repositories.application;
-        const iso = input.repositories.isoDeliverables;
-        if (!app || !iso) fieldErrors.repositories = "required";
-        else if (iso.name !== `${app.name}${ISO_SUFFIX}`) fieldErrors.repositories = "naming";
+        if (!name) fieldErrors.name = "required";
+        else if (name.length > 80) fieldErrors.name = "too_long";
+        const torText = input.tor?.text ?? "";
+        if (!torText.trim()) fieldErrors.tor = "required";
+        else if (new Blob([torText]).size > TOR_MAX_BYTES) fieldErrors.tor = "file_size";
+        if (input.workflow !== "iso") fieldErrors.workflow = "unknown";
+        if (!input.team.some((m) => m.userId === me(db))) fieldErrors.team = "starter_missing";
+        for (const m of input.team) {
+          const user = db.users.find((u) => u.id === m.userId);
+          if (!user || !db.roles.some((r) => r.id === m.roleId)) fieldErrors.team = "unknown_member";
+          else if (m.approverFor.some((step) => !canApproveStep(user.jobRole, step))) fieldErrors.team = "approver_not_allowed";
+        }
         if (Object.keys(fieldErrors).length) throw new ServiceError("validation", "Invalid project", { fieldErrors });
-        const slug = input.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "project";
+        // TR-SU-17: someone must be able to approve the first step (TOR).
+        if (!input.team.some((m) => m.approverFor.includes("tor")))
+          throw new ServiceError("validation", "Nobody approves the first step", { reason: "no_first_step_approver" });
+        // TR-SU-26: the name was taken meanwhile: nothing is made; the server suggests a free name.
+        const taken = Object.values(db.projects).map((p) => p.name);
+        if (taken.some((n) => n.trim().toLowerCase() === name.toLowerCase()))
+          throw new ServiceError("conflict", "That name is taken", { reason: "name_taken", suggestedName: freeName(name, taken), fieldErrors: { name: "taken" } });
+        // SU-12: the mock's failNextCreate helper makes this one attempt fail, with nothing made.
+        if (db.failNextCreate) {
+          db.failNextCreate = false;
+          persist();
+          throw new ServiceError("unavailable", "Creating the project failed", { reason: "create_failed" });
+        }
+        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "project";
         const id = `prj_${slug}_${Math.random().toString(36).slice(2, 6)}`;
-        const map = new Map<string, string>();
-        input.inputs.forEach((n) => map.set(n.tempId, nextId("in")));
-        const nodes: Omit<MockInputNode, "projectId">[] = input.inputs.map((n) => ({
-          id: map.get(n.tempId)!,
-          parentId: n.parentTempId ? (map.get(n.parentTempId) ?? null) : null,
-          kind: n.kind,
-          name: n.name,
-          mimeType: n.mimeType,
-          size: n.size,
-          processing: n.kind === "file" ? "not_ready" : undefined,
-          readyAt: n.kind === "file" ? Date.now() + PROCESSING_MS : undefined,
-          editable: n.kind === "file" && n.text != null,
-          text: n.text ?? null,
-          binary: n.kind === "file" && n.text == null,
-          updatedAt: nowIso(),
-        }));
-        const created = instantiateProject(db, id, input, nodes);
+        // TR-SU-22: the server makes the project's one repository (project.yaml, intake/tor-source.md, the register).
+        const owner = db.github.login ?? db.organization.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        const repoName = freeName(slug, db.github.repositories.map((r) => r.name)).replace(/ /g, "-");
+        const repo = { id: `gh_${repoName}`, owner, name: repoName, fullName: `${owner}/${repoName}`, url: `https://github.com/${owner}/${repoName}`, private: true, empty: false, accessible: true };
+        db.github.repositories.push(repo);
+        const ref = { id: repo.id, owner, name: repoName, fullName: repo.fullName, url: repo.url, private: true };
+        const folderId = nextId("in");
+        const torName = input.tor.fileName?.trim() || "tor-source.md";
+        const nodes: Omit<MockInputNode, "projectId">[] = [
+          { id: folderId, parentId: null, kind: "folder", name: "intake", editable: false, text: null, binary: false, updatedAt: nowIso() },
+          {
+            id: nextId("in"),
+            parentId: folderId,
+            kind: "file",
+            name: torName,
+            mimeType: torName.endsWith(".txt") ? "text/plain" : "text/markdown",
+            size: new Blob([torText]).size,
+            processing: "not_ready",
+            readyAt: Date.now() + PROCESSING_MS,
+            editable: true,
+            text: torText,
+            binary: false,
+            updatedAt: nowIso(),
+          },
+        ];
+        const members = input.team.map((m) => ({ userId: m.userId, roleId: m.roleId, approverFor: [...m.approverFor] }));
+        const created = instantiateProject(db, id, { name, members, repositories: { application: ref, isoDeliverables: ref } }, nodes);
         created.lastAccessedAt = nowIso();
+        db.createKeys = { ...db.createKeys, [input.idempotencyKey]: id };
         emit({ type: "projects.changed" });
         persist();
         return latency({ ...created, pendingForMe: 0 }, 300);
@@ -472,6 +528,12 @@ export function createMockServices(): WeWebPlusServices {
       },
     },
 
+    setup: {
+      async checkConnections() {
+        guardOnline();
+        return latency({ ...setupConnections(getDb()) }, 700);
+      },
+    },
     membership: {
       async getSession() {
         guardOnline();

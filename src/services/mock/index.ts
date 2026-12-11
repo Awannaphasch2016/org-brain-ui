@@ -2,7 +2,7 @@
  * MOCK ONLY — entry point for the simulated backend.
  */
 import type { WeWebPlusServices } from "../contracts";
-import { createMockServices, setProjectCreate, simulateOutage } from "./adapters";
+import { createMockServices, failNextCreate, setProjectCreate, setSetupConnection, simulateOutage } from "./adapters";
 import { getDb, registerSeed, resetDb } from "./db";
 import { blockNextRecording, openDefectsOnNextTesting, failNextRevisionDelivery, skipNextIndependentReview, failNextChecks, failNextFinalization, forceRunState, raceNextDecision, replaceCard, simulateFailure, startEngine } from "./engine";
 import { createSeed } from "./seed";
@@ -32,6 +32,8 @@ export function initMockBackend(): WeWebPlusServices {
       //   __wewebplus.failNextRevisionDelivery(id)  the next Request revision does not reach the agent (ST-REV-01)
       //   __wewebplus.skipNextIndependentReview(id)  the next Build card is posted without the independent review (ST-BLD-08)
       //   __wewebplus.setProjectCreate(false)      the current user's role may not start projects (D7); reload to see it
+      //   __wewebplus.setSetupConnection(kind, ok)  setup's connection check: "github" or "hosting" connected (true) or missing (SU-02)
+      //   __wewebplus.failNextCreate()             the next setup Create fails once, with nothing made (SU-12)
       //   __wewebplus.services                     the mock service adapters (test scripting)
       (window as unknown as { __wewebplus: unknown }).__wewebplus = {
         reset: resetDb,
@@ -49,6 +51,8 @@ export function initMockBackend(): WeWebPlusServices {
         failNextRevisionDelivery,
         skipNextIndependentReview,
         setProjectCreate,
+        setSetupConnection,
+        failNextCreate,
         services,
       };
     }

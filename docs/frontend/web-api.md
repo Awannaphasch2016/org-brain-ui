@@ -238,22 +238,37 @@ data: {"state":"stalled","step":"srs","final":false}
 
 ## 6. Setup and Create
 
+The web setup follows Org Brain's five steps (#23): connections, workflow, TOR, team and approvals, then name and Create. It lives in the browser until Create, so the server sees two calls.
+
 ```ts
-// GET /web/setup/connections
+// GET /web/setup/connections (SU-01/02). Setup can't continue while either is "missing"; the page offers Check again.
 { github: "connected" | "missing"; hosting: "connected" | "missing" }
 
-// POST /web/projects
+// POST /web/projects (SU-11)
 {
-  name: string;
+  name: string;                 // suggested from the TOR's first heading; at most 80 characters
   workflow: "iso";
-  tor: { text: string } | { file: File };   // multipart when a file: one .md/.txt, 1 MB
-  team: { userId: string; approverFor: StepKey[] }[];
-  idempotencyKey: string;
+  tor: { text: string; fileName?: string };  // pasted text, or the text of one .md/.txt file (UTF-8, at most 1 MB)
+  team: { userId: string; roleId: string; approverFor: StepKey[] }[];   // includes the person who started setup
+  idempotencyKey: string;       // one per setup; Try again sends the same key
 }
-// response: 201 with the project as in GET /web/projects/:id
+// 201: the project as in GET /web/projects/:id. Its members carry approverFor; repositories.application and
+//      repositories.isoDeliverables are the same, the one repository the server made (project.yaml,
+//      intake/tor-source.md with the TOR unchanged, and the open-items register).
+// The same idempotencyKey again: 200 with the same project, never a second one (TR-SU-24).
 ```
 
-Refusals: `403` without `project.create`; `400` with `reason: "no_first_step_approver"` when nobody may approve TOR (Slack's rule).
+Refusals:
+
+- `403` without `project.create`.
+- `400` with `reason: "no_first_step_approver"` when nobody's `approverFor` includes `tor` (TR-SU-17).
+- `400` with `fieldErrors.team: "approver_not_allowed"` when a tick breaks the job-role rule: Closure is the PM's alone, and a Dev doesn't approve SRS (TR-SU-14). People without a job role are not limited.
+- `400` with `fieldErrors.tor` (`required`, `file_size`) or `fieldErrors.name` (`required`, `too_long`).
+- `400` with `reason: "connections_missing"` when a connection broke after the check.
+- `409` with `reason: "name_taken"` and `suggestedName` when the name was taken meanwhile; nothing is made, and the page shows the suggested name (TR-SU-26).
+- `503` (or any server error) when the repository or its files can't be made; the page offers Try again with the same key (SU-12).
+
+Each step's eligible reviewers come from `approverFor` (D6): a review card's `eligibleReviewerIds` lists the members whose `approverFor` includes that step.
 
 ## 7. Invitations (org-brain, issue #44)
 

@@ -331,10 +331,15 @@ function InviteCard() {
 function RepositoriesSection() {
   const { t } = useI18n();
   const { project } = useProject();
-  const repos = [
-    { label: t("settings.appRepo"), repo: project.repositories.application },
-    { label: t("settings.isoRepo"), repo: project.repositories.isoDeliverables },
-  ];
+  const { application, isoDeliverables } = project.repositories;
+  // Projects set up through Org Brain's setup have one repository (#23); older ones have two.
+  const repos =
+    application.id === isoDeliverables.id
+      ? [{ label: t("settings.oneRepo"), repo: application }]
+      : [
+          { label: t("settings.appRepo"), repo: application },
+          { label: t("settings.isoRepo"), repo: isoDeliverables },
+        ];
   return (
     <Card title={t("settings.repositories")} description={t("settings.reposHint")}>
       <ul className="space-y-3">
