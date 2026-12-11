@@ -22,6 +22,7 @@ import {
   type Reference,
   type ReviewDecisionKind,
   type StageKey,
+  type UserId,
   type UatScenario,
   type VerificationResult,
 } from "@/domain/types";
@@ -137,6 +138,13 @@ function status(db: MockDb, pid: ProjectId, stage: StageKey, text: string, refs:
 }
 
 /** Who may approve a step: members who review stages; for Closure only the PM (the mock's Project Lead role). */
+/** D6: who approves each step now (shown in Settings). */
+export function stageApprovers(db: MockDb, pid: ProjectId): Record<StageKey, UserId[]> {
+  return Object.fromEntries(
+    STAGE_KEYS.map((k) => [k, eligibleReviewers(db, pid, REVIEWS[k]?.approverRole, k)]),
+  ) as Record<StageKey, UserId[]>;
+}
+
 function eligibleReviewers(db: MockDb, pid: ProjectId, role?: string, stage?: StageKey) {
   const members = db.projects[pid].members;
   // Projects set up with per-member approval ticks (SU-08): the ticks decide who approves each step.
@@ -358,7 +366,7 @@ function createReview(db: MockDb, pid: ProjectId, st: EngineState) {
     featureIssues: spec.featureIssues ? structuredClone(spec.featureIssues) : undefined,
     defects,
     facts,
-    policy: db.projects[pid].approvalPolicy,
+    policy: db.projects[pid].stagePolicies?.[stage] ?? db.projects[pid].approvalPolicy,
     eligibleReviewerIds: eligibleReviewers(db, pid, spec.approverRole, stage),
     decisions: [],
     createdAt: nowIso(),

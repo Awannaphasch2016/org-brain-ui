@@ -40,9 +40,9 @@ const discrepancies = [
     action: "Done (#23) in the mock: SetupService.checkConnections (GET /web/setup/connections) and POST /web/projects { name, workflow, tor, team[].approverFor, idempotencyKey } (web-api.md §6). The project's Inputs are a read-only TOR view (ISO-4)." },
   { id: "D6", title: "Approvers are per project, not per step", ids: ["TR-X-04", "TR-X-05", "TR-X-07", "TR-X-14"],
     slack: "Each step has named approvers. The organization limits roles per step (Closure: PM only; Requirements (SRS): not Dev). Setup refuses Done while nobody may approve the first step.",
-    web: "Setup ticks the steps each member approves (#23), limited by job role, and those ticks decide each step's eligible reviewers. Settings can't change them yet, and the approval policy (all or any) is still per project.",
+    web: "Setup ticks the steps each member approves (#23), limited by job role, and those ticks decide each step's eligible reviewers. Settings → Approvals (#24) shows a steps × members grid with the same role-locked ticks and each step's policy (All or Any one); the Project Lead (project.manage) saves it, and a step that isn't done can't be left with nobody. A waiting card keeps its reviewers; changes apply from the next card.",
     proposal: "Review.eligibleReviewerIds and ReviewerContext.canDecide already let the server decide per step, so the card needs no change. Setup and Settings need a per-step approvers editor with role-locked ticks, and the policy moves per step.",
-    action: "Setup's part is done (#23): ProjectMember.approverFor decides each step's eligible reviewers. Next (#24): Settings edits the approvers, and the policy moves per step." },
+    action: "Done (#23, #24) in the mock: ProjectMember.approverFor decides each step's eligible reviewers; Project.stagePolicies holds each step's policy; PUT /web/projects/:id/approvals edits both (web-api.md §6)." },
   { id: "D7", title: "No project.create permission", ids: ["TR-SU-01", "TR-SU-03", "TR-X-01"],
     slack: "Only roles the organization allows (PM by default) may start or continue a setup.",
     web: "CurrentSession.capabilities carries project.create (and org.manage). Without project.create, Home replaces Create project with the reason (\"Your role can't start projects. Project managers can by default; ask an organization admin if you need to.\"), the sidebar hides its + button and /projects/new shows \"You can't start a project\" with Back to projects. The server still refuses ProjectService.create with permission.",
@@ -208,12 +208,12 @@ set("TR-TM-01", "mapped", C.composer, "Type a message, Enter", "While the agent 
 set("TR-X-01", "mapped", "Create project button (Home, sidebar) and /projects/new", "—", "Without project.create: Home shows \"Your role can't start projects. Project managers can by default; ask an organization admin if you need to.\" instead of the button; the sidebar hides its + button; /projects/new shows \"You can't start a project\" with Back to projects; the server refuses create with permission");
 set("TR-X-02", "server-only", "—", "—", "—", undefined, "No shared menu cards on the web: each person has their own screen");
 set("TR-X-03", "mapped", C.wizard, "Second click on Create", "Create disabled while creating; the server refuses a duplicate", undefined, "Server-side idempotency still needed");
-set("TR-X-04", "missing", C.wizard + " (Team step)", "Next", "Inline error: nobody may approve the first step", "D6");
-set("TR-X-05", "missing", C.wizard + " (Team step)", "—", "Locked tick with \"PM only\"", "D6");
+set("TR-X-04", "mapped", C.wizard + " (Team step) and Settings → Approvals", "Done / Save approvals", "\"Someone must approve the first step (TOR)…\" in setup; in Settings \"Nobody approves {steps}…\" and Save off; the server refuses (no_first_step_approver / no_approver)");
+set("TR-X-05", "mapped", C.wizard + " (Team step) and Settings → Approvals", "—", "Locked tick with \"PM only\" (Closure) or \"Not for developers\" (SRS); the server refuses (approver_not_allowed)");
 set("TR-X-06", "mapped", C.review, "—", "Approve disabled while checks run and hidden when one failed; the server refuses (not_ready)");
-set("TR-X-07", "mapped", C.review, "—", "Decision buttons not shown (canDecide false); the server refuses", "D6");
+set("TR-X-07", "mapped", C.review, "—", "Decision buttons not shown (canDecide false); the server refuses");
 set("TR-X-08", "mapped", C.review, "Double-click a decision", "Buttons disabled while sending; both presses send the same idempotency key, so the decision is recorded once");
-set("TR-X-14", "mapped", C.review, "—", "Decision buttons not shown for non-PMs (canDecide false)", "D6");
+set("TR-X-14", "mapped", C.review, "—", "Decision buttons not shown for non-PMs (canDecide false)");
 set("TR-X-16", "mapped", C.toast, "Decision on a decided or replaced card", "Refused (card_closed / card_replaced): \"This card is no longer open. Use the newest card.\" with \"Go to the newest card\"; nothing recorded");
 set("TR-X-17", "mapped", C.toast, "Decision on a card with no Org Brain record", "Refused (card_closed): \"This card is no longer open. Use the newest card.\"; nothing recorded", undefined, "Cards from before 9 Dec exist only in Slack; the web shows the same refusal if one is reached");
 set("TR-X-19", "mapped", C.review, "Approve", "Approve disabled with \"Open items due by this step: n\" and the items listed; the server refuses (not_ready)");

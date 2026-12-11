@@ -233,6 +233,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       get: (id) => call("GET", `/projects/${enc(id)}`),
       create: (input) => call("POST", "/web/projects", input),
       cancel: (id) => call("POST", `/projects/${enc(id)}/cancel`),
+      updateApprovals: (id, input) => call("PUT", `/web/projects/${enc(id)}/approvals`, input),
       recordAccess: (id) => call("POST", `/projects/${enc(id)}/access`),
       subscribeList: (listener) => sse("/events/projects", () => listener()),
     },

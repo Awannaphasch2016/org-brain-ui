@@ -81,7 +81,9 @@ export type Capability =
   /** Check now and Try again on the step's agent run: members who may reply in the thread (Slack thread.reply). */
   | "run.continue"
   /** Reply to the agent in the step's conversation, with files (D4): members who may reply in the thread (Slack thread.reply). */
-  | "run.reply";
+  | "run.reply"
+  /** Change who approves each step and each step's policy in Settings (D6, #24). Project Lead by default. */
+  | "project.manage";
 
 export interface ProjectAccess {
   projectId: ProjectId;
@@ -221,8 +223,19 @@ export interface ProjectSummary {
 export interface Project extends ProjectSummary {
   members: ProjectMember[];
   repositories: ProjectRepositories;
+  /** The default policy, for steps with none of their own. */
   approvalPolicy: ApprovalPolicy;
+  /** D6: each step's own policy (all or any), where it has one. */
+  stagePolicies?: Partial<Record<StageKey, ApprovalPolicy>>;
+  /** D6: who approves each step now, as the server decides it (per-member ticks, else roles). */
+  stageApprovers?: Partial<Record<StageKey, UserId[]>>;
   stages: StageState[];
+}
+
+/** Settings' approvals editor (D6, #24): every member's ticked steps and each step's policy. */
+export interface ApprovalsInput {
+  approvers: { userId: UserId; approverFor: StageKey[] }[];
+  policies: Partial<Record<StageKey, ApprovalPolicy>>;
 }
 
 /** The setup's team step: one member, their project role and the steps they approve. */

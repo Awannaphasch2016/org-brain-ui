@@ -29,6 +29,9 @@ export class ServiceError extends Error {
       files?: { name: string; reason: string }[];
       /** Setup (TR-SU-26): with reason name_taken, a free name the server suggests instead. */
       suggestedName?: string;
+      /** D6: the member whose ticks were refused, and the steps left with no approver. */
+      userId?: string;
+      stages?: string[];
     },
   ) {
     super(message);

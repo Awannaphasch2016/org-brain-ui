@@ -34,7 +34,7 @@ import {
 import type { DecisionOptions, Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError } from "../errors";
 import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode, type MockMessage, type MockQuestion, type MockReview, type MockRun } from "./db";
-import { MAX_AUTO_FIXES, applyDecision, cardWaiting, checkRun, currentRun, decideElsewhere, haltProject, rejectProject, replaceCard, replyToAgent, retryRun } from "./engine";
+import { MAX_AUTO_FIXES, applyDecision, stageApprovers, cardWaiting, checkRun, currentRun, decideElsewhere, haltProject, rejectProject, replaceCard, replyToAgent, retryRun } from "./engine";
 import { L, currentLang, localizeDeep, tx } from "./l10n";
 import { instantiateProject } from "./seed";
 import { TOR_MAX_BYTES, canApproveStep, freeName } from "@/domain/setup";
@@ -400,7 +400,35 @@ export function createMockServices(): WeWebPlusServices {
       async get(pid) {
         const db = getDb();
         const p = project(db, pid);
-        return latency({ ...p, pendingForMe: summary(db, p).pendingForMe });
+        return latency({ ...p, stageApprovers: stageApprovers(db, pid), pendingForMe: summary(db, p).pendingForMe });
+      },
+      async updateApprovals(pid, input) {
+        guardOnline();
+        const db = getDb();
+        require(db, pid, "project.manage");
+        const p = db.projects[pid];
+        // Every member gets an entry; each tick must be a step their job role may approve (TR-X-05).
+        const byUser = new Map(input.approvers.map((a) => [a.userId, a.approverFor]));
+        if (input.approvers.some((a) => !p.members.some((m) => m.userId === a.userId)))
+          throw new ServiceError("validation", "Unknown member", { fieldErrors: { approvers: "unknown_member" } });
+        for (const m of p.members) {
+          const steps = byUser.get(m.userId) ?? [];
+          const user = db.users.find((u) => u.id === m.userId);
+          if (steps.some((k) => !STAGE_KEYS.includes(k) || !canApproveStep(user?.jobRole, k)))
+            throw new ServiceError("validation", "Step not allowed for this job role", { fieldErrors: { approvers: "approver_not_allowed" }, userId: m.userId });
+        }
+        if (Object.entries(input.policies).some(([k, v]) => !STAGE_KEYS.includes(k as StageKey) || (v !== "all" && v !== "any")))
+          throw new ServiceError("validation", "Unknown policy", { fieldErrors: { policies: "invalid" } });
+        // TR-X-04: a step that isn't finished must keep at least one approver.
+        const open = p.stages.filter((s) => s.status !== "completed").map((s) => s.key);
+        const uncovered = open.filter((k) => !p.members.some((m) => (byUser.get(m.userId) ?? []).includes(k)));
+        if (uncovered.length) throw new ServiceError("validation", "A step has no approver", { reason: "no_approver", stages: uncovered });
+        for (const m of p.members) m.approverFor = STAGE_KEYS.filter((k) => (byUser.get(m.userId) ?? []).includes(k));
+        p.stagePolicies = { ...p.stagePolicies, ...input.policies };
+        p.updatedAt = nowIso();
+        emit({ type: "project.updated", projectId: pid });
+        persist();
+        return latency({ ...clone(p), stageApprovers: stageApprovers(db, pid), pendingForMe: summary(db, p).pendingForMe }, 250);
       },
       async create(input) {
         guardOnline();

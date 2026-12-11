@@ -18,6 +18,7 @@ const ALL: Capability[] = [
   "settings.view",
   "run.continue",
   "run.reply",
+  "project.manage",
 ];
 
 export const SAMPLE_PROJECT_ID = "prj_riverside";
