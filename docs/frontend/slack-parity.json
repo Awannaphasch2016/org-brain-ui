@@ -41,7 +41,7 @@
         "TR-L0-R01…R09"
       ],
       "slack": "Approve; Request revision (reason; the agent revises the same pull request and a new card follows); Reject (reason; the pull request is closed and the project stops at PH-R, with no way back). On the Project plan, Reject draft closes the pull request without stopping the project (ST-PLN-08).",
-      "web": "Approve; Request revision (reason required; the AI revises and a new round follows); Reject behind a confirmation dialog (reason required; \"Nothing will be merged, and there is no way back\"), after which the card and project show Rejected, the stage tracker stops and the conversation ends with \"Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged.\" The Project plan card has Reject draft (reason optional; the AI drafts the plan again in a new round) in place of Reject. Contract: ApprovalService.requestRevision, reject, rejectDraft; ReviewStatus revision_requested, draft_rejected, rejected; ProjectStatus rejected.",
+      "web": "Approve; Request revision (reason required; the AI revises and a new round follows); Reject behind a confirmation dialog (reason required; \"Nothing will be merged, and there is no way back\"), after which the card and project show Rejected, the stage tracker stops and the conversation ends with \"Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged.\" The Project plan card has Reject draft (reason required; the AI drafts the plan again in a new round) in place of Reject. Contract: ApprovalService.requestRevision, reject, rejectDraft; ReviewStatus revision_requested, draft_rejected, rejected; ProjectStatus rejected.",
       "proposal": "Rename the web's Reject to Request revision, keeping its behaviour. Add a separate Reject that ends the project, behind a confirmation dialog that says nothing will be merged and there is no way back. Contract: ApprovalService.requestRevision(reviewId, reason) and reject(reviewId, reason); ReviewStatus gains revision_requested; ProjectStatus gains rejected.",
       "action": "Done (#19)."
     },
@@ -161,7 +161,7 @@
         "TR-X-08"
       ],
       "slack": "A press on a card whose pull request moved replaces the card. A press on a decided, replaced or unknown card is refused with \"This card is no longer open… Use the newest card\". A repeated decision is recorded once.",
-      "web": "A decision on a card that is no longer open is refused with conflict reason card_closed (decided or closed) or card_replaced (a newer card replaced it), shown as \"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.\" with a \"Go to the newest card\" action (from newestCardId) that scrolls to the card and highlights it. A replaced card shows Superseded and \"Replaced by a newer card.\" with the same link (Review.replacedById). Every decision press sends one idempotency key (Idempotency-Key header and body); a repeated key returns the earlier result, so a double click is recorded once.",
+      "web": "A decision on a card that is no longer open is refused with conflict reason card_closed (decided or closed) or card_replaced (a newer card replaced it), shown as \"This card is no longer open. Use the newest card.\" with a \"Go to the newest card\" action (from newestCardId) that scrolls to the card and highlights it. A replaced card shows Superseded and \"Replaced by a newer card.\" with the same link (Review.replacedById). Every decision press sends one idempotency key (Idempotency-Key header and body); a repeated key returns the earlier result, so a double click is recorded once.",
       "proposal": "A conflict reason code (card_closed | card_replaced) with Slack's wording, a link that scrolls to the newest card, and an idempotency key on every decision.",
       "action": "Done (#26)."
     },
@@ -784,7 +784,7 @@
         "status": "mapped",
         "element": "Toast (sonner)",
         "interaction": "Any decision on a closed card",
-        "feedback": "\"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.\" with \"Go to the newest card\" (scrolls to it and highlights it); nothing recorded"
+        "feedback": "\"This card is no longer open. Use the newest card.\" with \"Go to the newest card\" (scrolls to it and highlights it); nothing recorded"
       }
     },
     {
@@ -1600,7 +1600,7 @@
       "web": {
         "status": "mapped",
         "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
-        "interaction": "Reject draft (reason optional)",
+        "interaction": "Reject draft (reason required)",
         "feedback": "Card Draft rejected; \"The AI will draft the plan again.\" and a new round",
         "reason": "Slack posts nothing here and doesn't restart the planner (suspected gap on the Slack side); the web does what the decision intends"
       }
@@ -2830,7 +2830,7 @@
         "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Click on a card whose pull request moved",
-        "feedback": "Refused (card_replaced): \"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.\" with \"Go to the newest card\"; the new card replaces it; nothing decided"
+        "feedback": "Refused (card_replaced): \"This card is no longer open. Use the newest card.\" with \"Go to the newest card\"; the new card replaces it; nothing decided"
       }
     },
     {
@@ -3066,7 +3066,7 @@
         "status": "mapped",
         "element": "Toast (sonner)",
         "interaction": "Decision on a decided or replaced card",
-        "feedback": "Refused (card_closed / card_replaced): \"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.\" with \"Go to the newest card\"; nothing recorded"
+        "feedback": "Refused (card_closed / card_replaced): \"This card is no longer open. Use the newest card.\" with \"Go to the newest card\"; nothing recorded"
       }
     },
     {
@@ -3081,7 +3081,7 @@
         "status": "mapped",
         "element": "Toast (sonner)",
         "interaction": "Decision on a card with no Org Brain record",
-        "feedback": "Refused (card_closed): \"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.\"; nothing recorded",
+        "feedback": "Refused (card_closed): \"This card is no longer open. Use the newest card.\"; nothing recorded",
         "reason": "Cards from before 9 Dec exist only in Slack; the web shows the same refusal if one is reached"
       }
     },
@@ -4643,7 +4643,7 @@
       "web": {
         "status": "mapped",
         "element": "Reject draft dialog",
-        "interaction": "Reject draft (reason optional)",
+        "interaction": "Reject draft (reason required)",
         "feedback": "Card Draft rejected; a new draft round follows",
         "reason": "Slack doesn't restart the planner (suspected gap); the web does"
       }
