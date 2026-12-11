@@ -93,6 +93,7 @@ export const en = {
     waiting_for_human: "Waiting for input",
     in_review: "In review",
     recording: "Recording the approval",
+    recordingBlocked: "Recording blocked",
     finalizing: "Closing the project",
     completed: "Complete",
     failed: "Failed",

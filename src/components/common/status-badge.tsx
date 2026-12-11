@@ -17,13 +17,15 @@ const STYLES: Record<ProjectStatus, { cls: string; Icon: typeof CircleDot; spin?
   rejected: { cls: "bg-danger-soft text-destructive border-destructive/20", Icon: XCircle },
 };
 
-export function StatusBadge({ status, className }: { status: ProjectStatus; className?: string }) {
+/** `blocked`: the step's approval cannot be recorded (recording_blocked, D11); only meaningful with status "recording". */
+export function StatusBadge({ status, blocked, className }: { status: ProjectStatus; blocked?: boolean; className?: string }) {
   const { t } = useI18n();
-  const s = STYLES[status];
+  const isBlocked = status === "recording" && blocked;
+  const s = isBlocked ? STYLES.failed : STYLES[status];
   return (
     <span className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium", s.cls, className)}>
       <s.Icon className={cn("size-3.5", s.spin && "animate-spin motion-reduce:animate-none")} aria-hidden />
-      {t(`status.${status}`)}
+      {isBlocked ? t("status.recordingBlocked") : t(`status.${status}`)}
     </span>
   );
 }

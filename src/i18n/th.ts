@@ -95,6 +95,7 @@ export const th: Dictionary = {
     waiting_for_human: "รอข้อมูลจากคุณ",
     in_review: "รอตรวจทาน",
     recording: "กำลังบันทึกผลการอนุมัติ",
+    recordingBlocked: "การบันทึกผลถูกระงับ",
     finalizing: "กำลังปิดโครงการ",
     completed: "เสร็จสมบูรณ์",
     failed: "ล้มเหลว",

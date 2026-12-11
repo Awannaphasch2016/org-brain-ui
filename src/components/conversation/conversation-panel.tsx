@@ -13,6 +13,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/common/states
 import { ConversationTimeline } from "./conversation-timeline";
 import { RunStatusLine, useCurrentRun } from "./run-status-line";
 import { ReplyComposer, replyState } from "./reply-composer";
+import { RecordingNotice } from "./recording-notice";
 
 export interface ConversationData {
   messages: Message[];
@@ -24,7 +25,7 @@ export function ConversationPanel() {
   const { t } = useI18n();
   const services = useServices();
   const ws = useWorkspace();
-  const { project } = useProject();
+  const { project, stages } = useProject();
   const searchParams = useSearchParams();
   const scroller = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
@@ -109,6 +110,7 @@ export function ConversationPanel() {
   const streaming = messages.some((m) => m.streaming);
   const currentStep = !ws.historical && project.currentStage === ws.stage;
   const working = currentStep && (project.status === "running" || project.status === "finalizing");
+  const recording = currentStep ? stages.find((s) => s.key === ws.stage)?.recording : undefined;
   const showRun = Boolean(currentStep && run && run.step === ws.stage && run.status !== "finished" && data);
 
   return (
@@ -129,7 +131,9 @@ export function ConversationPanel() {
               <ConversationTimeline messages={messages} data={data!} historical={ws.historical || project.currentStage !== ws.stage} focusTarget={focusTarget} />
             </>
           )}
-          {showRun && run ? (
+          {recording ? (
+            <RecordingNotice stage={ws.stage} recording={recording} />
+          ) : showRun && run ? (
             <RunStatusLine run={run} />
           ) : (working || streaming) && (
             <p className="flex items-center gap-2 pl-1 text-xs text-muted-foreground" role="status">
@@ -149,7 +153,7 @@ export function ConversationPanel() {
           {t("conversation.newMessages")}
         </button>
       )}
-      {currentStep && data && run !== undefined && <ReplyComposer state={replyState(run, data, ws.stage, streaming)} run={run} />}
+      {currentStep && !recording && data && run !== undefined && <ReplyComposer state={replyState(run, data, ws.stage, streaming)} run={run} />}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>

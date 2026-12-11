@@ -492,7 +492,8 @@ const DEFAULT_RECORDING_BLOCK = L(
 
 /** D11: after Approve the step stays active while Org Brain records the approval. */
 function beginRecording(db: MockDb, pid: ProjectId, st: EngineState, now: number) {
-  const blocked = typeof st.vars.blockNextRecording === "string" ? st.vars.blockNextRecording : undefined;
+  // A string, or a bilingual value from L() (typed as string but an object at runtime).
+  const blocked = st.vars.blockNextRecording ? (st.vars.blockNextRecording as string) : undefined;
   delete st.vars.blockNextRecording;
   st.wait = { type: "recording", until: now + RECORDING_MS, blocked };
   const stage = db.projects[pid].stages.find((s) => s.key === st.stage);
@@ -508,16 +509,8 @@ function checkRecording(db: MockDb, pid: ProjectId, st: EngineState, w: Extract<
   if (w.blocked) {
     if (!w.reported) {
       w.reported = true;
+      // The conversation shows this from stage.recording (RecordingNotice); no extra message.
       if (stage) stage.recording = { state: "blocked", since: nowIso(), reason: w.blocked };
-      postMessage(db, pid, st.stage, {
-        kind: "status",
-        author: { type: "system" },
-        content: LL((lang) =>
-          lang === "th"
-            ? `การบันทึกผลการอนุมัติถูกระงับ: ${tx(w.blocked!, "th")} ขั้นถัดไปจะไม่เริ่มจนกว่าจะบันทึกผลได้`
-            : `Recording the approval is blocked: ${tx(w.blocked!, "en")}. Nothing starts until the approval is recorded.`,
-        ),
-      });
       emitP({ type: "stage.updated", projectId: pid, stage: st.stage });
       touchProject(db, pid);
       persist();
