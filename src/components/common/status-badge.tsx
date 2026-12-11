@@ -13,6 +13,7 @@ const STYLES: Record<ProjectStatus, { cls: string; Icon: typeof CircleDot; spin?
   completed: { cls: "bg-success-soft text-success border-success/20", Icon: CheckCircle2 },
   failed: { cls: "bg-danger-soft text-destructive border-destructive/20", Icon: AlertTriangle },
   cancelled: { cls: "bg-muted text-muted-foreground border-border", Icon: XCircle },
+  rejected: { cls: "bg-danger-soft text-destructive border-destructive/20", Icon: XCircle },
 };
 
 export function StatusBadge({ status, className }: { status: ProjectStatus; className?: string }) {

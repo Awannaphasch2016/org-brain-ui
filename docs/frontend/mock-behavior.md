@@ -7,7 +7,7 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 | File | Role |
 |---|---|
 | `index.ts` | `initMockBackend()`: registers the seed, creates services, loads the DB, starts the engine, installs dev helpers |
-| `db.ts` | Single JSON document persisted in `localStorage["wewebplus.mock.v1"]`; throttled save (250 ms, flushed on `beforeunload`); cross-tab sync via the `storage` event (`db.reloaded`); in-process event emitter |
+| `db.ts` | Single JSON document persisted in `localStorage["wewebplus.mock.v1"]` (schema `version: 6`, which added `decisionKeys`; a stored DB with another version is replaced by a fresh seed); throttled save (250 ms, flushed on `beforeunload`); cross-tab sync via the `storage` event (`db.reloaded`); in-process event emitter |
 | `seed.ts` | Organization, users, roles, role→capability table, GitHub fixtures, the single sample project at Stage 1 |
 | `adapters.ts` | Service implementations (validation, permissions, capabilities, attention items, `STAGE_TABS`) |
 | `engine.ts`, `engine-types.ts` | Simulation engine: persisted step queue, waits, streaming, handlers |
@@ -39,7 +39,7 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 - **Streaming**: at least 16 characters per tick (extended to the next space), time-based so a throttled background tab catches up (target ≈ 16 chars per 60 ms since the stream started); `message.delta` per chunk, `message.updated` when complete; steps are spaced by 380 ms.
 - **Waits**:
   - `questions`: resumes when all questions are `answered`/`locked`, all their attachments are Ready, and a **3.5 s grace period** has elapsed; then all are set `locked` and the `then` handler runs.
-  - `review`: resumes when the review is no longer pending → approved (`complete_stage`, or `handoff.finalize` for the handoff review) or rejected (rejection protocol).
+  - `review`: while the card's checks run, finishes them one by one (all within **1.8 s**); then resumes when the review is no longer pending → approved (`complete_stage`, or `handoff.finalize` for the handoff review), revision requested (correction protocol, or the automatic fix after a failed check), draft rejected (a new draft round) or rejected (the adapter already stopped the project).
 - **Status derivation**: `in_review` while waiting on a review, `waiting_for_human` while waiting on questions, otherwise `running` (`finalizing`/terminal statuses are set explicitly).
 - **Simulated co-members.** Other members act only once they are the blocker, after a random **1–3 s**:
   - *Reviews*: after the signed-in user approves, every remaining eligible reviewer (e.g. Arthit) approves. Decisions carry `simulated: true` and the review card labels them "simulated reviewer".
@@ -82,7 +82,7 @@ Failure and escalation texts state "(Mock mode: no real notification was sent.)"
 
 Every project, including one created with *Create project*, replays this script: the mock does not read the content of a project's inputs. The wizard's *Inputs* step says so in mock mode. For any project other than the sample (engine flag `scriptMatchesInputs`, set only in the seed), Stage 1's first AI message does not summarize the inputs, and a status line says the conversation replays the Riverside Museum sample script.
 
-Answers marked ✓ are the AI's recommended answers (*Use suggested answer* fills them in). Each stage ends with a review: open every listed deliverable, then approve (Arthit's simulated approval arrives 1–3 s after yours).
+Answers marked ✓ are the AI's recommended answers (*Use suggested answer* fills them in). Each stage ends with a review: its checks run for about 2 s (Approve is off meanwhile), then approve (Arthit's simulated approval arrives 1–3 s after yours). Opening the deliverables is optional.
 
 ### Stage 1 — Project Intake / TOR
 1. AI reads the inputs (references to the input files).
@@ -103,18 +103,18 @@ Answers marked ✓ are the AI's recommended answers (*Use suggested answer* fill
 - Documents: Requirements Specification (FR-01…FR-08, NFR-01…), Traceability Record → review.
 
 ### Stage 4 — Architecture / Design
-- No questions. The AI writes the Software Design (architecture; screens Home, Exhibitions, Visit & Tickets, CMS · Exhibition editor; interaction notes), posts its verification (every screen maps to a requirement; consistent with the Requirements Specification) and the stage review. Changes go through *Revise* on the card (see "Rejecting a review"). No preview: the Preview tab starts at Implementation.
+- No questions. The AI writes the Software Design (architecture; screens Home, Exhibitions, Visit & Tickets, CMS · Exhibition editor; interaction notes), posts its verification (every screen maps to a requirement; consistent with the Requirements Specification) and the stage review. Changes go through *Request revision* on the card (see "Request revision, Reject draft and Reject"). No preview: the Preview tab starts at Implementation.
 
 ### Stage 5 — Implementation
 - Application source generated (Code tab, 12 files). Build 1 verified → Preview shows "Verified build build-1" with "A newer build is being verified"; build 2 replaces it. Documents: Software Component Record, Implementation Verification Results → review. No questions.
 
 ### Stage 6 — Testing / QA
-- *Exhibitions page performance* (LCP 2.9 s vs < 2.5 s): ✓ Optimize images and re-test (re-test 2.1 s) / Accept and record as a known deviation (review shows a warning and an unresolved issue).
+- *Exhibitions page performance* (LCP 2.9 s vs < 2.5 s): ✓ Optimize images and re-test (re-test 2.1 s) / Accept and record as a known deviation (review shows a warning and an open item).
 - Documents: Test Cases and Test Procedures, Test Report, Test Evidence Summary → review.
 
 ### Stage 7 — UAT
 - Scenarios run with evidence: UAT-01…06, 08 pass (UAT-05 passes after an in-run fix of Thai date formatting). UAT-07 (ticketing purchase on a third-party site) is **Not Tested**.
-- *UAT-07 cannot be executed*: ✓ Exclude from acceptance scope with the documented reason / Keep as Not Tested (adds an unresolved issue).
+- *UAT-07 cannot be executed*: ✓ Exclude from acceptance scope with the documented reason / Keep as Not Tested (adds an open item).
 - Document: Product Acceptance Record; the review's required deliverables include the seven evidence documents → acceptance review with the scenario table.
 
 ### Stage 8 — CI/CD Setup & Verification
@@ -124,8 +124,17 @@ Answers marked ✓ are the AI's recommended answers (*Use suggested answer* fill
 ### Stage 9 — Developer Handoff
 - Developer Handoff Record. "Nothing has been published yet." → *Final handoff approval* → *Approve handoff & publish* → Finalizing Handoff → Completed (or Fail, see helpers).
 
-### Rejecting a review (any stage)
-Reject with a reason. The AI restates it directly (no clarifying question) and posts **Intended correction** + **Correction plan** and asks *Approve correction plan* (yes/no; *No* → *Adjust correction plan* free text → new plan). On approval the stage documents get a new version (*Changed* badges). The mock cannot rewrite content: it only appends a "Revision for review round N" section recording the reviewer's feedback. Verification is re-run, and round N+1 is posted with *Changes since previous round*, which says "Revision note added (simulated): …", never that the correction was made.
+### Checks and open items
+- Each review's verification list is its set of mandatory checks. They start `running` and finish one by one within 1.8 s with their scripted outcome, so "Checks running (x of y)" is visible before Approve turns on.
+- No scripted check fails. The development helper `__wewebplus.failNextChecks(projectId)` (dev builds only) makes the first check of the next card fail: the card shows "A check failed: …" for 2.5 s, then goes back to the AI automatically (status line "A check failed: …. The card went back to the AI to fix it (attempt n of 2).") and a new round follows. After two automatic fixes in a stage, a failed check stays on the card and the reviewer decides.
+- The mock's open items (the accepted NFR-02 deviation in Testing, UAT-07 Not Tested in UAT) are recorded as due by Handoff and are not carried to later cards, so no scripted card is blocked by open items; the card still supports the `open_items` block.
+
+### Request revision, Reject draft and Reject
+Request revision with a reason. The AI restates it directly (no clarifying question) and posts **Intended correction** + **Correction plan** and asks *Approve correction plan* (yes/no; *No* → *Adjust correction plan* free text → new plan). On approval the stage documents get a new version (*Changed* badges). The mock cannot rewrite content: it only appends a "Revision for review round N" section recording the reviewer's feedback. Verification is re-run, and round N+1 is posted with *Changes since previous round*, which says "Revision note added (simulated): …", never that the correction was made.
+
+Reject draft (Planning card only, in place of Reject as in Slack; reason optional): the AI posts "<name> rejected the draft…. The AI will draft the plan again." and, without a correction-plan question, revises the plan documents and posts a new round.
+
+Reject (every card but the Planning card; reason required, after the confirmation dialog): the adapter closes the card as *Rejected*, stops the engine, closes open questions and pending cards, sets the project to `rejected` and posts the system line "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged." The project is read-only from then on.
 
 ## Dev-only console helpers
 
@@ -137,6 +146,13 @@ Installed on `window.__wewebplus` only when `NODE_ENV !== "production"` (i.e. `n
 | `__wewebplus.simulateFailure("prj_riverside")` | Exhausted-recovery failure: status `failed`, system message, questions closed, reviews superseded |
 | `__wewebplus.failNextFinalization("prj_riverside")` | Make the next handoff CI verification fail (call before approving the handoff) → Fail card + failure state |
 | `__wewebplus.simulateOutage(ms)` | Connection state `unavailable` for `ms` milliseconds → blocking connection screen; most service calls throw `unavailable` meanwhile |
+| `__wewebplus.replaceCard("prj_riverside")` | As when people add commits after a card was posted (Slack GT-09): the open card becomes *Superseded* with `replacedById`, and a new card for the same step (next round, checks running again, "This card replaces an earlier one: people added commits after it.") replaces it |
+| `__wewebplus.raceNextDecision("prj_riverside", kind)` | The next decision pressed on the project's open card arrives just after someone else changed it, and is refused. `"replaced"` (default): the card is replaced first → `conflict` `card_replaced` with `newestCardId`. `"decided"`: another eligible member decides it first (approves with policy `any`, otherwise requests a revision, flagged simulated) → `conflict` `card_closed` (with `newestCardId` only when another card is open). In a production build, set `engine.<projectId>.vars.raceNextDecision` in the stored DB instead |
+
+## Decisions: closed cards and idempotency (D8)
+
+- A decision on a card that is not `pending` is refused with `conflict`: reason `card_replaced` and `newestCardId` (the end of the `replacedById` chain) for a replaced card, otherwise `card_closed` with `newestCardId` set to the project's newest open card, if any.
+- Every decision records its idempotency key in `decisionKeys` with the result. A repeated key returns that result instead of deciding again; a key used for another card is refused with `validation`. Refused decisions record nothing.
 
 ## Multi-tab behaviour and caveats
 

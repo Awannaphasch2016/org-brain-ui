@@ -11,15 +11,15 @@
     },
     "counts": {
       "states": {
-        "mapped": 14,
-        "partial": 54,
-        "missing": 61
+        "mapped": 29,
+        "partial": 50,
+        "missing": 50
       },
       "transitions": {
-        "partial": 40,
-        "mapped": 46,
-        "missing": 115,
-        "server-only": 2
+        "partial": 32,
+        "mapped": 75,
+        "missing": 95,
+        "server-only": 1
       }
     }
   },
@@ -41,9 +41,9 @@
         "TR-L0-R01…R09"
       ],
       "slack": "Approve; Request revision (reason; the agent revises the same pull request and a new card follows); Reject (reason; the pull request is closed and the project stops at PH-R, with no way back). On the Project plan, Reject draft closes the pull request without stopping the project (ST-PLN-08).",
-      "web": "Approve and Reject only. The web's Reject (reason required) means \"send back\": the AI revises and a new review round starts. There is no terminal reject and no PH-R state.",
+      "web": "Approve; Request revision (reason required; the AI revises and a new round follows); Reject behind a confirmation dialog (reason required; \"Nothing will be merged, and there is no way back\"), after which the card and project show Rejected, the stage tracker stops and the conversation ends with \"Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged.\" The Project plan card has Reject draft (reason optional; the AI drafts the plan again in a new round) in place of Reject. Contract: ApprovalService.requestRevision, reject, rejectDraft; ReviewStatus revision_requested, draft_rejected, rejected; ProjectStatus rejected.",
       "proposal": "Rename the web's Reject to Request revision, keeping its behaviour. Add a separate Reject that ends the project, behind a confirmation dialog that says nothing will be merged and there is no way back. Contract: ApprovalService.requestRevision(reviewId, reason) and reject(reviewId, reason); ReviewStatus gains revision_requested; ProjectStatus gains rejected.",
-      "action": "Raise as its own UI/UX issue (UI, contract and Figma change)."
+      "action": "Done (#19)."
     },
     {
       "id": "D2",
@@ -57,9 +57,9 @@
         "TR-X-19"
       ],
       "slack": "Approve is disabled while the mandatory checks run (\"Checks running x of y\") and absent when one fails. A failed check sends the card back to the agent automatically, at most twice. The server refuses a forced Approve, and refuses Approve while open items are due by the gate (TR-X-19).",
-      "web": "Verification results are shown, but they don't gate Approve. Approve is gated on something Slack doesn't have: every required document has been opened.",
+      "web": "Approve is gated by the server-computed Review.approveBlockedBy: disabled with \"Checks running (x of y)\" while checks run; hidden with \"A check failed: <name>. The card goes back to the AI to fix it.\" when one fails (sent back automatically, at most twice per step); disabled with \"Open items due by this step: n\" and the items listed while open items are due. A forced Approve is refused (not_ready). The document-opened rule was dropped.",
       "proposal": "Gate Approve on the checks and on open items, as Slack does, through a server-computed ReviewerContext.approveBlockedBy (checks_running | checks_failed | open_items, each with details); today's Review.unresolvedIssues becomes the open-items list. Keep the document-opened rule only if the owner wants it on both channels; otherwise drop it, since parity means the same guards.",
-      "action": "Owner decided (10 Dec): drop the document-opened rule. Gate Approve on checks and open items."
+      "action": "Done (#20)."
     },
     {
       "id": "D3",
@@ -161,9 +161,9 @@
         "TR-X-08"
       ],
       "slack": "A press on a card whose pull request moved replaces the card. A press on a decided, replaced or unknown card is refused with \"This card is no longer open… Use the newest card\". A repeated decision is recorded once.",
-      "web": "A superseded review shows as superseded. A decision on a closed review fails with the generic conflict toast \"This conflicts with the current state\". Repeats aren't de-duplicated by key.",
+      "web": "A decision on a card that is no longer open is refused with conflict reason card_closed (decided or closed) or card_replaced (a newer card replaced it), shown as \"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.\" with a \"Go to the newest card\" action (from newestCardId) that scrolls to the card and highlights it. A replaced card shows Superseded and \"Replaced by a newer card.\" with the same link (Review.replacedById). Every decision press sends one idempotency key (Idempotency-Key header and body); a repeated key returns the earlier result, so a double click is recorded once.",
       "proposal": "A conflict reason code (card_closed | card_replaced) with Slack's wording, a link that scrolls to the newest card, and an idempotency key on every decision.",
-      "action": "Fix in the UI with the contract work."
+      "action": "Done (#26)."
     },
     {
       "id": "D9",
@@ -193,9 +193,9 @@
         "TR-HP-06"
       ],
       "slack": "/help answers privately with the step, who may continue or approve, and what happens next.",
-      "web": "No help command. Screens show the stage and the reviewers, but not \"You cannot approve this step. Who can: …\".",
+      "web": "No help command on the web (owner's decision). Every card that waits for a person says whether you can act and who can: \"You can approve this step.\" or \"You cannot approve this step. Who can: <names>.\" on review cards, \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\" on question cards. A completed project says \"Nothing is waiting for anyone. The project is complete.\"",
       "proposal": "No help command on the web. Put the same facts where they apply: a line on every card saying whether you can act and who can; and a \"nothing waits for anyone\" line on a completed project.",
-      "action": "Fix in the UI (copy and one line per card)."
+      "action": "Done (#28)."
     },
     {
       "id": "D11",
@@ -240,7 +240,7 @@
       "title": "Design step",
       "ids": [],
       "slack": "Architecture is a document; a change is Request revision on its card.",
-      "web": "Architecture / Design is a document reviewed on its card; Revise requests changes. The prototype, preview and design instructions were removed.",
+      "web": "Architecture / Design is a document reviewed on its card; Request revision asks for changes. The prototype, preview and design instructions were removed.",
       "proposal": "Follow Org Brain.",
       "action": "Done (#31)."
     },
@@ -423,11 +423,10 @@
       "id": "PH-R",
       "name": "Rejected at a gate",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Project page",
         "interaction": "—",
-        "feedback": "\"Rejected at <stage>. Nothing was merged.\" Project read-only",
-        "discrepancy": "D1"
+        "feedback": "Status Rejected; banner \"This project was rejected. Nothing was merged.\"; the closing line; the stage tracker stops; project read-only"
       }
     },
     {
@@ -597,12 +596,10 @@
       "id": "GT-01",
       "name": "Card: checks running",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Approve disabled with \"Checks running (x of y)\"",
-        "discrepancy": "D2",
-        "reason": "Checks don't gate Approve today"
+        "feedback": "Approve disabled with \"Checks running (x of y)\"; a spinner per running check"
       }
     },
     {
@@ -621,24 +618,20 @@
       "id": "GT-03",
       "name": "Card: checks failed",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "\"Checks failed\" in place of Approve",
-        "discrepancy": "D2",
-        "reason": "Failed checks don't block Approve today"
+        "feedback": "Approve hidden; \"A check failed: <name>. The card goes back to the AI to fix it.\""
       }
     },
     {
       "id": "GT-04",
       "name": "Card: writing a reason",
       "web": {
-        "status": "partial",
-        "element": "Reject dialog (review-card.tsx RejectDialog)",
-        "interaction": "Dialog with a required reason; Cancel",
-        "feedback": "Inline error when the reason is empty",
-        "discrepancy": "D1",
-        "reason": "One dialog serves both revision and reject today"
+        "status": "mapped",
+        "element": "Reason dialog (review-card.tsx DecisionDialog)",
+        "interaction": "Request revision or Reject dialog with a required reason; Cancel",
+        "feedback": "Inline error \"A reason is required.\" when the reason is empty"
       }
     },
     {
@@ -667,35 +660,30 @@
       "id": "GT-07",
       "name": "Card: revision requested",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Status badge Rejected with the reason; a new round follows",
-        "discrepancy": "D1",
-        "reason": "Called Rejected on the web"
+        "feedback": "Status badge Revision requested with the reason; a new round follows"
       }
     },
     {
       "id": "GT-08",
       "name": "Card: rejected",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Closed card: rejected, nothing merged",
-        "discrepancy": "D1",
-        "reason": "No terminal reject on the web"
+        "feedback": "Status badge Rejected with the reason and \"The pull request was closed; nothing was merged.\"; no buttons"
       }
     },
     {
       "id": "GT-09",
       "name": "Card: replaced (stale)",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Superseded badge on the old card; a new round card below",
-        "discrepancy": "D8"
+        "feedback": "New card below with \"This card replaces an earlier one: people added commits after it.\"; the old card shows Superseded and \"Replaced by a newer card.\" with \"Go to the newest card\""
       }
     },
     {
@@ -793,12 +781,10 @@
       "id": "GT-10",
       "name": "Card no longer open",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Toast (sonner)",
         "interaction": "Any decision on a closed card",
-        "feedback": "Generic conflict toast",
-        "discrepancy": "D8",
-        "reason": "Needs Slack's wording and a link to the newest card"
+        "feedback": "\"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.\" with \"Go to the newest card\" (scrolls to it and highlights it); nothing recorded"
       }
     },
     {
@@ -871,11 +857,10 @@
       "id": "ST-TOR-07",
       "name": "TOR rejected",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Rejected, nothing merged; the project stops",
-        "discrepancy": "D1"
+        "feedback": "Card Rejected; \"Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged.\"; the project stops"
       }
     },
     {
@@ -1014,11 +999,10 @@
       "id": "ST-SRS-07",
       "name": "Requirements (SRS) rejected",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Rejected, nothing merged; the project stops",
-        "discrepancy": "D1"
+        "feedback": "Card Rejected; \"Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged.\"; the project stops"
       }
     },
     {
@@ -1091,11 +1075,10 @@
       "id": "ST-ARC-07",
       "name": "Architecture rejected",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Rejected, nothing merged; the project stops",
-        "discrepancy": "D1"
+        "feedback": "Card Rejected; \"Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged.\"; the project stops"
       }
     },
     {
@@ -1252,11 +1235,10 @@
       "id": "ST-BLD-07",
       "name": "Build rejected",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Rejected, nothing merged; the project stops",
-        "discrepancy": "D1"
+        "feedback": "Card Rejected; \"Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged.\"; the project stops"
       }
     },
     {
@@ -1329,11 +1311,10 @@
       "id": "ST-TST-07",
       "name": "Testing rejected",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Rejected, nothing merged; the project stops",
-        "discrepancy": "D1"
+        "feedback": "Card Rejected; \"Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged.\"; the project stops"
       }
     },
     {
@@ -1406,11 +1387,10 @@
       "id": "ST-UAT-07",
       "name": "User acceptance (UAT) rejected",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Rejected, nothing merged; the project stops",
-        "discrepancy": "D1"
+        "feedback": "Card Rejected; \"Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged.\"; the project stops"
       }
     },
     {
@@ -1618,12 +1598,11 @@
       "id": "ST-PLN-08",
       "name": "Plan draft rejected",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
-        "interaction": "Reject draft with a reason",
-        "feedback": "Card closed; the planner makes a fresh draft",
-        "discrepancy": "D1",
-        "reason": "Slack posts nothing here (suspected gap on the Slack side)"
+        "interaction": "Reject draft (reason optional)",
+        "feedback": "Card Draft rejected; \"The AI will draft the plan again.\" and a new round",
+        "reason": "Slack posts nothing here and doesn't restart the planner (suspected gap on the Slack side); the web does what the decision intends"
       }
     },
     {
@@ -1958,11 +1937,10 @@
       "trigger": "Reject on the TOR card",
       "actor": "Approver of TOR",
       "web": {
-        "status": "missing",
-        "element": "Reject dialog (new)",
+        "status": "mapped",
+        "element": "Reject confirmation dialog",
         "interaction": "Reject on the card",
-        "feedback": "Project stops",
-        "discrepancy": "D1"
+        "feedback": "Project Rejected; nothing merged; the project stops"
       }
     },
     {
@@ -1973,11 +1951,10 @@
       "trigger": "Reject on the Requirements (SRS) card",
       "actor": "Approver of Requirements (SRS)",
       "web": {
-        "status": "missing",
-        "element": "Reject dialog (new)",
+        "status": "mapped",
+        "element": "Reject confirmation dialog",
         "interaction": "Reject on the card",
-        "feedback": "Project stops",
-        "discrepancy": "D1"
+        "feedback": "Project Rejected; nothing merged; the project stops"
       }
     },
     {
@@ -1988,11 +1965,10 @@
       "trigger": "Reject on the Architecture card",
       "actor": "Approver of Architecture",
       "web": {
-        "status": "missing",
-        "element": "Reject dialog (new)",
+        "status": "mapped",
+        "element": "Reject confirmation dialog",
         "interaction": "Reject on the card",
-        "feedback": "Project stops",
-        "discrepancy": "D1"
+        "feedback": "Project Rejected; nothing merged; the project stops"
       }
     },
     {
@@ -2004,10 +1980,11 @@
       "actor": "Approver of Feature-issue plan",
       "web": {
         "status": "missing",
-        "element": "Reject dialog (new)",
+        "element": "Reject confirmation dialog",
         "interaction": "Reject on the card",
         "feedback": "Project stops",
-        "discrepancy": "D9"
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
       }
     },
     {
@@ -2018,11 +1995,10 @@
       "trigger": "Reject on the Build card",
       "actor": "Approver of Build",
       "web": {
-        "status": "missing",
-        "element": "Reject dialog (new)",
+        "status": "mapped",
+        "element": "Reject confirmation dialog",
         "interaction": "Reject on the card",
-        "feedback": "Project stops",
-        "discrepancy": "D1"
+        "feedback": "Project Rejected; nothing merged; the project stops"
       }
     },
     {
@@ -2033,11 +2009,10 @@
       "trigger": "Reject on the Testing card",
       "actor": "Approver of Testing",
       "web": {
-        "status": "missing",
-        "element": "Reject dialog (new)",
+        "status": "mapped",
+        "element": "Reject confirmation dialog",
         "interaction": "Reject on the card",
-        "feedback": "Project stops",
-        "discrepancy": "D1"
+        "feedback": "Project Rejected; nothing merged; the project stops"
       }
     },
     {
@@ -2048,11 +2023,10 @@
       "trigger": "Reject on the User acceptance (UAT) card",
       "actor": "Approver of User acceptance (UAT)",
       "web": {
-        "status": "missing",
-        "element": "Reject dialog (new)",
+        "status": "mapped",
+        "element": "Reject confirmation dialog",
         "interaction": "Reject on the card",
-        "feedback": "Project stops",
-        "discrepancy": "D1"
+        "feedback": "Project Rejected; nothing merged; the project stops"
       }
     },
     {
@@ -2064,10 +2038,11 @@
       "actor": "Approver of Release",
       "web": {
         "status": "missing",
-        "element": "Reject dialog (new)",
+        "element": "Reject confirmation dialog",
         "interaction": "Reject on the card",
         "feedback": "Project stops",
-        "discrepancy": "D9"
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
       }
     },
     {
@@ -2079,10 +2054,11 @@
       "actor": "Approver of Closure",
       "web": {
         "status": "missing",
-        "element": "Reject dialog (new)",
+        "element": "Reject confirmation dialog",
         "interaction": "Reject on the card",
         "feedback": "Project stops",
-        "discrepancy": "D9"
+        "discrepancy": "D9",
+        "reason": "No web stage for this step (ISO-1, D9)"
       }
     },
     {
@@ -2731,11 +2707,10 @@
       "actor": "Phase watch",
       "effects": "Card redrawn with Approve",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "review.updated event",
-        "feedback": "Approve becomes enabled",
-        "discrepancy": "D2"
+        "feedback": "Checks pass; Approve becomes enabled"
       }
     },
     {
@@ -2747,11 +2722,10 @@
       "actor": "Phase watch",
       "effects": "Checks failed button",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "review.updated event",
-        "feedback": "\"Checks failed\"",
-        "discrepancy": "D2"
+        "feedback": "Approve hidden with \"A check failed: <name>\"; the card goes back to the AI automatically, at most twice"
       }
     },
     {
@@ -2763,11 +2737,10 @@
       "actor": "Approver",
       "effects": "Reason field",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Click Request revision or Reject",
-        "feedback": "Reason dialog opens",
-        "discrepancy": "D1"
+        "feedback": "Reason dialog opens (Reject: the confirmation dialog)"
       }
     },
     {
@@ -2824,11 +2797,10 @@
       "actor": "Approver",
       "effects": "Card closed: \"↩️ Closed. Revision requested by @X: “note” A new card follows when the agent has revised it.\"; decision recorded in gate_cards and on the pull request; channel line \"sent back for revision\"",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Reason dialog",
-        "interaction": "Submit reason",
-        "feedback": "Card closed with the reason; a new round follows",
-        "discrepancy": "D1"
+        "interaction": "Submit the reason (Request revision)",
+        "feedback": "Card Revision requested with the reason; a new round follows"
       }
     },
     {
@@ -2840,11 +2812,10 @@
       "actor": "Approver",
       "effects": "PR closed",
       "web": {
-        "status": "missing",
-        "element": "Reject dialog (new)",
-        "interaction": "Submit reason after confirming",
-        "feedback": "Project shows Rejected, nothing merged",
-        "discrepancy": "D1"
+        "status": "mapped",
+        "element": "Reject confirmation dialog",
+        "interaction": "Submit the reason (Reject and stop project)",
+        "feedback": "Card and project Rejected; nothing merged"
       }
     },
     {
@@ -2856,11 +2827,10 @@
       "actor": "Approver",
       "effects": "A new card replaces it; nothing decided",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Click on a card whose pull request moved",
-        "feedback": "Card replaced by a new round",
-        "discrepancy": "D8"
+        "feedback": "Refused (card_replaced): \"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.\" with \"Go to the newest card\"; the new card replaces it; nothing decided"
       }
     },
     {
@@ -2872,11 +2842,11 @@
       "actor": "Member",
       "effects": "Private answer: organization, role, workflows, how to start",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Home page and Waiting on You",
         "interaction": "Open the app",
-        "feedback": "Projects and what waits for you",
-        "discrepancy": "D10"
+        "feedback": "Projects, your role in each and what waits for you",
+        "reason": "No /help on the web (D10): the facts are on the screens"
       }
     },
     {
@@ -2888,11 +2858,11 @@
       "actor": "Member",
       "effects": "Private answer naming the step and who may continue",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
         "interaction": "—",
-        "feedback": "\"Who may continue\" line on the setup step",
-        "discrepancy": "D10"
+        "feedback": "The step is shown in the wizard; only the person who started it continues it",
+        "reason": "No /help on the web (D10). The wizard stores nothing before Create, so nobody else can continue it (D5)"
       }
     },
     {
@@ -2984,11 +2954,10 @@
       "actor": "Approver",
       "effects": "Only the explaining button; the server also refuses",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Approve not offered until checks pass; the server refuses",
-        "discrepancy": "D2"
+        "feedback": "Approve disabled while checks run and hidden when one failed; the server refuses (not_ready)"
       }
     },
     {
@@ -3017,11 +2986,10 @@
       "actor": "Approver",
       "effects": "Replay: one decision, one notice",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Double-click a decision",
-        "feedback": "Buttons disabled while sending; no idempotency key",
-        "discrepancy": "D8"
+        "feedback": "Buttons disabled while sending; both presses send the same idempotency key, so the decision is recorded once"
       }
     },
     {
@@ -3095,11 +3063,10 @@
       "actor": "Anyone",
       "effects": "Refused privately; nothing recorded (#394)",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Toast (sonner)",
-        "interaction": "Decision on a closed card",
-        "feedback": "Generic conflict toast",
-        "discrepancy": "D8"
+        "interaction": "Decision on a decided or replaced card",
+        "feedback": "Refused (card_closed / card_replaced): \"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.\" with \"Go to the newest card\"; nothing recorded"
       }
     },
     {
@@ -3111,11 +3078,11 @@
       "actor": "Anyone",
       "effects": "Refused privately; nothing recorded (#394)",
       "web": {
-        "status": "server-only",
-        "element": "—",
-        "interaction": "—",
-        "feedback": "—",
-        "reason": "Cards from before 9 Dec exist only in Slack"
+        "status": "mapped",
+        "element": "Toast (sonner)",
+        "interaction": "Decision on a card with no Org Brain record",
+        "feedback": "Refused (card_closed): \"This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.\"; nothing recorded",
+        "reason": "Cards from before 9 Dec exist only in Slack; the web shows the same refusal if one is reached"
       }
     },
     {
@@ -3210,7 +3177,7 @@
       "web": {
         "status": "partial",
         "element": "Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
-        "interaction": "Request revision (today: Reject) with a reason",
+        "interaction": "Request revision with a reason",
         "feedback": "Card closed with the reason",
         "discrepancy": "D1"
       }
@@ -3270,11 +3237,10 @@
       "actor": "Approver of TOR",
       "effects": "Signed decision comment; pull request closed; nothing merged; the project stops",
       "web": {
-        "status": "missing",
-        "element": "Stage Intake (/projects/:id/stages/intake) → Reject dialog (new)",
+        "status": "mapped",
+        "element": "Stage Intake (/projects/:id/stages/intake) → Reject confirmation dialog",
         "interaction": "Reject with a reason, after confirming",
-        "feedback": "Project stops; nothing merged",
-        "discrepancy": "D1"
+        "feedback": "Project stops; nothing merged"
       }
     },
     {
@@ -3353,7 +3319,7 @@
       "web": {
         "status": "partial",
         "element": "Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
-        "interaction": "Request revision (today: Reject) with a reason",
+        "interaction": "Request revision with a reason",
         "feedback": "Card closed with the reason",
         "discrepancy": "D1"
       }
@@ -3480,7 +3446,7 @@
       "web": {
         "status": "partial",
         "element": "Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
-        "interaction": "Request revision (today: Reject) with a reason",
+        "interaction": "Request revision with a reason",
         "feedback": "Card closed with the reason",
         "discrepancy": "D1"
       }
@@ -3540,11 +3506,10 @@
       "actor": "Approver of Requirements (SRS)",
       "effects": "Signed decision comment; pull request closed; nothing merged; the project stops",
       "web": {
-        "status": "missing",
-        "element": "Stage Requirements (/projects/:id/stages/requirements) → Reject dialog (new)",
+        "status": "mapped",
+        "element": "Stage Requirements (/projects/:id/stages/requirements) → Reject confirmation dialog",
         "interaction": "Reject with a reason, after confirming",
-        "feedback": "Project stops; nothing merged",
-        "discrepancy": "D1"
+        "feedback": "Project stops; nothing merged"
       }
     },
     {
@@ -3623,7 +3588,7 @@
       "web": {
         "status": "partial",
         "element": "Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
-        "interaction": "Request revision (today: Reject) with a reason",
+        "interaction": "Request revision with a reason",
         "feedback": "Card closed with the reason",
         "discrepancy": "D1"
       }
@@ -3683,11 +3648,10 @@
       "actor": "Approver of Architecture",
       "effects": "Signed decision comment; pull request closed; nothing merged; the project stops",
       "web": {
-        "status": "missing",
-        "element": "Stage Architecture / Design (/projects/:id/stages/design) → Reject dialog (new)",
+        "status": "mapped",
+        "element": "Stage Architecture / Design (/projects/:id/stages/design) → Reject confirmation dialog",
         "interaction": "Reject with a reason, after confirming",
-        "feedback": "Project stops; nothing merged",
-        "discrepancy": "D1"
+        "feedback": "Project stops; nothing merged"
       }
     },
     {
@@ -3921,7 +3885,7 @@
       "web": {
         "status": "partial",
         "element": "Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
-        "interaction": "Request revision (today: Reject) with a reason",
+        "interaction": "Request revision with a reason",
         "feedback": "Card closed with the reason",
         "discrepancy": "D1"
       }
@@ -3981,11 +3945,10 @@
       "actor": "Approver of Build",
       "effects": "Signed decision comment; pull request closed; nothing merged; the project stops",
       "web": {
-        "status": "missing",
-        "element": "Stage Implementation (/projects/:id/stages/implementation) → Reject dialog (new)",
+        "status": "mapped",
+        "element": "Stage Implementation (/projects/:id/stages/implementation) → Reject confirmation dialog",
         "interaction": "Reject with a reason, after confirming",
-        "feedback": "Project stops; nothing merged",
-        "discrepancy": "D1"
+        "feedback": "Project stops; nothing merged"
       }
     },
     {
@@ -4064,7 +4027,7 @@
       "web": {
         "status": "partial",
         "element": "Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
-        "interaction": "Request revision (today: Reject) with a reason",
+        "interaction": "Request revision with a reason",
         "feedback": "Card closed with the reason",
         "discrepancy": "D1"
       }
@@ -4124,11 +4087,10 @@
       "actor": "Approver of Testing",
       "effects": "Signed decision comment; pull request closed; nothing merged; the project stops",
       "web": {
-        "status": "missing",
-        "element": "Stage Testing (/projects/:id/stages/testing) → Reject dialog (new)",
+        "status": "mapped",
+        "element": "Stage Testing (/projects/:id/stages/testing) → Reject confirmation dialog",
         "interaction": "Reject with a reason, after confirming",
-        "feedback": "Project stops; nothing merged",
-        "discrepancy": "D1"
+        "feedback": "Project stops; nothing merged"
       }
     },
     {
@@ -4207,7 +4169,7 @@
       "web": {
         "status": "partial",
         "element": "Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx)",
-        "interaction": "Request revision (today: Reject) with a reason",
+        "interaction": "Request revision with a reason",
         "feedback": "Card closed with the reason",
         "discrepancy": "D1"
       }
@@ -4267,11 +4229,10 @@
       "actor": "Approver of User acceptance (UAT)",
       "effects": "Signed decision comment; pull request closed; nothing merged; the project stops",
       "web": {
-        "status": "missing",
-        "element": "Stage UAT (/projects/:id/stages/uat) → Reject dialog (new)",
+        "status": "mapped",
+        "element": "Stage UAT (/projects/:id/stages/uat) → Reject confirmation dialog",
         "interaction": "Reject with a reason, after confirming",
-        "feedback": "Project stops; nothing merged",
-        "discrepancy": "D1"
+        "feedback": "Project stops; nothing merged"
       }
     },
     {
@@ -4680,11 +4641,11 @@
       "actor": "Approver of Project plan",
       "effects": "Decision comment; pull request closed; the planner is expected to make a fresh attempt (not triggered: suspected gap)",
       "web": {
-        "status": "missing",
-        "element": "Reject draft dialog (new)",
-        "interaction": "Reject draft with a reason",
-        "feedback": "Card closed; a new draft follows",
-        "discrepancy": "D1"
+        "status": "mapped",
+        "element": "Reject draft dialog",
+        "interaction": "Reject draft (reason optional)",
+        "feedback": "Card Draft rejected; a new draft round follows",
+        "reason": "Slack doesn't restart the planner (suspected gap); the web does"
       }
     },
     {
@@ -4899,11 +4860,11 @@
       "actor": "Member",
       "effects": "Private help: \"ISO workflow · step k of 10: <Step> · waiting for approval\", what the step makes, whether the person may approve (\"You are an approver of this step\" or \"Who can: @…\"), and what happens after Approve",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Reviewer list on the card; missing \"You cannot approve this step. Who can: …\"",
-        "discrepancy": "D10"
+        "feedback": "\"You can approve this step.\" or \"You cannot approve this step. Who can: <names>.\" on the card; the stage tracker shows the step",
+        "reason": "No /help on the web (D10)"
       }
     },
     {
@@ -4915,11 +4876,11 @@
       "actor": "Member",
       "effects": "Private help: the step, \"karant.ai is working\" or \"the run may have stopped\", and what to do",
       "web": {
-        "status": "partial",
-        "element": "Conversation timeline → agent-run status line (new)",
+        "status": "mapped",
+        "element": "Conversation timeline and stage tracker",
         "interaction": "—",
-        "feedback": "Stage tracker shows the step",
-        "discrepancy": "D10"
+        "feedback": "The stage tracker shows the step; \"AI is working…\" under the conversation; question cards say \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\"",
+        "reason": "No /help on the web (D10). \"May have stopped\" follows D3"
       }
     },
     {
@@ -4931,11 +4892,11 @@
       "actor": "Member",
       "effects": "\"ISO workflow. Every step is approved; the project is complete. Nothing waits for anyone.\"",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Project page (completed)",
         "interaction": "—",
-        "feedback": "\"Every step is approved; nothing waits for anyone\"",
-        "discrepancy": "D10"
+        "feedback": "Banner: \"Nothing is waiting for anyone. The project is complete.\"",
+        "reason": "No /help on the web (D10)"
       }
     },
     {
@@ -4979,11 +4940,10 @@
       "actor": "Approver",
       "effects": "Refused: \"Gate did not record the approval: open items due by the <stage> gate are not resolved: … Answer them in this thread…\"",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "Approve",
-        "feedback": "Approve not offered while open items are due, with the items listed",
-        "discrepancy": "D2"
+        "feedback": "Approve disabled with \"Open items due by this step: n\" and the items listed; the server refuses (not_ready)"
       }
     },
     {

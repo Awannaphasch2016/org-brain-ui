@@ -92,9 +92,10 @@ export function createSeed(): MockDb {
   });
 
   const db: MockDb = {
-    version: 3,
-    organization: { id: "org_main", name: "Siam Digital Studio" },
+    version: 6,
+    organization: { id: "org_main", name: "Siam Digital Studio", hasSlack: true },
     currentUserId: "u_nida",
+    orgAdmins: ["u_nida"],
     users: [
       { id: "u_nida", name: "Nida Srisuk", email: "nida@siamdigital.example", initials: "NS" },
       { id: "u_arthit", name: "Arthit Wongsa", email: "arthit@siamdigital.example", initials: "AW" },
@@ -119,7 +120,6 @@ export function createSeed(): MockDb {
     questions: {},
     drafts: {},
     reviews: {},
-    reviewOpens: {},
     documents: {},
     deliverableFolders: {},
     inputs: {},
@@ -138,6 +138,7 @@ export function createSeed(): MockDb {
     code: {},
     handoff: {},
     engine: {},
+    decisionKeys: {},
     seq: 100,
   };
 

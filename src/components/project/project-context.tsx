@@ -42,7 +42,7 @@ export function ProjectProvider({ projectId, children }: { projectId: string; ch
   const value: ProjectContextValue = {
     ...data,
     can: (c) => data.access.capabilities.includes(c),
-    readOnly: ["completed", "cancelled"].includes(data.project.status),
+    readOnly: ["completed", "cancelled", "rejected"].includes(data.project.status),
   };
   return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>;
 }

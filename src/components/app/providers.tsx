@@ -4,7 +4,6 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { ServicesProvider } from "@/services/provider";
 import { I18nProvider } from "@/i18n";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { Toaster } from "@/components/ui/sonner";
 import { ConnectionGate } from "./connection-gate";
 import { SessionProvider } from "./session";
 import { AppSkeleton } from "./app-skeleton";
@@ -27,7 +26,6 @@ export function Providers({ children }: { children: ReactNode }) {
           <ConnectionGate>
             <SessionProvider fallback={<AppSkeleton />}>{children}</SessionProvider>
           </ConnectionGate>
-          <Toaster position="bottom-right" />
         </TooltipProvider>
       </I18nProvider>
     </ServicesProvider>

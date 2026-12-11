@@ -6,7 +6,7 @@ All feature components are client components that obtain services via `useServic
 
 | Component | Responsibility | Key props |
 |---|---|---|
-| `Providers` (`providers.tsx`) | Client-only root (renders `AppSkeleton` until mounted). Order: `ServicesProvider` → `I18nProvider` → `TooltipProvider` → `ConnectionGate` → `SessionProvider`; `Toaster` bottom-right | `children` |
+| `Providers` (`providers.tsx`) | Client-only root (renders `AppSkeleton` until mounted). Order: `ServicesProvider` → `I18nProvider` → `TooltipProvider` → `ConnectionGate` → `SessionProvider`. The `Toaster` (bottom-right) is in the root layout, so a toast survives navigating from `/invite` into the app | `children` |
 | `SessionProvider` / `useSession()` (`session.tsx`) | Loads session, organization users and roles once; exposes `userById`, `roleById` | `fallback` |
 | `ConnectionGate` | Blocking outage overlay; keeps children mounted and `inert` | `children` |
 | `TopBar`, `Logo` | Brand, Home, Waiting on You with unanswered count, mock badge, language menu, account menu (user + organization) | — |
@@ -38,9 +38,9 @@ All feature components are client components that obtain services via `useServic
 | `ConversationPanel` | Loads messages, questions and reviews for the stage; live updates; stick-to-bottom; deep-link focus (`?question=`/`?review=`); live-region announcements; read-only hint | — |
 | `MessageItem` | Renders one message by `kind` | `message`, `data: ConversationData` |
 | `QuestionGroup` | Single card or titled group of questions | `ids`, `data`, `title?` |
-| `QuestionCard` | Answer form by type, suggestion, explanation, attachments, drafts, edit-during-grace, status pill | `question`, `nested?` |
-| `ReviewCard` | Review content, opened-deliverable tracking, UAT table, verification, reviewers & decisions, approve/reject | `review` |
-| `RejectDialog` (internal) | Required reason | `reviewId` |
+| `QuestionCard` | Answer form by type, suggestion, explanation, attachments, drafts, edit-during-grace, status pill; while open, the who-can line "You can answer this question." / "You cannot answer this question. Who can: <names>." (D10) | `question`, `nested?` |
+| `ReviewCard` | Review content, deliverable links, UAT table, checks, open items, reviewers & decisions; Approve gated by `approveBlockedBy`; Request revision, Reject draft (Planning only), Reject; while pending, the who-can line "You can approve this step." / "You cannot approve this step. Who can: <names>." (D10); one idempotency key per decision; closed-card toast with *Go to the newest card* and, on a superseded card, "Replaced by a newer card." (D8). Exports `useGoToCard()` (scroll to a card and highlight it, or open its stage) | `review` |
+| `DecisionDialog` (internal) | Reason dialog for Request revision (required), Reject draft (optional) and Reject (required, terminal confirmation) | `mode`, `reviewId` |
 | `FinalizationCard` | Finalizing / Completed / Fail status with repos, commit, CI link | `message` |
 | `ReferenceChip`, `ReferenceList` | Clickable references by kind | `reference` / `references` |
 
@@ -59,7 +59,7 @@ All feature components are client components that obtain services via `useServic
 
 | Component | Responsibility | Key props |
 |---|---|---|
-| `DocumentPage` | ISO document view/edit; records "opened" for reviews; read-only reasons; version conflict; download | `documentId` |
+| `DocumentPage` | ISO document view/edit; read-only reasons; version conflict; download | `documentId` |
 | `InputFilePage` | Input view/edit (text), extracted-text view for binaries, replace, download | `nodeId` |
 | `ViewerShell` | Full-width frame with *Back to workspace* (`?from=`), title, meta, actions, notice | `title`, `meta?`, `actions?`, `notice?` |
 | `TextEditor` | Source textarea with live Markdown preview (split) or plain editor | `value`, `onChange`, `markdown`, `label` |
@@ -81,7 +81,8 @@ All feature components are client components that obtain services via `useServic
 | `HomePage` | `home/home-page.tsx` | Project cards |
 | `WaitingPage`, `attentionHref(item)` | `waiting/waiting-page.tsx` | Attention inbox; deep-link builder |
 | `CreateProjectWizard` | `create/create-project-wizard.tsx` | Details, Members, Repos (`ReposStep`, `RepoPicker`), Inputs (`InputsStep`), Review folders (`OrganizeStep`) |
-| `SettingsPage` | `settings/settings-page.tsx` | General (+ cancel), Members, Repositories |
+| `SettingsPage` | `settings/settings-page.tsx` | General (+ cancel), Members, Repositories. Members adds `InviteCard` for `org.manage`: invitation link with optional job role (read-only field, Copy, "Expires <date>") and, if `organization.hasSlack`, "Send sign-in links to Slack members" with the sent/skipped result |
+| `InvitePage` | `invite/invite-page.tsx` | `/invite/:token`; own `ServicesProvider` + `I18nProvider` (no session: the person may not have joined yet); Clerk `useAuth` decides signed-out vs. Accept form |
 
 ## Common — `src/components/common`
 

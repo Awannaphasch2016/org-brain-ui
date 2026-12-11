@@ -7,9 +7,10 @@
  * components never import this file directly; select it with
  * NEXT_PUBLIC_WEWEBPLUS_ADAPTER=http.
  */
-import type { ConnectionState, ConversationEvent } from "@/domain/types";
-import type { Locale, WeWebPlusServices } from "../contracts";
+import type { ConnectionState, ConversationEvent, ProjectId, Review, ReviewId } from "@/domain/types";
+import type { DecisionOptions, Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError, type ServiceErrorCode } from "../errors";
+import { newIdempotencyKey } from "../idempotency";
 
 const STATUS_TO_CODE: Record<number, ServiceErrorCode> = {
   400: "validation",
@@ -20,6 +21,20 @@ const STATUS_TO_CODE: Record<number, ServiceErrorCode> = {
   409: "conflict",
   503: "unavailable",
 };
+
+/** The signed-in user's Clerk session token, sent to Org Brain as `Authorization: Bearer`. */
+async function authorization(): Promise<Record<string, string>> {
+  if (typeof window === "undefined") return {};
+  const clerk = (window as unknown as { Clerk?: { session?: { getToken(): Promise<string | null> } | null } }).Clerk;
+  const token = await clerk?.session?.getToken().catch(() => null);
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+/** Web decision actions (docs/frontend/web-api.md §3). */
+type DecisionAction = "approve" | "revise" | "reject" | "reject-draft";
+
+/** Error body: `{ error: { code, message, reason?, fieldErrors?, newestCardId? } }` (older endpoints send the fields flat). */
+type ErrorBody = { message?: string; reason?: string; fieldErrors?: Record<string, string>; conflictId?: string; newestCardId?: string };
 
 export function createHttpServices(baseUrl: string): WeWebPlusServices {
   let connection: ConnectionState = "online";
@@ -48,13 +63,14 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     }, 5000);
   };
 
-  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async function call<T>(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>): Promise<T> {
     let res: Response;
     try {
+      const auth = { ...(await authorization()), ...extraHeaders };
       res = await fetch(`${baseUrl}${path}`, {
         method,
         credentials: "include",
-        headers: body instanceof FormData ? undefined : { "Content-Type": "application/json" },
+        headers: body instanceof FormData ? auth : { ...auth, "Content-Type": "application/json" },
         body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
       });
     } catch {
@@ -67,8 +83,14 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     }
     consecutiveFailures = 0;
     if (!res.ok) {
-      const payload = (await res.json().catch(() => ({}))) as { message?: string; fieldErrors?: Record<string, string>; conflictId?: string };
-      throw new ServiceError(STATUS_TO_CODE[res.status] ?? "unavailable", payload.message ?? res.statusText, payload);
+      const raw = (await res.json().catch(() => ({}))) as ErrorBody & { error?: ErrorBody };
+      const payload = raw.error ?? raw;
+      throw new ServiceError(STATUS_TO_CODE[res.status] ?? "unavailable", payload.message ?? res.statusText, {
+        fieldErrors: payload.fieldErrors,
+        conflictId: payload.conflictId,
+        reason: payload.reason,
+        newestCardId: payload.newestCardId,
+      });
     }
     if (res.status === 204) return undefined as T;
     return (await res.json()) as T;
@@ -90,6 +112,37 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
 
   const enc = encodeURIComponent;
 
+  /** Review (card) id → project id, learned from reads; decisions are posted under the project. */
+  const reviewProjects = new Map<ReviewId, ProjectId>();
+  const remember = <T extends Review | Review[]>(value: T): T => {
+    for (const r of Array.isArray(value) ? value : [value]) reviewProjects.set(r.id, r.projectId);
+    return value;
+  };
+  const getReview = async (rid: ReviewId) => remember(await call<Review>("GET", `/reviews/${enc(rid)}`));
+
+  /**
+   * POST /web/projects/:id/cards/:cardId/decision. One idempotency key per press
+   * (the card's, or a new one), sent as the Idempotency-Key header and in the body,
+   * and reused when the request is retried after a network failure. 409 not_ready,
+   * card_closed / card_replaced and slack_account_needed, and 403, arrive as
+   * ServiceError with details.reason for the card to explain.
+   */
+  async function decide(rid: ReviewId, action: DecisionAction, reason?: string, options?: DecisionOptions): Promise<Review> {
+    const projectId = reviewProjects.get(rid) ?? (await getReview(rid)).projectId;
+    const idempotencyKey = options?.idempotencyKey ?? newIdempotencyKey();
+    const body = { action, ...(reason !== undefined && { reason }), idempotencyKey };
+    const path = `/web/projects/${enc(projectId)}/cards/${enc(rid)}/decision`;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await call("POST", path, body, { "Idempotency-Key": idempotencyKey });
+        break;
+      } catch (e) {
+        if (attempt >= 2 || !(e instanceof ServiceError) || e.code !== "unavailable") throw e;
+      }
+    }
+    return getReview(rid);
+  }
+
   return {
     adapter: "http",
     projects: {
@@ -106,6 +159,11 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       listRoles: () => call("GET", "/organization/roles"),
       listMembers: (id) => call("GET", `/projects/${enc(id)}/members`),
       getAccess: (id) => call("GET", `/projects/${enc(id)}/access`),
+    },
+    invitations: {
+      accept: (token, name) => call("POST", "/web/invitations/accept", name ? { token, name } : { token }),
+      createLink: (orgId, jobRole) => call("POST", `/web/orgs/${enc(orgId)}/invitations`, jobRole ? { jobRole } : {}),
+      sendSlackSignInLinks: (orgId) => call("POST", `/web/orgs/${enc(orgId)}/sign-in-links`),
     },
     stages: {
       list: (id) => call("GET", `/projects/${enc(id)}/stages`),
@@ -124,12 +182,13 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       clearDraft: (qid) => call("DELETE", `/questions/${enc(qid)}/draft`),
     },
     approvals: {
-      get: (rid) => call("GET", `/reviews/${enc(rid)}`),
-      listForStage: (id, stage) => call("GET", `/projects/${enc(id)}/stages/${stage}/reviews`),
+      get: getReview,
+      listForStage: async (id, stage) => remember(await call<Review[]>("GET", `/projects/${enc(id)}/stages/${stage}/reviews`)),
       getReviewerContext: (rid) => call("GET", `/reviews/${enc(rid)}/me`),
-      recordDocumentOpened: (id, did) => call("POST", `/projects/${enc(id)}/documents/${enc(did)}/opened`),
-      approve: (rid) => call("POST", `/reviews/${enc(rid)}/approve`),
-      reject: (rid, reason) => call("POST", `/reviews/${enc(rid)}/reject`, { reason }),
+      approve: (rid, options) => decide(rid, "approve", undefined, options),
+      requestRevision: (rid, reason, options) => decide(rid, "revise", reason, options),
+      reject: (rid, reason, options) => decide(rid, "reject", reason, options),
+      rejectDraft: (rid, reason, options) => decide(rid, "reject-draft", reason, options),
     },
     documents: {
       getStructure: (id) => call("GET", `/projects/${enc(id)}/deliverables/structure`),

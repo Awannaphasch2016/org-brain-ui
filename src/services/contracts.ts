@@ -29,7 +29,11 @@ import type {
   InputFileContent,
   InputNode,
   InputNodeId,
+  InvitationAcceptance,
+  InvitationLink,
+  JobRole,
   Message,
+  OrganizationId,
   PreviewInfo,
   PreviewTarget,
   Project,
@@ -47,6 +51,7 @@ import type {
   ReviewerContext,
   Role,
   SaveDocumentInput,
+  SlackSignInLinksResult,
   StageKey,
   StageView,
   StagedInputNode,
@@ -78,6 +83,19 @@ export interface MembershipService {
   getAccess(projectId: ProjectId): Promise<ProjectAccess>;
 }
 
+export interface InvitationService {
+  /**
+   * Accept an invitation or sign-in link for the signed-in user. Throws
+   * ServiceError("conflict", …, { reason: "invitation_closed" }) when the link
+   * was used, has expired, or is for someone else.
+   */
+  accept(token: string, name?: string): Promise<InvitationAcceptance>;
+  /** Admins only (`org.manage`): an open link for someone new. */
+  createLink(organizationId: OrganizationId, jobRole?: JobRole): Promise<InvitationLink>;
+  /** Admins only (`org.manage`): sends every Slack member their personal sign-in link. */
+  sendSlackSignInLinks(organizationId: OrganizationId): Promise<SlackSignInLinksResult>;
+}
+
 export interface StageService {
   list(projectId: ProjectId): Promise<StageView[]>;
   get(projectId: ProjectId, stage: StageKey): Promise<StageView>;
@@ -99,14 +117,31 @@ export interface QuestionService {
   clearDraft(questionId: QuestionId): Promise<void>;
 }
 
+/**
+ * One idempotency key per decision press (D8). A repeated key returns the
+ * earlier result instead of recording the decision twice.
+ */
+export interface DecisionOptions {
+  idempotencyKey?: string;
+}
+
+/**
+ * Decisions on a card that is no longer open are refused with conflict reason
+ * `card_closed` (decided, or closed) or `card_replaced` (a newer card replaced
+ * it), with `newestCardId` when there is a newer card to use.
+ */
 export interface ApprovalService {
   get(reviewId: ReviewId): Promise<Review>;
   listForStage(projectId: ProjectId, stage: StageKey): Promise<Review[]>;
   getReviewerContext(reviewId: ReviewId): Promise<ReviewerContext>;
-  /** Called when the reviewer opens a deliverable document. */
-  recordDocumentOpened(projectId: ProjectId, documentId: DocumentId): Promise<void>;
-  approve(reviewId: ReviewId): Promise<Review>;
-  reject(reviewId: ReviewId, reason: string): Promise<Review>;
+  /** Refused with conflict (reason `not_ready`) while checks run, a check failed or open items are due. */
+  approve(reviewId: ReviewId, options?: DecisionOptions): Promise<Review>;
+  /** Sends the step back to the AI (reason required); a new review round follows. */
+  requestRevision(reviewId: ReviewId, reason: string, options?: DecisionOptions): Promise<Review>;
+  /** Terminal: closes the pull request and stops the project (reason required). Nothing is merged. Not on the Project plan card. */
+  reject(reviewId: ReviewId, reason: string, options?: DecisionOptions): Promise<Review>;
+  /** Project plan card only (in place of Reject): closes the draft without stopping the project; the AI drafts the plan again. */
+  rejectDraft(reviewId: ReviewId, reason?: string, options?: DecisionOptions): Promise<Review>;
 }
 
 export interface DocumentService {
@@ -192,6 +227,7 @@ export interface WeWebPlusServices {
   adapter: "mock" | "http";
   projects: ProjectService;
   membership: MembershipService;
+  invitations: InvitationService;
   stages: StageService;
   conversation: ConversationService;
   questions: QuestionService;

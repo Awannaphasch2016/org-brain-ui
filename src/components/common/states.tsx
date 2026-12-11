@@ -7,7 +7,13 @@ import { isServiceError } from "@/services/errors";
 import { cn } from "@/lib/utils";
 
 export function errorMessage(t: TFunction, error: unknown) {
-  if (isServiceError(error)) return t(`errors.${error.code}`);
+  if (isServiceError(error)) {
+    const reason = error.details?.reason;
+    if (reason === "not_ready") return t("errors.notReady");
+    if (reason === "card_closed" || reason === "card_replaced") return t("errors.cardClosed");
+    if (reason === "slack_account_needed" || reason === "no_thread") return t("errors.notOnWeb");
+    return t(`errors.${error.code}`);
+  }
   return t("errors.generic");
 }
 

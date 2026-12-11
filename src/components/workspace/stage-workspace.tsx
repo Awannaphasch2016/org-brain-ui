@@ -96,13 +96,15 @@ export function StageWorkspace({ stage }: { stage: string }) {
   const banner =
     project.status === "cancelled"
       ? { Icon: XCircle, text: t("workspace.cancelledBanner"), cls: "bg-muted text-muted-foreground" }
-      : project.status === "failed"
-        ? { Icon: AlertTriangle, text: t("workspace.failedBanner"), cls: "bg-danger-soft text-destructive" }
-        : project.status === "completed"
-          ? { Icon: CheckCircle2, text: t("workspace.completedBanner"), cls: "bg-success-soft text-success" }
-          : view.status === "completed"
-            ? { Icon: History, text: t("workspace.historyBanner"), cls: "bg-info-soft text-accent-foreground", current: true }
-            : null;
+      : project.status === "rejected"
+        ? { Icon: XCircle, text: t("workspace.rejectedBanner"), cls: "bg-danger-soft text-destructive" }
+        : project.status === "failed"
+          ? { Icon: AlertTriangle, text: t("workspace.failedBanner"), cls: "bg-danger-soft text-destructive" }
+          : project.status === "completed"
+            ? { Icon: CheckCircle2, text: t("workspace.completedBanner"), detail: t("workspace.nothingWaiting"), cls: "bg-success-soft text-success" }
+            : view.status === "completed"
+              ? { Icon: History, text: t("workspace.historyBanner"), cls: "bg-info-soft text-accent-foreground", current: true }
+              : null;
 
   return (
     <WorkspaceContext.Provider value={controller}>
@@ -110,7 +112,11 @@ export function StageWorkspace({ stage }: { stage: string }) {
       {banner && (
         <div role="status" className={`flex shrink-0 items-center gap-2 border-b px-5 py-2 text-sm ${banner.cls}`}>
           <banner.Icon className="size-4 shrink-0" aria-hidden />
-          <span className="flex-1">{banner.text}</span>
+          <span className="flex-1">
+            {banner.text}
+            {/* D10: in place of Slack's /help after completion. */}
+            {"detail" in banner && <span className="block font-medium">{banner.detail}</span>}
+          </span>
           {"current" in banner && banner.current && (
             <Link href={`/projects/${project.id}/stages/${project.currentStage}`} className="font-medium underline underline-offset-2">
               {t("workspace.goToCurrent")}

@@ -15,14 +15,14 @@ const DECISION = "Org Brain UI implements Org Brain's ISO workflow (owner, 10 De
 const discrepancies = [
   { id: "D1", title: "Three decisions, not two", ids: ["GT-04", "GT-07", "GT-08", "TR-GT-03", "TR-GT-07", "TR-GT-08", "PH-R", "ST-*-07", "TR-*-09", "ST-PLN-08", "TR-L0-R01…R09"],
     slack: "Approve; Request revision (reason; the agent revises the same pull request and a new card follows); Reject (reason; the pull request is closed and the project stops at PH-R, with no way back). On the Project plan, Reject draft closes the pull request without stopping the project (ST-PLN-08).",
-    web: "Approve and Reject only. The web's Reject (reason required) means \"send back\": the AI revises and a new review round starts. There is no terminal reject and no PH-R state.",
+    web: "Approve; Request revision (reason required; the AI revises and a new round follows); Reject behind a confirmation dialog (reason required; \"Nothing will be merged, and there is no way back\"), after which the card and project show Rejected, the stage tracker stops and the conversation ends with \"Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged.\" The Project plan card has Reject draft (reason optional; the AI drafts the plan again in a new round) in place of Reject. Contract: ApprovalService.requestRevision, reject, rejectDraft; ReviewStatus revision_requested, draft_rejected, rejected; ProjectStatus rejected.",
     proposal: "Rename the web's Reject to Request revision, keeping its behaviour. Add a separate Reject that ends the project, behind a confirmation dialog that says nothing will be merged and there is no way back. Contract: ApprovalService.requestRevision(reviewId, reason) and reject(reviewId, reason); ReviewStatus gains revision_requested; ProjectStatus gains rejected.",
-    action: "Raise as its own UI/UX issue (UI, contract and Figma change)." },
+    action: "Done (#19)." },
   { id: "D2", title: "What gates Approve", ids: ["GT-01", "GT-03", "TR-GT-01", "TR-GT-02", "TR-X-06", "TR-X-19"],
     slack: "Approve is disabled while the mandatory checks run (\"Checks running x of y\") and absent when one fails. A failed check sends the card back to the agent automatically, at most twice. The server refuses a forced Approve, and refuses Approve while open items are due by the gate (TR-X-19).",
-    web: "Verification results are shown, but they don't gate Approve. Approve is gated on something Slack doesn't have: every required document has been opened.",
+    web: "Approve is gated by the server-computed Review.approveBlockedBy: disabled with \"Checks running (x of y)\" while checks run; hidden with \"A check failed: <name>. The card goes back to the AI to fix it.\" when one fails (sent back automatically, at most twice per step); disabled with \"Open items due by this step: n\" and the items listed while open items are due. A forced Approve is refused (not_ready). The document-opened rule was dropped.",
     proposal: "Gate Approve on the checks and on open items, as Slack does, through a server-computed ReviewerContext.approveBlockedBy (checks_running | checks_failed | open_items, each with details); today's Review.unresolvedIssues becomes the open-items list. Keep the document-opened rule only if the owner wants it on both channels; otherwise drop it, since parity means the same guards.",
-    action: "Owner decided (10 Dec): drop the document-opened rule. Gate Approve on checks and open items." },
+    action: "Done (#20)." },
   { id: "D3", title: "Agent runs have no stalled, failed or retry states", ids: ["AR-04", "AR-05", "AR-08", "TR-AR-05", "TR-AR-06", "TR-AR-07", "TR-AR-08", "TR-AR-12", "TR-AR-13"],
     slack: "A run with no activity for 10 minutes shows \"may have stopped\" with Check now; a failed turn shows the error with Try again; a run that can't tell its project stops before doing anything, with Try again.",
     web: "Only a project-wide status (running or failed). No per-run status, no Check now, no Try again.",
@@ -50,9 +50,9 @@ const discrepancies = [
     action: "Small contract and UI change; can be done now in the mock." },
   { id: "D8", title: "Stale and closed cards", ids: ["GT-09", "GT-10", "TR-GT-09", "TR-X-16", "TR-X-17", "TR-X-08"],
     slack: "A press on a card whose pull request moved replaces the card. A press on a decided, replaced or unknown card is refused with \"This card is no longer open… Use the newest card\". A repeated decision is recorded once.",
-    web: "A superseded review shows as superseded. A decision on a closed review fails with the generic conflict toast \"This conflicts with the current state\". Repeats aren't de-duplicated by key.",
+    web: "A decision on a card that is no longer open is refused with conflict reason card_closed (decided or closed) or card_replaced (a newer card replaced it), shown as \"This card is no longer open. Use the newest card.\" with a \"Go to the newest card\" action (from newestCardId) that scrolls to the card and highlights it. A replaced card shows Superseded and \"Replaced by a newer card.\" with the same link (Review.replacedById). Every decision press sends one idempotency key (Idempotency-Key header and body); a repeated key returns the earlier result, so a double click is recorded once.",
     proposal: "A conflict reason code (card_closed | card_replaced) with Slack's wording, a link that scrolls to the newest card, and an idempotency key on every decision.",
-    action: "Fix in the UI with the contract work." },
+    action: "Done (#26)." },
   { id: "D9", title: "Steps the web has no stage for (see ISO-1)", ids: ["PH-ISS", "PH-REL", "PH-CLS", "ST-ISS-*", "ST-REL-*", "ST-CLS-*"],
     slack: "Feature-issue plan (GitHub issues, then hosting and database set up), Release (release notes, then the production deployment) and Closure (PM only, closes the project) are steps with their own cards.",
     web: "The nine stages have no Feature-issue plan, Release or Closure. CI/CD and Developer Handoff do something different (credentials, publication), and the web's scope statement says it never makes a production release.",
@@ -60,9 +60,9 @@ const discrepancies = [
     action: "Owner decided (10 Dec): follow Org Brain's ten steps (ISO-1)." },
   { id: "D10", title: "Help is private messages in Slack", ids: ["TR-HP-01", "TR-HP-02", "TR-HP-03", "TR-HP-04", "TR-HP-05", "TR-HP-06"],
     slack: "/help answers privately with the step, who may continue or approve, and what happens next.",
-    web: "No help command. Screens show the stage and the reviewers, but not \"You cannot approve this step. Who can: …\".",
+    web: "No help command on the web (owner's decision). Every card that waits for a person says whether you can act and who can: \"You can approve this step.\" or \"You cannot approve this step. Who can: <names>.\" on review cards, \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\" on question cards. A completed project says \"Nothing is waiting for anyone. The project is complete.\"",
     proposal: "No help command on the web. Put the same facts where they apply: a line on every card saying whether you can act and who can; and a \"nothing waits for anyone\" line on a completed project.",
-    action: "Fix in the UI (copy and one line per card)." },
+    action: "Done (#28)." },
   { id: "D11", title: "No recording step after Approve", ids: ["ST-*-05", "ST-*-06", "TR-*-08"],
     slack: "After Approve, Org Brain merges the step's pull request, then a recording pull request marks the step approved in project.yaml. The next step starts only when that merges. If its check fails within 5 minutes, the step shows \"recording blocked\" and nothing starts.",
     web: "Approve moves straight to the next stage. There is no \"approved, recording\" or \"recording blocked\" state.",
@@ -75,7 +75,7 @@ const discrepancies = [
     action: "Contract and UI change; needs a Figma update for the stage tracker." },
   ...[
     ["ISO-1", "Steps", "Ten steps, each an agent run ending in an approval card: TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing, UAT, Release, Closure.", "Nine stages: Intake, Planning, Requirements, Design, Implementation, Testing, UAT, CI/CD, Handoff. Missing: Feature-issue plan, Release, Closure. Web-only: CI/CD."],
-    ["ISO-2", "Design step", "Architecture is a document; a change is Request revision on its card.", "Architecture / Design is a document reviewed on its card; Revise requests changes. The prototype, preview and design instructions were removed.", "Done (#31)."],
+    ["ISO-2", "Design step", "Architecture is a document; a change is Request revision on its card.", "Architecture / Design is a document reviewed on its card; Request revision asks for changes. The prototype, preview and design instructions were removed.", "Done (#31)."],
     ["ISO-3", "Repositories", "One repository per project, created by Org Brain through its GitHub App.", "Two repositories chosen by the person: the application and `<app>-iso-29110-deliverables`."],
     ["ISO-4", "Input", "The terms of reference: text or one .md/.txt file.", "A folder tree of client files, organized by the AI."],
     ["ISO-5", "Credentials", "No credentials store; hosting is connected by the organization.", "No credentials store; Release uses the organization's hosting connection.", "Done (#32)."],
@@ -100,25 +100,25 @@ const set = (id, status, element, interaction, feedback, discrepancy, reason) =>
   (m[id] = { status, element, interaction, feedback, ...(discrepancy && { discrepancy }), ...(reason && { reason }) });
 
 // Shared: approval card
-set("GT-01", "missing", C.review, "—", "Approve disabled with \"Checks running (x of y)\"", "D2", "Checks don't gate Approve today");
+set("GT-01", "mapped", C.review, "—", "Approve disabled with \"Checks running (x of y)\"; a spinner per running check");
 set("GT-02", "mapped", C.review, "Approve, Request revision, Reject buttons", "Card with enabled Approve", "D1");
-set("GT-03", "missing", C.review, "—", "\"Checks failed\" in place of Approve", "D2", "Failed checks don't block Approve today");
-set("GT-04", "partial", "Reject dialog (review-card.tsx RejectDialog)", "Dialog with a required reason; Cancel", "Inline error when the reason is empty", "D1", "One dialog serves both revision and reject today");
+set("GT-03", "mapped", C.review, "—", "Approve hidden; \"A check failed: <name>. The card goes back to the AI to fix it.\"");
+set("GT-04", "mapped", "Reason dialog (review-card.tsx DecisionDialog)", "Request revision or Reject dialog with a required reason; Cancel", "Inline error \"A reason is required.\" when the reason is empty");
 set("GT-05", "partial", C.review, "Approve, Request revision, Reject", "Reviewer list with each decision; policy line \"all reviewers must approve\"", "D1", "No \"Approvals: n of m\" count");
 set("GT-06", "mapped", C.review, "—", "Status badge Approved; reviewer list shows who approved; buttons removed");
-set("GT-07", "partial", C.review, "—", "Status badge Rejected with the reason; a new round follows", "D1", "Called Rejected on the web");
-set("GT-08", "missing", C.review, "—", "Closed card: rejected, nothing merged", "D1", "No terminal reject on the web");
-set("GT-09", "partial", C.review, "—", "Superseded badge on the old card; a new round card below", "D8");
-set("GT-10", "partial", C.toast, "Any decision on a closed card", "Generic conflict toast", "D8", "Needs Slack's wording and a link to the newest card");
-set("TR-GT-01", "missing", C.review, "review.updated event", "Approve becomes enabled", "D2");
-set("TR-GT-02", "missing", C.review, "review.updated event", "\"Checks failed\"", "D2");
-set("TR-GT-03", "partial", C.review, "Click Request revision or Reject", "Reason dialog opens", "D1");
+set("GT-07", "mapped", C.review, "—", "Status badge Revision requested with the reason; a new round follows");
+set("GT-08", "mapped", C.review, "—", "Status badge Rejected with the reason and \"The pull request was closed; nothing was merged.\"; no buttons");
+set("GT-09", "mapped", C.review, "—", "New card below with \"This card replaces an earlier one: people added commits after it.\"; the old card shows Superseded and \"Replaced by a newer card.\" with \"Go to the newest card\"");
+set("GT-10", "mapped", C.toast, "Any decision on a closed card", "\"This card is no longer open. Use the newest card.\" with \"Go to the newest card\" (scrolls to it and highlights it); nothing recorded");
+set("TR-GT-01", "mapped", C.review, "review.updated event", "Checks pass; Approve becomes enabled");
+set("TR-GT-02", "mapped", C.review, "review.updated event", "Approve hidden with \"A check failed: <name>\"; the card goes back to the AI automatically, at most twice");
+set("TR-GT-03", "mapped", C.review, "Click Request revision or Reject", "Reason dialog opens (Reject: the confirmation dialog)");
 set("TR-GT-04", "mapped", "Reason dialog", "Cancel", "Dialog closes; buttons unchanged");
 set("TR-GT-05", "mapped", C.review, "Click Approve", "Card shows Approved; the next stage starts and the stage tracker moves");
 set("TR-GT-06", "mapped", C.review, "Click Approve (policy all, not last)", "Your decision shown; others pending");
-set("TR-GT-07", "partial", "Reason dialog", "Submit reason", "Card closed with the reason; a new round follows", "D1");
-set("TR-GT-08", "missing", "Reject dialog (new)", "Submit reason after confirming", "Project shows Rejected, nothing merged", "D1");
-set("TR-GT-09", "partial", C.review, "Click on a card whose pull request moved", "Card replaced by a new round", "D8");
+set("TR-GT-07", "mapped", "Reason dialog", "Submit the reason (Request revision)", "Card Revision requested with the reason; a new round follows");
+set("TR-GT-08", "mapped", "Reject confirmation dialog", "Submit the reason (Reject and stop project)", "Card and project Rejected; nothing merged");
+set("TR-GT-09", "mapped", C.review, "Click on a card whose pull request moved", "Refused (card_replaced): \"This card is no longer open. Use the newest card.\" with \"Go to the newest card\"; the new card replaces it; nothing decided");
 
 // Shared: agent run
 set("AR-01", "partial", C.status, "—", "\"<Stage> started\" status message", "D3", "No per-run record; the project status carries it");
@@ -161,11 +161,11 @@ set("TR-SU-28", "mapped", C.wizard, "Cancel / leave the wizard", "Nothing is cre
 set("TR-SU-25", "mapped", C.wizard, "Cancel / leave the wizard", "Nothing is created");
 
 // Help and typed messages
-set("TR-HP-01", "partial", "Home page and Waiting on You", "Open the app", "Projects and what waits for you", "D10");
-set("TR-HP-02", "missing", C.wizard, "—", "\"Who may continue\" line on the setup step", "D10");
-set("TR-HP-03", "partial", C.review, "—", "Reviewer list on the card; missing \"You cannot approve this step. Who can: …\"", "D10");
-set("TR-HP-04", "partial", C.run, "—", "Stage tracker shows the step", "D10");
-set("TR-HP-05", "missing", "Project page (completed)", "—", "\"Every step is approved; nothing waits for anyone\"", "D10");
+set("TR-HP-01", "mapped", "Home page and Waiting on You", "Open the app", "Projects, your role in each and what waits for you", undefined, "No /help on the web (D10): the facts are on the screens");
+set("TR-HP-02", "mapped", C.wizard, "—", "The step is shown in the wizard; only the person who started it continues it", undefined, "No /help on the web (D10). The wizard stores nothing before Create, so nobody else can continue it (D5)");
+set("TR-HP-03", "mapped", C.review, "—", "\"You can approve this step.\" or \"You cannot approve this step. Who can: <names>.\" on the card; the stage tracker shows the step", undefined, "No /help on the web (D10)");
+set("TR-HP-04", "mapped", "Conversation timeline and stage tracker", "—", "The stage tracker shows the step; \"AI is working…\" under the conversation; question cards say \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\"", undefined, "No /help on the web (D10). \"May have stopped\" follows D3");
+set("TR-HP-05", "mapped", "Project page (completed)", "—", "Banner: \"Nothing is waiting for anyone. The project is complete.\"", undefined, "No /help on the web (D10)");
 set("TR-HP-06", "mapped", "Home page", "—", "Home explains how to start a project; nothing is created", undefined, "No top-level mention on the web");
 set("TR-TM-01", "missing", "Conversation composer (new)", "Type a message", "While a card waits: composer disabled with the reason; while a run is active: sent to the agent", "D4");
 
@@ -175,13 +175,13 @@ set("TR-X-02", "server-only", "—", "—", "—", undefined, "No shared menu ca
 set("TR-X-03", "mapped", C.wizard, "Second click on Create", "Create disabled while creating; the server refuses a duplicate", undefined, "Server-side idempotency still needed");
 set("TR-X-04", "missing", C.wizard + " (Team step)", "Next", "Inline error: nobody may approve the first step", "D6");
 set("TR-X-05", "missing", C.wizard + " (Team step)", "—", "Locked tick with \"PM only\"", "D6");
-set("TR-X-06", "missing", C.review, "—", "Approve not offered until checks pass; the server refuses", "D2");
+set("TR-X-06", "mapped", C.review, "—", "Approve disabled while checks run and hidden when one failed; the server refuses (not_ready)");
 set("TR-X-07", "mapped", C.review, "—", "Decision buttons not shown (canDecide false); the server refuses", "D6");
-set("TR-X-08", "partial", C.review, "Double-click a decision", "Buttons disabled while sending; no idempotency key", "D8");
+set("TR-X-08", "mapped", C.review, "Double-click a decision", "Buttons disabled while sending; both presses send the same idempotency key, so the decision is recorded once");
 set("TR-X-14", "mapped", C.review, "—", "Decision buttons not shown for non-PMs (canDecide false)", "D6");
-set("TR-X-16", "partial", C.toast, "Decision on a closed card", "Generic conflict toast", "D8");
-set("TR-X-17", "server-only", "—", "—", "—", undefined, "Cards from before 9 Dec exist only in Slack");
-set("TR-X-19", "missing", C.review, "Approve", "Approve not offered while open items are due, with the items listed", "D2");
+set("TR-X-16", "mapped", C.toast, "Decision on a decided or replaced card", "Refused (card_closed / card_replaced): \"This card is no longer open. Use the newest card.\" with \"Go to the newest card\"; nothing recorded");
+set("TR-X-17", "mapped", C.toast, "Decision on a card with no Org Brain record", "Refused (card_closed): \"This card is no longer open. Use the newest card.\"; nothing recorded", undefined, "Cards from before 9 Dec exist only in Slack; the web shows the same refusal if one is reached");
+set("TR-X-19", "mapped", C.review, "Approve", "Approve disabled with \"Open items due by this step: n\" and the items listed; the server refuses (not_ready)");
 set("TR-X-20", "partial", C.question, "—", "Only the assigned person can answer (Question.assigneeIds); others can't submit", undefined, "Slack takes another person's answer as input instead of refusing it. The assignee is the project's Project plan approver (agreed in #15)");
 set("TR-X-18", "missing", "Conversation composer (new)", "—", "Composer disabled while a card waits, with the reason", "D4");
 
@@ -208,7 +208,7 @@ const core = {
   "04": ["partial", C.review, "—", "Card shows the reason; a new round follows", "D1"],
   "05": ["partial", C.review, "—", "Card Approved; the stage tracker moves on at once", "D11"],
   "06": ["missing", C.review, "—", "\"Recording blocked\" on the approved card", "D11"],
-  "07": ["missing", C.review, "—", "Rejected, nothing merged; the project stops", "D1"],
+  "07": ["mapped", C.review, "—", "Card Rejected; \"Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged.\"; the project stops"],
 };
 for (const s of slack.states) {
   const mm = s.id.match(stepRe);
@@ -221,7 +221,7 @@ for (const s of slack.states) {
 set("ST-TOR-08", "missing", C.run, "Try again", "\"The first step did not start\" with Try again", "D3", "Slack recovers by a mention in the thread");
 set("ST-TOR-09", "mapped", `${where("TOR")} → ${C.question}`, "Choose an option or type the answer; Submit", "Question cards, grouped; Waiting on You lists them");
 set("ST-PLN-07", "mapped", `${where("PLN")} → ${C.question}`, "The assigned approver answers", "Question card assigned to one person", undefined, "See TR-X-20 for answers from someone else");
-set("ST-PLN-08", "missing", `${where("PLN")} → ${C.review}`, "Reject draft with a reason", "Card closed; the planner makes a fresh draft", "D1", "Slack posts nothing here (suspected gap on the Slack side)");
+set("ST-PLN-08", "mapped", `${where("PLN")} → ${C.review}`, "Reject draft (reason optional)", "Card Draft rejected; \"The AI will draft the plan again.\" and a new round", undefined, "Slack posts nothing here and doesn't restart the planner (suspected gap on the Slack side); the web does what the decision intends");
 set("ST-BLD-08", "partial", `${where("BLD")} → ${C.review}`, "Wait, or decide on the card", "Verification list on the card; no \"reviewing build #N\" line", "D3");
 set("ST-BLD-09", "missing", `${where("BLD")} → ${C.run}`, "—", "\"Defect-fix build\" round of Implementation", "D12");
 set("ST-TST-08", "missing", `${where("TST")} → ${C.run}`, "—", "\"Waiting for browser verification, minute N of up to 30\"", "D3");
@@ -243,11 +243,11 @@ for (const t of slack.transitions) {
     "01>02": ["partial", C.status, "message.created event", "The agent's reply", "D4"],
     "02>01": ["missing", "Conversation composer (new)", "Reply to the agent", "The run continues", "D4"],
     "01>03": ["mapped", C.review, "review.updated event", "Review card appears; Waiting on You lists it for reviewers"],
-    "03>04": ["partial", C.review, "Request revision (today: Reject) with a reason", "Card closed with the reason", "D1"],
+    "03>04": ["partial", C.review, "Request revision with a reason", "Card closed with the reason", "D1"],
     "04>03": ["mapped", C.review, "review.updated event", "A new round card, with changes since the last round highlighted"],
     "03>05": ["mapped", C.review, "Approve", "Card Approved"],
     "05>06": ["missing", C.review, "stage.updated event", "\"Recording blocked\" on the card", "D11"],
-    "03>07": ["missing", "Reject dialog (new)", "Reject with a reason, after confirming", "Project stops; nothing merged", "D1"],
+    "03>07": ["mapped", "Reject confirmation dialog", "Reject with a reason, after confirming", "Project stops; nothing merged"],
   }[k];
   if (map) set(t.id, map[0], `${W} → ${map[1]}`, map[2], map[3], map[4], STEPS[code].note);
   else if ((a && a[2] === "05") || /^(SU-13|ST-ISS-08)$/.test(t.from))
@@ -257,7 +257,7 @@ set("TR-TOR-10", "missing", C.run, "—", "\"The first step did not start\" with
 set("TR-TOR-11", "missing", C.run, "Try again", "The run starts", "D3");
 set("TR-TOR-12", "mapped", C.question, "question.updated event", "Question card appears");
 set("TR-TOR-13", "mapped", C.question, "Choose an option or type the answer; Submit", "Card shows the answer; the run continues");
-set("TR-PLN-09", "missing", "Reject draft dialog (new)", "Reject draft with a reason", "Card closed; a new draft follows", "D1");
+set("TR-PLN-09", "mapped", "Reject draft dialog", "Reject draft (reason optional)", "Card Draft rejected; a new draft round follows", undefined, "Slack doesn't restart the planner (suspected gap); the web does");
 set("TR-PLN-10", "mapped", C.question, "question.updated event", "Question card assigned to the pinned approver");
 set("TR-PLN-11", "mapped", C.question, "The assigned approver submits", "Card shows the answer; the run continues");
 set("TR-BLD-10", "partial", C.review, "review.updated event", "Card without a review line; no follow-up review message", "D3");
@@ -276,12 +276,15 @@ for (const [code, ph] of Object.entries({ TOR: "PH-TOR", PLN: "PH-PLN", SRS: "PH
   if (STEPS[code]) set(ph, STEPS[code].note ? "partial" : "mapped", `Stage tracker → ${STEPS[code].label}`, "—", "Active stage highlighted", STEPS[code].note ? "ISO-2" : undefined, STEPS[code].note);
   else set(ph, "missing", "Stage tracker", "—", "—", "D9", noStage());
 set("PH-X", "mapped", C.wizard, "Cancel / leave", "Nothing is created");
-set("PH-R", "missing", "Project page", "—", "\"Rejected at <stage>. Nothing was merged.\" Project read-only", "D1");
+set("PH-R", "mapped", "Project page", "—", "Status Rejected; banner \"This project was rejected. Nothing was merged.\"; the closing line; the stage tracker stops; project read-only");
 set("PH-5", "partial", "Project page (completed)", "—", "Project Completed after Developer Handoff; Org Brain completes after Closure", "D9");
 for (const t of slack.transitions.filter((t) => t.id.startsWith("TR-L0-"))) {
   if (m[t.id]) continue;
   const to = m[t.to], from = m[t.from];
-  if (/^TR-L0-R/.test(t.id)) set(t.id, "missing", "Reject dialog (new)", "Reject on the card", "Project stops", from && from.status === "missing" ? "D9" : "D1");
+  if (/^TR-L0-R/.test(t.id)) {
+    if (from && from.status !== "missing") set(t.id, "mapped", "Reject confirmation dialog", "Reject on the card", "Project Rejected; nothing merged; the project stops");
+    else set(t.id, "missing", "Reject confirmation dialog", "Reject on the card", "Project stops", "D9", noStage());
+  }
   else if (t.to === "PH-1") set(t.id, "partial", C.wizard, "New project", "Wizard opens", "D5");
   else if (t.to === "PH-X") set(t.id, "mapped", C.wizard, "Cancel / leave", "Nothing is created");
   else if (t.id === "TR-L0-13") set(t.id, "missing", "Stage tracker", "—", "Implementation active again for a fix round", "D12");

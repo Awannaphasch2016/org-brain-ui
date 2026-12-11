@@ -29,7 +29,16 @@ export type ISODateString = string;
 export interface Organization {
   id: OrganizationId;
   name: string;
+  /** The organization uses Org Brain in Slack, so its Slack members can be sent sign-in links. */
+  hasSlack: boolean;
 }
+
+/** Job roles an Org Brain organization assigns (web-api.md §1). */
+export const JOB_ROLES = ["PM", "SA", "AE", "Dev"] as const;
+export type JobRole = (typeof JOB_ROLES)[number];
+
+/** Organization-level capabilities, computed by the backend. */
+export type OrganizationCapability = "project.create" | "org.manage";
 
 export interface User {
   id: UserId;
@@ -72,6 +81,28 @@ export interface ProjectAccess {
 export interface CurrentSession {
   organization: Organization;
   user: User;
+  capabilities: OrganizationCapability[];
+}
+
+// ---------------------------------------------------------------------------
+// Invitations
+// ---------------------------------------------------------------------------
+
+export interface InvitationAcceptance {
+  organizationId: OrganizationId;
+  userId: UserId;
+}
+
+/** An open link for someone new to join the organization. */
+export interface InvitationLink {
+  url: string;
+  expiresAt: ISODateString;
+}
+
+export interface SlackSignInLinksResult {
+  /** Slack user ids that were sent their personal sign-in link. */
+  sent: string[];
+  skipped: { slackId: string; why: string }[];
 }
 
 // ---------------------------------------------------------------------------
@@ -99,7 +130,9 @@ export type ProjectStatus =
   | "finalizing"
   | "completed"
   | "failed"
-  | "cancelled";
+  | "cancelled"
+  /** Terminal: a reviewer rejected a step; the pull request was closed and nothing was merged. */
+  | "rejected";
 
 export type StageStatus = "locked" | "active" | "completed";
 
@@ -297,9 +330,18 @@ export interface SubmitAnswerInput {
 // Reviews & approvals
 // ---------------------------------------------------------------------------
 
-export type ReviewStatus = "pending" | "approved" | "rejected" | "superseded";
+/**
+ * pending            — waiting for a decision
+ * approved           — approved by the required reviewers
+ * revision_requested — sent back to the AI (by a reviewer, or automatically after a failed check); a new round follows
+ * draft_rejected     — Project plan only: the draft was closed and the AI drafts the plan again; the project continues
+ * rejected           — terminal: the pull request was closed, nothing was merged, and the project stopped
+ * superseded         — replaced by a newer card (see replacedById) or closed when the project stopped
+ */
+export type ReviewStatus = "pending" | "approved" | "revision_requested" | "draft_rejected" | "rejected" | "superseded";
 
-export type VerificationOutcome = "pass" | "warning" | "fail" | "info";
+/** `running` while a mandatory check has not finished yet. */
+export type VerificationOutcome = "running" | "pass" | "warning" | "fail" | "info";
 
 export interface VerificationResult {
   id: string;
@@ -310,13 +352,29 @@ export interface VerificationResult {
   url?: string;
 }
 
+export type ReviewDecisionKind = "approved" | "revision_requested" | "draft_rejected" | "rejected";
+
 export interface ReviewDecision {
   userId: UserId;
-  decision: "approved" | "rejected";
+  decision: ReviewDecisionKind;
   reason?: string;
   decidedAt: ISODateString;
   /** Present when the decision was produced by mock simulation, never by a real user. */
   simulated?: boolean;
+}
+
+/** Something that must be closed before the step it is due by can be approved. */
+export interface OpenItem {
+  id: string;
+  text: string;
+  dueBy: StageKey;
+}
+
+/** Why Approve is not available. Computed by the server; the UI never derives it. */
+export interface ApproveBlock {
+  reason: "checks_running" | "checks_failed" | "open_items";
+  /** checks_running: progress ("1 of 3"); checks_failed: the failed check's name; open_items: how many are due. */
+  detail: string;
 }
 
 export type UatScenarioStatus = "passed" | "failed" | "not_tested";
@@ -339,8 +397,17 @@ export interface Review {
   status: ReviewStatus;
   summary: string;
   requiredDocumentIds: DocumentId[];
+  /** Mandatory checks. Approve stays off while any is running and is not offered when one failed. */
   verification: VerificationResult[];
-  unresolvedIssues: string[];
+  /** Open items; those due by this step (or earlier) block Approve. */
+  openItems: OpenItem[];
+  /** Server view at read time; the decision call checks again. */
+  canApprove: boolean;
+  approveBlockedBy?: ApproveBlock;
+  /** Automatic send-backs left after a failed check (at most two per step, as in Slack). */
+  autoFixesLeft?: number;
+  /** Project plan card only: Reject draft is offered in place of Reject (as in Slack). */
+  allowsRejectDraft?: boolean;
   /** Changes since previous round, highlighted during re-review. */
   changesSinceLastRound: string[];
   changedDocumentIds: DocumentId[];
@@ -348,6 +415,8 @@ export interface Review {
   policy: ApprovalPolicy;
   eligibleReviewerIds: UserId[];
   decisions: ReviewDecision[];
+  /** Superseded cards only: the newer card for the same step that replaced this one (D8). */
+  replacedById?: ReviewId;
   createdAt: ISODateString;
 }
 
@@ -355,7 +424,6 @@ export interface Review {
 export interface ReviewerContext {
   reviewId: ReviewId;
   canDecide: boolean;
-  openedDocumentIds: DocumentId[];
   myDecision?: ReviewDecision;
 }
 

@@ -16,9 +16,11 @@ This is the integration specification for a backend implementer. The UI depends 
 type ServiceErrorCode = "validation" | "permission" | "not_found" | "conflict" | "unavailable";
 class ServiceError extends Error {
   code: ServiceErrorCode;
-  details?: { fieldErrors?: Record<string, string>; conflictId?: string };
+  details?: { fieldErrors?: Record<string, string>; conflictId?: string; reason?: string };
 }
 ```
+
+`details.reason` carries Org Brain's machine-readable refusal (`hasErrorReason(e, "invitation_closed")`).
 
 | Code | Meaning | UI handling |
 |---|---|---|
@@ -28,7 +30,9 @@ class ServiceError extends Error {
 | `conflict` | Duplicate name (`conflictId` = existing entity), stale document version, AI lock, question already locked | Duplicate dialog, conflict notice, toast |
 | `unavailable` | Backend unreachable | Toast for a single call; connection gate for a sustained outage |
 
-`fieldErrors` tokens used by the UI/mock: `name: required|invalid|format|duplicate`, `members: min_one`, `repositories: required|naming`, `answer: required|min_one`, `documents: unopened`, `reason: required`, `value: required`.
+`fieldErrors` tokens used by the UI/mock: `name: required|invalid|format|duplicate`, `members: min_one`, `repositories: required|naming`, `answer: required|min_one`, `reason: required`, `value: required`.
+
+`details.reason` carries the backend's machine-readable reason. The UI maps `not_ready` → "Approve isn't available yet: checks are running or failed, or open items are due.", `card_closed` / `card_replaced` → "This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.", `slack_account_needed` / `no_thread` → "This action isn't available on the web yet."; other errors fall back to the `code` message.
 
 ## 3. Capabilities
 
@@ -39,7 +43,7 @@ interface ProjectAccess { projectId; userId; roleId; capabilities: Capability[] 
 ```
 
 - **The backend computes capabilities** for (user, project) and returns them from `MembershipService.getAccess`. The UI never checks role names or role ids to authorize anything; it calls `can(capability)` from `ProjectProvider`.
-- **Terminal projects are read-only**: for `completed` and `cancelled` return at most `project.view` and `settings.view`. For `failed` return at most `project.view`, `settings.view`, `project.cancel`.
+- **Terminal projects are read-only**: for `completed`, `cancelled` and `rejected` return at most `project.view` and `settings.view`. For `failed` return at most `project.view`, `settings.view`, `project.cancel`.
 - The backend must still enforce every rule on mutation; the UI hides controls but is not the authority.
 
 | Capability | UI gated by it |
@@ -48,7 +52,7 @@ interface ProjectAccess { projectId; userId; roleId; capabilities: Capability[] 
 | `project.cancel` | Settings → Cancel project |
 | `question.answer` | Answer form (plus: user ∈ `Question.assigneeIds`, not historical); answer attachments |
 | `stage.review` | Backend input to `ReviewerContext.canDecide` (UI uses `canDecide`) |
-| `document.edit` | Document *Edit* (plus: stage active, not `lockedByAi`, project not completed/cancelled) |
+| `document.edit` | Document *Edit* (plus: stage active, not `lockedByAi`, project not completed/cancelled/rejected) |
 | `inputs.manage` | Upload, new folder, rename, move, delete, replace; backend also reflects it in `InputNode.editable` |
 | `settings.view` | Settings link in the project header |
 
@@ -65,7 +69,7 @@ Notation: `→` return type. HTTP column is the mapping implemented in `src/serv
 | `list()` | `ProjectSummary[]` | `GET /projects` | Projects the user is a member of, with `pendingForMe` = unanswered attention items for this user |
 | `get(projectId)` | `Project` | `GET /projects/:id` | `permission` if not a member, `not_found` if unknown |
 | `create(input: CreateProjectInput)` | `Project` | `POST /projects` body `CreateProjectInput` | Validates name, ≥1 member, both repositories, ISO repo name = `<app>-iso-29110-deliverables`. Materializes staged inputs (map `tempId`/`parentTempId` to real ids), starts Stage 1 (`status: running`, stage 1 `active`, others `locked`) |
-| `cancel(projectId)` | `Project` | `POST /projects/:id/cancel` | Requires `project.cancel`; `validation` if already completed/cancelled. Irreversible; see interactions §11 |
+| `cancel(projectId)` | `Project` | `POST /projects/:id/cancel` | Requires `project.cancel`; `validation` if already completed/cancelled/rejected. Irreversible; see interactions §11 |
 | `recordAccess(projectId)` | `void` | `POST /projects/:id/access` | Updates `lastAccessedAt` for sidebar ordering |
 | `subscribeList(listener)` | `Unsubscribe` | SSE `GET /events/projects` | Any event = "reload `list()`". Fire when a project is created, its status/stage/summary changes, or the user's pending counts change |
 
@@ -73,11 +77,19 @@ Notation: `→` return type. HTTP column is the mapping implemented in `src/serv
 
 | Method | → | HTTP |
 |---|---|---|
-| `getSession()` | `CurrentSession { organization, user }` | `GET /session` |
+| `getSession()` | `CurrentSession { organization: { id, name, hasSlack }, user, capabilities: ("project.create" \| "org.manage")[] }` | `GET /session` |
 | `listOrganizationUsers()` | `User[]` | `GET /organization/users` |
 | `listRoles()` | `Role[]` | `GET /organization/roles` |
 | `listMembers(projectId)` | `ProjectMember[]` | `GET /projects/:id/members` |
 | `getAccess(projectId)` | `ProjectAccess` | `GET /projects/:id/access` |
+
+### InvitationService
+
+| Method | → | HTTP | Semantics |
+|---|---|---|---|
+| `accept(token, name?)` | `{ organizationId, userId }` | `POST /web/invitations/accept` | `conflict` with `reason: "invitation_closed"` when used, expired or for someone else. Mock: any token except `closed-*` |
+| `createLink(orgId, jobRole?)` | `{ url, expiresAt }` | `POST /web/orgs/:orgId/invitations` | `org.manage` only. Mock: `<origin>/invite/mock-<random>`, 7 days |
+| `sendSlackSignInLinks(orgId)` | `{ sent: slackId[], skipped: { slackId, why }[] }` | `POST /web/orgs/:orgId/sign-in-links` | `org.manage` only. Mock: every mock user sent, none skipped |
 
 ### StageService
 
@@ -114,12 +126,17 @@ Server-side lifecycle the UI expects: questions of one batch become `locked` tog
 |---|---|---|---|
 | `get(reviewId)` | `Review` | `GET /reviews/:rid` | |
 | `listForStage(projectId, stage)` | `Review[]` | `GET /projects/:id/stages/:stage/reviews` | All rounds, ascending `round` |
-| `getReviewerContext(reviewId)` | `ReviewerContext` | `GET /reviews/:rid/me` | `{ canDecide, openedDocumentIds, myDecision? }` for the caller |
-| `recordDocumentOpened(projectId, documentId)` | `void` | `POST /projects/:id/documents/:did/opened` | Marks the document opened by the caller for **every pending review** of the project that requires it; emit `review.updated` when it changes |
-| `approve(reviewId)` | `Review` | `POST /reviews/:rid/approve` | `permission` if not eligible/not pending; `validation` (`fieldErrors.documents = "unopened"`) unless all required documents were opened by the caller. Applies policy `all`/`any` |
-| `reject(reviewId, reason)` | `Review` | `POST /reviews/:rid/reject` body `{ reason }` | Reason required. Any rejection sets `status: rejected` |
+| `getReviewerContext(reviewId)` | `ReviewerContext` | `GET /reviews/:rid/me` | `{ canDecide, myDecision? }` for the caller |
+| `approve(reviewId)` | `Review` | `POST /web/projects/:id/cards/:rid/decision` `{ action: "approve", idempotencyKey }` | `permission` if not eligible; `conflict` reason `not_ready` while `approveBlockedBy` is set; `conflict` reason `card_closed`/`card_replaced` when not pending. Applies policy `all`/`any` |
+| `requestRevision(reviewId, reason)` | `Review` | same, `action: "revise"`, `reason` | Reason required. Sets `status: revision_requested`; the AI revises and a new round follows |
+| `reject(reviewId, reason)` | `Review` | same, `action: "reject"`, `reason` | Reason required; not on the Project plan card. Terminal: `status: rejected`, the pull request is closed, nothing is merged, the project becomes `rejected` |
+| `rejectDraft(reviewId, reason?)` | `Review` | same, `action: "reject-draft"` | Project plan card only (`Review.allowsRejectDraft`), in place of Reject. Sets `status: draft_rejected`; the project continues and the AI drafts the plan again |
 
-`ReviewStatus = pending | approved | rejected | superseded`. `ReviewDecision.simulated` must never be set by a real backend.
+Each decision method takes an optional `{ idempotencyKey }` (`DecisionOptions`). The review card sends one key per decision and reuses it for repeated presses of that decision until one fails, so a double click is recorded once; a repeated key returns the earlier result. The HTTP adapter sends the key (or a new one: 32 random `[A-Za-z0-9]` characters) as the `Idempotency-Key` header and as `idempotencyKey` in the body, and reuses it when it retries after a network failure; after the decision it re-reads the review. It learns each review's project id from `get`/`listForStage` (or reads the review first). See `web-api.md` §3.
+
+`ReviewStatus = pending | approved | revision_requested | draft_rejected | rejected | superseded`. A card replaced by a newer one is `superseded` with `Review.replacedById` naming the newer card (D8). `ReviewDecision.decision = approved | revision_requested | draft_rejected | rejected`. `ReviewDecision.simulated` must never be set by a real backend.
+
+Server-computed on every `Review`: `verification` (the mandatory checks; `outcome: running | pass | warning | fail | info`), `openItems: { id, text, dueBy }[]`, `canApprove`, `approveBlockedBy?: { reason: checks_running | checks_failed | open_items; detail }` (`detail`: "x of y" finished, the failed check's name, or the number of items due), `autoFixesLeft` (automatic send-backs left after a failed check, at most 2 per step) and `allowsRejectDraft`. `ProjectStatus` includes the terminal `rejected`.
 
 ### DocumentService (ISO work products)
 
@@ -220,7 +237,7 @@ type ConversationEvent =
 |---|---|---|
 | Message posted / streaming chunk / finished / queue status changed | `message.created` / `message.delta` / `message.updated` | Conversation; finalization card (`message.updated`) |
 | Question created, answered, locked, closed | `question.updated` | Conversation, project context |
-| Review created, decision, opened-docs change, status change | `review.updated` | Conversation, review card, project context |
+| Review created, decision, check finished, status change | `review.updated` | Conversation, review card, project context |
 | Stage started/completed | `stage.updated` | Project context, conversation, ISO tree, document viewer |
 | Project status/summary changed | `project.updated` | Project context, conversation, review card, viewers |
 | Document created/revised/locked/processing changed | `documents.updated` | ISO tree, review card, document viewer |
@@ -238,7 +255,8 @@ Project list and attention streams (`/events/projects`, `/events/attention`) car
 - Base URL: `NEXT_PUBLIC_WEWEBPLUS_API_URL` (default `/api`); all requests `credentials: "include"` (cookie session).
 - JSON bodies with `Content-Type: application/json` (FormData is passed through if ever used).
 - Success: `204` → `undefined`; otherwise the body **must** be JSON. (A `200` with an empty body fails to parse and surfaces as a generic error — `void` endpoints should return `204`.)
-- Error status → code: `400, 422` → `validation`; `401, 403` → `permission`; `404` → `not_found`; `409` → `conflict`; `503` and any other non-2xx → `unavailable`. Error body (optional): `{ message?: string, fieldErrors?: Record<string,string>, conflictId?: string }` — it becomes `ServiceError.details`.
+- Error status → code: `400, 422` → `validation`; `401, 403` → `permission`; `404` → `not_found`; `409` → `conflict`; `503` and any other non-2xx → `unavailable`. Error body (optional): `{ error: { code, message, reason?, fieldErrors? } }` (Org Brain, web-api.md) or the older flat `{ message?, fieldErrors?, conflictId? }` — it becomes `ServiceError.details`.
+- Every request carries `Authorization: Bearer <Clerk session token>` when a Clerk session exists (`window.Clerk.session.getToken()`).
 - Downloads: binary body, filename from `Content-Disposition: …filename="x"`.
 - Health probe: `GET /health` → 2xx when reachable.
 
@@ -255,10 +273,9 @@ Project list and attention streams (`/events/projects`, `/events/attention`) car
 | PUT | `/questions/:qid/answer` |
 | GET / PUT / DELETE | `/questions/:qid/draft` |
 | GET | `/reviews/:rid`, `/reviews/:rid/me` |
-| POST | `/reviews/:rid/approve`, `/reviews/:rid/reject` |
+| POST | `/web/projects/:id/cards/:rid/decision` |
 | GET | `/projects/:id/deliverables/structure`, `/projects/:id/documents`, `/projects/:id/documents/:did`, `/projects/:id/documents/:did/download` |
 | PUT | `/projects/:id/documents/:did` |
-| POST | `/projects/:id/documents/:did/opened` |
 | GET | `/projects/:id/inputs`, `/projects/:id/inputs/:nid`, `/projects/:id/inputs/:nid/download` |
 | POST | `/projects/:id/inputs/folders`, `/projects/:id/inputs/files`, `/projects/:id/inputs/answer-attachments`, `/setup/inputs/organize` |
 | PATCH / DELETE | `/projects/:id/inputs/:nid` |
@@ -267,11 +284,12 @@ Project list and attention streams (`/events/projects`, `/events/attention`) car
 | GET / POST | `/integrations/github` (GET, `?await=true`), `/integrations/github/authorize` (POST), `/integrations/github/repositories` (GET, POST), `/integrations/github/repositories/validate` (POST) |
 | GET | `/projects/:id/handoff` |
 | SSE | `/events/projects`, `/events/attention`, `/projects/:id/events` |
+| POST | `/web/invitations/accept`, `/web/orgs/:orgId/invitations`, `/web/orgs/:orgId/sign-in-links` |
 
 ## 7. Domain notes for implementers
 
 - **Stage progression** is entirely backend-driven. Approval of a stage review completes that stage, posts a `completion` message, activates the next stage, and emits `stage.updated` for both stages. Approval of the handoff review starts finalization instead.
-- **Statuses**: derive `running` / `waiting_for_human` (open question batch) / `in_review` (pending review); `finalizing`, `completed`, `failed`, `cancelled` are explicit.
+- **Statuses**: derive `running` / `waiting_for_human` (open question batch) / `in_review` (pending review); `finalizing`, `completed`, `failed`, `cancelled`, `rejected` are explicit.
 - **Message references** (`Reference`): `document` → DocumentId, `input` → InputNodeId, `preview` → screen id, `code` → file path, `external` → absolute URL.
 - **Grouped questions** share `groupId`; the posting `question` message carries all `questionIds` and may carry the group title in `content` (also `Question.groupTitle`).
 - **Re-review**: new `Review` with `round + 1`, `changesSinceLastRound`, `changedDocumentIds`; documents changed carry `changedInRound`.
@@ -310,7 +328,7 @@ Elements in a real preview should expose stable component ids so `flash` (from m
 4. Compute `capabilities` per (user, project) server-side and enforce them on every mutation; reduce them for terminal and failed projects.
 5. Compute per-viewer fields: `pendingForMe`, `ReviewerContext`, `editable`, attention items.
 6. Emit the SSE events in §5 after state is committed; make list endpoints reflect partial streaming content.
-7. Implement the question batch lock (answers + attachments Ready + grace period), review policy and opened-document tracking server-side.
+7. Implement the question batch lock (answers + attachments Ready + grace period), review policy, checks and open-items gating server-side.
 8. Serve previews from an isolated origin implementing §8; return `PreviewInfo.url` with an existing query string and `origin`.
 9. Implement GitHub App authorization (`authorize` + long-poll `?await=true`), repository validation, and publication at handoff; never publish before handoff approval.
 10. Provide `GET /health`.

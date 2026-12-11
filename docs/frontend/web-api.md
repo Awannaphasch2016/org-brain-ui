@@ -4,6 +4,8 @@ Draft for #16. Org Brain builds these endpoints; Org Brain UI calls them from it
 
 The shapes below are the ones the web's service contracts (`src/services/contracts.ts`, `src/domain/types.ts`) need, updated for the owner's decisions of 10 Dec 2026: Org Brain's ten ISO steps, three decisions on a card (D1), Approve gated on checks and open items (D2), agent-run states (D3) and replies with files (D4). Where the backend plan in #16 differs from the earlier draft, the backend plan wins: state is derived, not stored; a decision names its card by pull request and head commit; history comes from `audit_events`; the live stream reads `run_messages` by `seq`. Sections 2 and 3 now show the shapes as built in org-brain (#37, #38).
 
+Base address: `https://wewebplus-software-factory.vercel.app/eve/specification/v1`. Every path below is relative to it, so `GET /web/me` is `…/eve/specification/v1/web/me` (Org Brain agent, 10 Dec 2026; the routes answer there once org-brain #470 is merged).
+
 Conventions:
 - JSON, `camelCase` fields, ISO 8601 UTC timestamps.
 - IDs are opaque strings. The web never parses them.
@@ -167,6 +169,8 @@ Questions the agent asks (`ask_question`) come as `kind: "question"` with:
 }
 ```
 
+The web also sends the key as the `Idempotency-Key` header (D8). A double click on the card sends the same key twice.
+
 | Answer | When | Web |
 |---|---|---|
 | `200 { decision, status, cardId, replay }` | recorded (`replay: true` on a retry with the same key) | re-read the project |
@@ -236,13 +240,22 @@ data: {"state":"stalled","step":"srs","final":false}
 
 Refusals: `403` without `project.create`; `400` with `reason: "no_first_step_approver"` when nobody may approve TOR (Slack's rule).
 
-## 7. Invitations
+## 7. Invitations (org-brain, issue #44)
+
+Org Brain sends invitation and sign-in links that point to `https://org-brain-ui.vercel.app/invite/<token>`. The page (`/invite/[token]`) is reachable signed out; accepting needs a Clerk session and one explicit click (a link preview must not use the link up).
 
 ```ts
-// POST /web/invitations                      (org.manage)
-{ jobRole: "PM" | "SA" | "AE" | "Dev"; email?: string }
-// response: { id: string; url: string; expiresAt: string }
+// POST /web/invitations/accept                (any signed-in user)
+{ token: string; name?: string }
+// 200 { organizationId: string; userId: string }
+// 409 { error: { code: "conflict", reason: "invitation_closed", message } }   used, expired, or for someone else
 
-// POST /web/invitations/:id/accept           (called after Clerk sign-in from the link)
-// response: the session as in GET /web/me
+// POST /web/orgs/:orgId/invitations           (org.manage; 403 otherwise)
+{ jobRole?: "PM" | "SA" | "AE" | "Dev" }
+// 201 { url: string; expiresAt: string }       an open link for someone new
+
+// POST /web/orgs/:orgId/sign-in-links         (org.manage; 403 otherwise), no body
+// 200 { sent: string[]; skipped: { slackId: string; why: string }[] }   every Slack member gets their personal link
 ```
+
+The web shows `invitation_closed` as "This invitation has been used, has expired, or is for someone else. Ask an admin for a new link." Other errors use the usual error text. After a successful accept the web goes to `/` and re-reads the session.
