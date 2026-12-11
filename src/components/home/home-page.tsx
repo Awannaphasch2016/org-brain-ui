@@ -64,7 +64,7 @@ export function HomePage() {
                         <span>
                           {t("common.stage", { n: stageNo })} · {stageName(p.currentStage)}
                         </span>
-                        <span>{stageNo}/9</span>
+                        <span>{stageNo}/{STAGE_KEYS.length}</span>
                       </div>
                       <div className="flex gap-1" aria-hidden>
                         {STAGE_KEYS.map((s, i) => (

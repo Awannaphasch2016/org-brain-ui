@@ -20,6 +20,7 @@ export type ReviewId = string;
 export type DocumentId = string;
 export type InputNodeId = string;
 export type PreviewBuildId = string;
+export type RunId = string;
 export type ISODateString = string;
 
 // ---------------------------------------------------------------------------
@@ -69,7 +70,11 @@ export type Capability =
   | "stage.review"
   | "document.edit"
   | "inputs.manage"
-  | "settings.view";
+  | "settings.view"
+  /** Check now and Try again on the step's agent run: members who may reply in the thread (Slack thread.reply). */
+  | "run.continue"
+  /** Reply to the agent in the step's conversation, with files (D4): members who may reply in the thread (Slack thread.reply). */
+  | "run.reply";
 
 export interface ProjectAccess {
   projectId: ProjectId;
@@ -109,17 +114,12 @@ export interface SlackSignInLinksResult {
 // Lifecycle
 // ---------------------------------------------------------------------------
 
-export const STAGE_KEYS = [
-  "intake",
-  "planning",
-  "requirements",
-  "design",
-  "implementation",
-  "testing",
-  "uat",
-  "cicd",
-  "handoff",
-] as const;
+/**
+ * Org Brain's ten ISO steps, in order, keyed as the backend keys them
+ * (web-api.md, StepKey): TOR, Project plan, Requirements (SRS), Architecture,
+ * Feature-issue plan, Build, Testing, User acceptance (UAT), Release, Closure.
+ */
+export const STAGE_KEYS = ["tor", "plan", "srs", "arc", "iss", "bld", "tst", "uat", "rel", "cls"] as const;
 
 export type StageKey = (typeof STAGE_KEYS)[number];
 
@@ -240,9 +240,47 @@ export interface Message {
   references: Reference[];
   questionIds?: QuestionId[];
   reviewId?: ReviewId;
-  /** Stage 9 finalization outcome messages. */
+  /** Closure: outcome of closing the project after its card is approved. */
   finalization?: FinalizationState;
+  /** A member's reply to the agent: the files sent with it (D4). */
+  files?: ReplyFile[];
 }
+
+// ---------------------------------------------------------------------------
+// Replies to the agent (D4)
+// ---------------------------------------------------------------------------
+
+/** A file sent with a reply, as stored by Org Brain (`intake/replies/<UTC stamp>-<name>`). */
+export interface ReplyFile {
+  name: string;
+  /** Where Org Brain keeps it in the project repository. */
+  path: string;
+  /** Download address, when the backend offers one. */
+  url?: string;
+  /** Bytes. */
+  size: number;
+}
+
+/** A file to send with a reply: the browser reads it as UTF-8 text (web-api.md §4). */
+export interface ReplyFileInput {
+  name: string;
+  text: string;
+  size: number;
+}
+
+export interface ReplyInput {
+  /** Required: a reply always has text, files or not. */
+  text: string;
+  files: ReplyFileInput[];
+}
+
+/** Why a file can't go with a reply (web-api.md §4); `file_encoding`: not UTF-8 text. */
+export type ReplyFileProblem = "file_type" | "file_size" | "file_count" | "file_encoding" | "file_duplicate";
+
+/** The file rule for replies (#22, agreed in #16): these types, 1 MB each, 5 per reply. */
+export const REPLY_FILE_TYPES = [".md", ".txt", ".csv", ".json"] as const;
+export const REPLY_MAX_FILE_BYTES = 1024 * 1024;
+export const REPLY_MAX_FILES = 5;
 
 export type ConversationEvent =
   | { type: "message.created"; projectId: ProjectId; messageId: MessageId }
@@ -256,7 +294,51 @@ export type ConversationEvent =
   | { type: "inputs.updated"; projectId: ProjectId }
   | { type: "preview.updated"; projectId: ProjectId }
   | { type: "code.updated"; projectId: ProjectId }
-  | { type: "handoff.updated"; projectId: ProjectId };
+  | { type: "handoff.updated"; projectId: ProjectId }
+  | { type: "run.updated"; projectId: ProjectId; runId: RunId };
+
+// ---------------------------------------------------------------------------
+// Agent runs (D3)
+// ---------------------------------------------------------------------------
+
+/**
+ * The agent's work on a step, as Slack's status message shows it (AR-01 to AR-08).
+ *
+ * starting             — the run was started (AR-01)
+ * running              — working: stage k of n, elapsed time (AR-02)
+ * waiting_for_answer   — waiting for an answer to its question (AR-03)
+ * may_have_stopped     — no activity for 10 minutes; Check now (AR-04)
+ * failed               — the turn failed; the error is shown with Try again (AR-05)
+ * stopped_before_start — it could not tell its project or workflow and did nothing; Try again (AR-08)
+ * finished             — replied or posted its card (AR-06, AR-07); no status line
+ */
+export type AgentRunStatus =
+  | "starting"
+  | "running"
+  | "waiting_for_answer"
+  | "may_have_stopped"
+  | "failed"
+  | "stopped_before_start"
+  | "finished";
+
+export interface AgentRun {
+  /** Org Brain: the agent session id. */
+  id: RunId;
+  projectId: ProjectId;
+  step: StageKey;
+  status: AgentRunStatus;
+  /** While running: "stage k of n" and what the agent is doing. */
+  progress?: { current: number; total: number; label: string };
+  startedAt: ISODateString;
+  lastActivityAt: ISODateString;
+  /** With failed: the error, shown with Try again. */
+  error?: string;
+}
+
+/** The answer to Check now: what the check found, said to the person who pressed it. */
+export interface RunCheckResult {
+  message: string;
+}
 
 // ---------------------------------------------------------------------------
 // Questions
@@ -297,7 +379,7 @@ export interface Question {
   id: QuestionId;
   projectId: ProjectId;
   stage: StageKey;
-  /** Groups related questions posted together (e.g. the intake clarifications). */
+  /** Groups related questions posted together (e.g. the TOR clarifications). */
   groupId?: string;
   groupTitle?: string;
   type: QuestionType;
@@ -388,11 +470,31 @@ export interface UatScenario {
   reason?: string;
 }
 
+/** A feature issue on the Feature-issue plan card; the GitHub issue is created once the plan is approved. */
+export interface FeatureIssue {
+  /** "ISS-001" … in build order. */
+  id: string;
+  title: string;
+  /** Requirement ids the issue implements. */
+  requirementIds: string[];
+  /** Architecture component the issue builds. */
+  component: string;
+}
+
+/** A labelled fact on a card, as Slack's cards list them ("Feature issues: 6"). */
+export interface ReviewFact {
+  label: string;
+  value: string;
+  /** Optional link (e.g. the production address). */
+  url?: string;
+}
+
 export interface Review {
   id: ReviewId;
   projectId: ProjectId;
   stage: StageKey;
-  kind: "stage" | "handoff";
+  /** `closure`: the Closure card. Approving it closes the project; only the PM may approve it. */
+  kind: "stage" | "closure";
   round: number;
   status: ReviewStatus;
   summary: string;
@@ -412,6 +514,10 @@ export interface Review {
   changesSinceLastRound: string[];
   changedDocumentIds: DocumentId[];
   uatScenarios?: UatScenario[];
+  /** Feature-issue plan card only: the planned feature issues, in build order. */
+  featureIssues?: FeatureIssue[];
+  /** The card's facts, as on the Slack card (Feature-issue plan, Release and Closure). */
+  facts?: ReviewFact[];
   policy: ApprovalPolicy;
   eligibleReviewerIds: UserId[];
   decisions: ReviewDecision[];
@@ -524,7 +630,7 @@ export interface UploadInputFile {
 // Preview & code
 // ---------------------------------------------------------------------------
 
-/** Previews start at Build (Implementation): only the verified application build is previewed. */
+/** Previews start at Build: only the verified application build is previewed. */
 export type PreviewTarget = "application";
 
 export interface PreviewScreen {
@@ -583,28 +689,32 @@ export interface RepositoryValidation {
 }
 
 // ---------------------------------------------------------------------------
-// Handoff
+// Closure (the service keeps its earlier name, `handoff`)
 // ---------------------------------------------------------------------------
 
 export type FinalizationState = "not_started" | "finalizing" | "completed" | "failed";
 
+/** What closing the project produced: the closure summary on a completed project. */
 export interface HandoffRecord {
   projectId: ProjectId;
   state: FinalizationState;
   applicationRepository: RepositoryRef;
   isoRepository: RepositoryRef;
+  /** The released commit. */
   commitSha?: string;
-  /** Only present when an actual production release already exists. */
+  /** Present once Release started the production deployment. */
   releaseId?: string;
+  /** The production address, recorded when Release deployed it. */
+  productionUrl?: string;
   ciVerification: VerificationResult[];
   publishedAt?: ISODateString;
   completedAt?: ISODateString;
   /** Documents included in the ISO publication (PDF + DOCX each). */
   publishedDocumentIds: DocumentId[];
-  /** Number of stage approvals recorded during the factory run. */
+  /** Number of step approvals recorded during the run. */
   approvalCount?: number;
-  /** Guides the next team needs, for the handoff summary. */
-  guides?: { kind: "setup" | "infrastructure" | "release"; documentId: DocumentId }[];
+  /** Documents the next team needs, for the closure summary. */
+  guides?: { kind: "setup" | "release" | "closure"; documentId: DocumentId }[];
 }
 
 // ---------------------------------------------------------------------------

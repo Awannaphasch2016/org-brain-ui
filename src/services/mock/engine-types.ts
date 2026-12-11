@@ -5,23 +5,25 @@
 import type { MessageKind, Reference, StageKey } from "@/domain/types";
 
 export type HandlerName =
-  | "intake.afterQuestions"
-  | "intake.readInputs"
-  | "impl.firstBuild"
-  | "impl.secondBuild"
+  | "tor.afterQuestions"
+  | "tor.readInputs"
+  | "bld.firstBuild"
+  | "bld.secondBuild"
   | "code.application"
-  | "code.cicd"
-  | "testing.afterPerformance"
+  | "code.release"
+  | "tst.afterPerformance"
   | "uat.run"
   | "uat.afterExclusion"
-  | "cicd.finish"
+  | "rel.finish"
   | "rejection.afterClarification"
   | "rejection.plan"
   | "rejection.afterPlan"
   | "rejection.redo"
-  | "handoff.finalize"
-  | "handoff.publish"
-  | "handoff.verify";
+  | "closure.finalize"
+  | "closure.publish"
+  | "closure.verify"
+  | "iss.setup"
+  | "rel.deploy";
 
 export type Step =
   | { t: "say"; text: string; refs?: Reference[]; kind?: Extract<MessageKind, "text" | "status"> }
@@ -44,6 +46,8 @@ export interface EngineState {
   nextAt: number;
   stream: { messageId: string; startedAt?: number } | null;
   halted: boolean;
+  /** The step's current agent run (D3); a new run starts with each step and after Try again. */
+  runId?: string;
   /** Simulated co-reviewer decisions (clearly marked as simulated). */
   simulatedDecisions?: { reviewId: string; userId: string; at: number }[];
   /** Simulated answers by co-members for questions assigned only to them. */

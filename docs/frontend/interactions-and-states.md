@@ -2,16 +2,63 @@
 
 ## 1. AI–human protocol
 
-- **The AI initiates.** Every conversation item is produced by the factory: text and status messages, question cards, review cards, stage-completion dividers, and the Stage 9 finalization card. Humans respond only through the controls inside those cards.
-- **The conversation is read-only** for humans, in every stage. A hint reads "The AI asks when it needs you. Answer questions and approvals in the cards below."
-- **Streaming.** AI text messages arrive with `streaming: true` and grow until `streaming: false`; a caret is shown while streaming and a polite live region announces each finished AI message (first 160 characters). A "AI is working…" / "AI is writing…" indicator shows while the project is `running`/`finalizing` in the viewed stage or a message is streaming.
+- **The AI initiates.** Every conversation item is produced by the factory: text and status messages, question cards, review cards, stage-completion dividers, and the closing-the-project card after Closure. Humans respond through the controls inside those cards and, on the current step, through the reply composer (D4, below).
+- **No free-form chat.** A hint reads "The AI asks when it needs you. Answer questions and approvals in the cards below." Members reply to the agent only when it waits for them, replied without a card, or stopped; never while a card waits.
+- **Streaming.** AI text messages arrive with `streaming: true` and grow until `streaming: false`; a caret is shown while streaming and a polite live region announces each finished AI message (first 160 characters). A "AI is working…" / "AI is writing…" indicator shows while the project is `running`/`finalizing` in the viewed stage or a message is streaming, unless the agent-run status line below takes its place.
 - **Scrolling.** The panel sticks to the bottom while the reader is at the bottom; otherwise a "New messages" pill appears.
+
+### Agent-run status line (D3)
+
+Under the conversation of the **current** step (never on a past step), the step's latest `AgentRun` (`RunService.getCurrent`, re-read on `run.updated`) is shown as one status line, with Slack's wording (AR-01 to AR-08). While it shows, it replaces "AI is working…". `<Step>` is the step's name.
+
+| `AgentRunStatus` | Tone | Line | Right side | Button (`run.continue` only) |
+|---|---|---|---|---|
+| `starting` (AR-01) | blue, spinner | "<Step> started." | — | — |
+| `running` (AR-02) | blue, spinner, progress bar k/n | "<Step> running · stage k of n: <what it is doing>" | elapsed: "under a minute", "n min" | — |
+| `waiting_for_answer` (AR-03) | grey | "<Step>: waiting for an answer below." | — | — |
+| `may_have_stopped` (AR-04) | orange, warning icon | "<Step> may have stopped: no activity for 10 minutes." + "Press Check now." | "Last activity n min ago" | **Check now** (outline) |
+| `failed` (AR-05) | red, error icon | "<Step> stopped with an error: <error>." + "Press Try again; if it fails the same way, ask an admin to start this step again." | — | **Try again** (primary) |
+| `stopped_before_start` (AR-08) | red, error icon | "<Step> stopped before doing any work: its session could not tell which project and workflow it is for, and the AI does not guess. Nothing was changed." + "Press Try again; if it fails the same way, ask an admin to start this step again." | — | **Try again** (primary) |
+| `finished` (AR-06, AR-07) | — | no line: the reply or the card follows | — | — |
+
+- **Who can press.** Check now and Try again need `run.continue` (members who may reply in the thread, as Slack's `thread.reply`). Others see the same state without the button; the second sentence reads "A project member who can continue the agent can press Check now." / "… can press Try again." instead.
+- **Check now** (TR-AR-06) shows "Checking…" while it runs, then the server's answer as a toast, for example "The agent had stopped. It was started again and continues where it stopped." or "The agent is still running. It was only quiet for a while; nothing was lost." The line goes back to running.
+- **Try again** (TR-AR-08, TR-AR-13) shows "Starting…", then a new run starts: the line reads "<Step> started." and the conversation logs "<name> pressed Try again. The agent continues." (as Slack logs "continue (Try again)").
+- A press on a run that is no longer the step's current one, or no longer stopped, is refused with `conflict` `run_changed`: toast "This run has changed since you looked. The status line shows where it is now."
+- A failed run does not change the project status: the project stays `running` (or waiting) and the run line carries the failure. Project-level failure (§11) is different: automatic recovery is exhausted and the project stops.
+
+### Reply composer (D4)
+
+At the bottom of the **current** step's conversation (never on a past step, never on a finished, cancelled, rejected or failed project), for members with `run.reply` only; others see no composer. Its state comes from the step's cards and run:
+
+| State (`data-reply-state`) | When | Line above the box | Box |
+|---|---|---|---|
+| `card` | an approval card on this step is `pending` (TR-X-18) | lock icon, orange: "This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card." | off; placeholder "Replies are off while the card waits" |
+| `running` | the run is `starting` or `running`, or an AI message is streaming | spinner, grey: "The agent is working. You can reply when it has finished or asks you something." | off; placeholder "The agent is working…" |
+| `open`, run `waiting_for_answer` | the agent asked a question | "The agent is waiting for an answer to its question above. Answer it in the card; a reply here is passed to the agent as well." | on; placeholder "Reply to the agent…" |
+| `open`, run `may_have_stopped` / `failed` / `stopped_before_start` | the run stopped | "A reply continues the agent's work from where it stopped." | on |
+| `open`, otherwise | the agent replied without a card (AR-06), or there is no run | "The agent replied without a card. Send an instruction, or "continue", to go on." | on |
+
+On the right of the line, while open: "Enter to send · Shift+Enter for a new line". Below the box, a toolbar: **Attach files** (paperclip, ghost), the rule "Files: .md, .txt, .csv, .json · up to 1 MB each · 5 per reply", and **Send** (primary; "Sending…" with a spinner while it sends).
+
+- **Keyboard.** Enter sends; Shift+Enter adds a line (Enter while an input method is composing does not send).
+- **Text is required.** A reply always has text. Send with files and no text shows "Write a message to send with the files."; with neither, Send stays off.
+- **Files** (agreed in #16): `.md`, `.txt`, `.csv`, `.json`, read in the browser as UTF-8; at most 1 MB each and 5 per reply. Attached files show as chips (file icon, name, size such as "55 B" or "2.4 KB", × "Remove <name>"). Anything else is refused before upload, one red line per file, naming it:
+  - type: `"<name>" can't be attached: only .md, .txt, .csv and .json files are allowed.`
+  - size: `"<name>" can't be attached: it is larger than 1 MB.`
+  - count (the 6th and later): `"<name>" can't be attached: a reply can carry at most 5 files.`
+  - not UTF-8: `"<name>" can't be attached: it isn't UTF-8 text.`
+  - same name twice: `"<name>" is already attached.`
+- **After Send** the box and chips clear and the reply appears in the timeline: the member's avatar, "You" (or their name), the time, the text in a bordered box and the file chips (with the stored path `intake/replies/<UTC stamp>-<name>` as the tooltip; a link when the backend gives a `url`).
+- **What the agent does.** While a question waits, it answers and keeps waiting for the card's answer. After a reply without a card, a new run starts and the agent answers (TR-AR-11). A run that may have stopped, failed or stopped before starting continues, logged as "<name> replied. The agent continues." (Slack's "continue").
+- **Refusals from the server.** `conflict` `reply_blocked_by_card` (Org Brain's `409 card_waiting`) shows the card line above in red under the box; `validation` with `details.files` shows the file lines; `conflict` `not_started` shows its message as given; other errors use the shared error messages.
 
 ### Message kinds
 
 | `MessageKind` | Author | Rendering |
 |---|---|---|
 | `text` | ai | Markdown body + reference chips |
+| `text` | user | A member's reply (D4): avatar, "You" or the name, the text (plain, line breaks kept) in a bordered box, and the file chips from `files` |
 | `status` | ai | Compact one-line status with references |
 | `status` | system | Highlighted (danger tone) notice — used for cancellation, failure and rejection; never folded into the finished-work history |
 | `question` | ai | `QuestionGroup` for `questionIds` (grouped card when >1 question or when `content` carries a group title) |
@@ -78,9 +125,9 @@ An `open` question says who can act (D10, in place of Slack's /help): assignees 
 
 ## 3. Reviews and approvals
 
-A stage ends with a review card (`Review.kind = "stage"`); Stage 9 ends with the final handoff approval (`kind = "handoff"`).
+A stage ends with a review card (`Review.kind = "stage"`); Stage 10 (Closure) ends with the Closure approval (`kind = "closure"`), which only the PM may approve.
 
-Card content: round number and status, summary, *Changes since previous round* (re-review), deliverables to review (links, with a *Changed* marker), UAT scenario table (Stage 7), **Checks** (running / pass / warning / fail / info with optional link), **Open items** (each with "Due by <stage>"), approval policy text, eligible reviewers with each decision (simulated decisions tagged "simulated reviewer"), the reasons given for Request revision, Reject draft and Reject.
+Card content: round number and status, summary, *Changes since previous round* (re-review), deliverables to review (links, with a *Changed* marker), **At a glance** facts (Feature-issue plan, Release, Closure), feature-issue table (Feature-issue plan), UAT scenario table (UAT), **Checks** (running / pass / warning / fail / info with optional link), **Open items** (each with "Due by <stage>"), approval policy text, eligible reviewers with each decision (simulated decisions tagged "simulated reviewer"), the reasons given for Request revision, Reject draft and Reject.
 
 Card status badge: *Pending*, *Approved*, *Revision requested*, *Draft rejected* (Project plan), *Rejected* (terminal), *Superseded*.
 
@@ -88,9 +135,9 @@ Card status badge: *Pending*, *Approved*, *Revision requested*, *Draft rejected*
 
 | Button | When | Dialog | Effect |
 |---|---|---|---|
-| **Approve** (*Approve handoff & publish* on the handoff card) | Always shown to a reviewer who can decide, except after a failed check | none | Counts towards the policy; when complete the stage ends and the next starts |
+| **Approve** (*Approve and close the project* on the Closure card) | Always shown to a reviewer who can decide, except after a failed check | none | Counts towards the policy; when complete the stage ends and the next starts |
 | **Request revision** | Always | "Request revision" — "Explain what needs to change. The AI will propose a correction plan and ask for approval before redoing the work." Reason required. Confirm: *Request revision* | Card → *Revision requested*; the correction protocol below; a new round follows |
-| **Reject draft** | Planning (Project plan) card only (`Review.allowsRejectDraft`), in place of Reject — Slack's plan card has no Reject | "Reject draft" — "The draft is closed and the project continues. The AI will draft the plan again." *Reason (required; the backend refuses an empty one)*. Confirm: *Reject draft* | Card → *Draft rejected*; the AI posts "<name> rejected the draft…. The AI will draft the plan again." and posts a new round without a correction-plan question. The project does not stop |
+| **Reject draft** | Project plan card only (`Review.allowsRejectDraft`), in place of Reject — Slack's plan card has no Reject | "Reject draft" — "The draft is closed and the project continues. The AI will draft the plan again." *Reason (required; the backend refuses an empty one)*. Confirm: *Reject draft* | Card → *Draft rejected*; the AI posts "<name> rejected the draft…. The AI will draft the plan again." and posts a new round without a correction-plan question. The project does not stop |
 | **Reject** | Every card except the Project plan card (outlined, red) | "Reject and stop the project?" — "The pull request will be closed and the project stops. Nothing will be merged, and there is no way back." Reason required. Confirm: *Reject and stop project* (destructive) | Card → *Rejected*, with "The pull request was closed; nothing was merged." Project status **Rejected** (terminal, read-only, no further AI work). The conversation ends with a system line "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged." The stage tracker stops at that stage (red pill with ✕, tooltip "Rejected — the project stopped here"); a banner says "This project was rejected. Nothing was merged. It is read-only and cannot resume." |
 
 An empty required reason shows "A reason is required." in the dialog. Request revision, Reject draft and Reject decide the round at once, whatever the policy.
@@ -131,22 +178,33 @@ A forced Approve is refused with `conflict` reason `not_ready` ("Approve isn't a
 
 Approval of a stage review completes the stage; the next stage starts automatically ("Stage N completed. K work products approved. The next stage has started automatically.").
 
-## 4. Stage 4 — Architecture / Design
+## 4. Stage 4 — Architecture
 
-Architecture / Design follows Org Brain's ISO workflow: its deliverable is a **document**, the Software Design (architecture, screens, interaction notes), reviewed on the stage's review card like any other stage's documents.
+Architecture follows Org Brain's ISO workflow: its deliverable is a **document**, the Software Design (architecture, screens, interaction notes), reviewed on the stage's review card like any other stage's documents.
 
 - The AI writes the Software Design, posts its verification, then the stage review card. The document opens from the card, from the message reference or from the Deliverables tab.
 - Changes are requested on the card with *Request revision* and a reason; the AI restates the correction, proposes a plan and posts a new round (see §3). There is no free-text composer, no component selection and no prototype.
-- The stage has no Preview tab (tabs: Deliverables). Previews start at Implementation (Build).
+- The stage has no Preview tab (tabs: Deliverables). Previews start at Build.
 
-## 5. Preview (Stages 5, 7)
+## 5. Stage 5 — Feature-issue plan
+
+The AI splits the approved architecture into feature issues (one per component, in build order) and writes the Feature-Issue Plan. Its card shows, besides the document and the checks:
+
+- **At a glance** (`Review.facts`): Validation, Feature issues (6), Components with an issue (4/4), Build order (ISS-001 → … → ISS-006), Hosting (UAT: Vercel preview · Release: Vercel production), Database (Neon Postgres, production and preview branches).
+- **Feature issues** (`Review.featureIssues`): one row per issue with its id, title, component and requirement ids.
+- Checks include *Hosting connection ready (Vercel)* and *Database connection ready (Neon)*.
+- Above the buttons: "Approve creates the GitHub issues, then sets up hosting and the database."
+
+After Approve (Slack ST-ISS-08) the conversation shows status lines: "GitHub issues created in <repo>: ISS-001 to ISS-006 (6).", "Hosting for `<app>`: UAT: Vercel preview deployments; release: Vercel production.", "Storage: Neon Postgres.", "A Neon database was created in Singapore (aws-ap-southeast-1), with a production branch for production and a preview branch for the previews." and, in the mock, that nothing was actually created. Then Build starts.
+
+## 6. Preview (Build, UAT)
 
 - Isolated iframe (see [service-contracts.md](service-contracts.md#preview-iframe-contract)). Toolbar: screen selector, current path, build label ("Verified build build-N"), refresh, full-width toggle (Esc exits), open in new tab.
 - Before the first build: "Preparing first preview" ("A preview appears once the first build has been verified.").
-- **Freshness (Stage 5).** The application preview only ever shows the latest *verified* build. When a newer build is being implemented/verified, `PreviewInfo.newerBuildInProgress` shows "A newer build is being verified" above the frame while the previous verified build stays usable. The iframe reloads only when `PreviewInfo.url` changes (new build) or on explicit refresh, and keeps the current screen.
+- **Freshness (Build).** The application preview only ever shows the latest *verified* build. When a newer build is being implemented/verified, `PreviewInfo.newerBuildInProgress` shows "A newer build is being verified" above the frame while the previous verified build stays usable. The iframe reloads only when `PreviewInfo.url` changes (new build) or on explicit refresh, and keeps the current screen.
 - The preview is view-only: components can't be selected. References in messages can still navigate to a screen and flash a component.
 
-## 6. Stage 7 — UAT
+## 7. Stage 8 — UAT
 
 The acceptance review lists every scenario with requirement id, status and evidence links:
 
@@ -156,45 +214,50 @@ The acceptance review lists every scenario with requirement id, status and evide
 | `failed` | Failed | |
 | `not_tested` | Not Tested | Shown with `reason`; never counted as passed |
 
-When a scenario cannot be executed (e.g. depends on a third-party system), the AI asks how acceptance should treat it (exclude with documented reason vs keep as Not Tested). If it stays Not Tested it is also listed under open items (due by Handoff in the mock). Scenarios that failed and were fixed during the run are reported in the conversation.
+When a scenario cannot be executed (e.g. depends on a third-party system), the AI asks how acceptance should treat it (exclude with documented reason vs keep as Not Tested). If it stays Not Tested it is also listed under open items (due by Closure in the mock). Scenarios that failed and were fixed during the run are reported in the conversation.
 
-## 7. Stage 8 — no credentials
+## 8. Stage 9 — Release, and no credentials
 
-Org Brain UI collects no secrets (owner decision, 10 Dec 2026; #32). The organization connects its hosting once, and the Release workflow deploys through that connection. The AI says so in the conversation, then drafts the stage documents and opens the review.
+Org Brain UI collects no secrets (owner decision, 10 Dec 2026; #32). The organization connects its hosting once, and Release deploys through that connection.
 
-## 8. Stage 9 — handoff and finalization
+- The AI verifies the approved baselines against the release commit and writes the Release Notes (with the known limitations), the Software Configuration (hosting and release) and the Developer Setup Guide, then opens the review. Nothing is deployed before Approve.
+- The card's **At a glance**: Delivery, Production deployment ("Starts when Release is approved (Vercel)"), Approved baselines verified (8/8), Files in the package, Known limitations. Above the buttons: "Approve starts the production deployment of the approved build."
+- After Approve (Slack ST-REL-08): "Production deployment started for `<app>`: https://iso-<app>.vercel.app goes live when the build finishes." The production address is recorded for Closure. Then Closure starts.
 
-- The handoff review (`kind = "handoff"`) is labelled "Final handoff approval"; the button reads *Approve handoff & publish* and notes that approval authorizes publication and the project completes only after publication and CI verification succeed. Nothing is published before that approval (repositories stay unpopulated; this is also stated in Settings → Repositories and the setup wizard).
-- After approval the project status becomes `finalizing` and the conversation shows a **Finalizing Handoff** card ("Publishing both repositories and verifying GitHub Actions."). There is no progress dashboard.
-- **Completed:** card turns green with links to both repositories, the handed-off commit SHA and the GitHub Actions verification link; project status `completed`; all stages read-only.
-- **Fail:** card turns red ("Handoff verification failed after automatic recovery. The factory administrator is responsible for investigating."); project status `failed`.
+## 9. Stage 10 — Closure
 
-## 9. Project statuses
+- The AI writes the Project Closure Report (approved baselines verified, handed-over items each with an owner, lessons learned citing findings) and opens the Closure card (`kind = "closure"`), titled "Closure approval". Its **At a glance** lists Approved baselines verified (9/9), Production (link), Handed-over items and Lessons learned.
+- **PM only.** Only the PM may approve Closure (as in Slack; in the mock, members with the Project Lead role). Everyone else sees "You cannot approve this step. Who can: <PM>." and no buttons. Above the buttons: "Approve closes the project. Only the PM approves Closure."; the button reads *Approve and close the project*. Request revision and Reject work as on every card.
+- After approval the project status becomes `finalizing` and the conversation shows a **Closing the project** card ("Recording the closure and publishing the ISO work products."). There is no progress dashboard.
+- **Complete:** the card turns green (**Project closed**) with what's done ("All 10 steps approved, with N approvals recorded.", "Released to production. …"), what was delivered and where (Production link, both repositories, the released commit, the ISO documents, the CI check) and the next steps (run the project locally, read the release notes, continue development). The conversation adds "Closure approved · every step of this project is approved."; project status `completed` (badge *Complete*); all stages read-only, with the banners "Every step is approved and the project is closed. It is read-only." and "Nothing is waiting for anyone. The project is complete."
+- **Fail:** card turns red ("Closing the project failed after automatic recovery. The factory administrator is responsible for investigating."); project status `failed`.
+
+## 10. Project statuses
 
 | `ProjectStatus` | Badge | Meaning / derived from |
 |---|---|---|
 | `running` | AI working (spinner) | AI executing, nothing waiting on humans |
 | `waiting_for_human` | Waiting for input | Open question batch |
 | `in_review` | In review | Pending review |
-| `finalizing` | Finalizing handoff (spinner) | Handoff approved, publication + CI verification in progress |
-| `completed` | Completed | Terminal, read-only |
+| `finalizing` | Closing the project (spinner) | Closure approved, recording the closure and publishing the ISO work products |
+| `completed` | Complete | Terminal, read-only: every step approved and the project closed |
 | `failed` | Failed | Automatic recovery exhausted; administrator responsible |
 | `cancelled` | Cancelled | Terminal, read-only, never resumes |
 | `rejected` | Rejected (red) | Terminal: a reviewer rejected a step; the pull request was closed and nothing was merged (§3). Read-only, never resumes, nothing waits on anyone |
 
-## 10. Failure state
+## 11. Failure state
 
 When automatic recovery is exhausted the backend sets `failed`, stops execution, closes open questions (`answered` → `locked`, `open` → `closed`), supersedes pending reviews, and posts a system status: "Execution stopped after automatic recovery was exhausted. The factory administrator is responsible for investigating this project." The workspace shows the failure banner. Capabilities are reduced to `project.view`, `settings.view`, `project.cancel` — the project can still be cancelled.
 
-## 11. Cancellation
+## 12. Cancellation
 
 Settings → General → *Cancel project…* (capability `project.cancel`, project not completed/cancelled/rejected). The confirmation dialog requires typing the exact project name. Effects: execution stops, streaming messages are finalized, open questions closed / pending reviews superseded, status `cancelled`, system message "Project cancelled by <name>. Execution stopped. No repositories will be published. History and files are preserved read-only." Cancellation is irreversible.
 
-## 12. Connection outage
+## 13. Connection outage
 
 `SystemService.getConnectionState / subscribeConnection` drives `ConnectionGate`. When `unavailable`, a blocking `alertdialog` overlay ("Connection lost … Reconnecting…") covers the app; the app underneath is `inert` and `aria-hidden` but stays mounted, so the last state is restored silently when the connection returns. Individual failed calls raise `unavailable` errors.
 
-## 13. File locking and concurrency
+## 14. File locking and concurrency
 
 - **AI locks.** `DocumentSummary.lockedByAi` while the AI drafts or revises a document: the tree shows a lock icon and *Not Ready*; the viewer shows "The AI is editing this file…" and no Edit button. Saving a locked document fails with `conflict`.
 - **Optimistic concurrency.** Document saves send `baseVersion`; if the document changed meanwhile, the backend returns `conflict` and the viewer shows "This document changed since you opened it. Reload to see the latest version." Successful saves bump the version ("Saved as version N") and briefly set processing to Not Ready.
@@ -202,11 +265,11 @@ Settings → General → *Cancel project…* (capability `project.cancel`, proje
 - **Duplicate input names.** Upload without strategy → `conflict` with `conflictId`; the UI asks *Replace existing* or *Keep both (rename new)* and retries with `strategy`. Rename/move/create into an existing name → `conflict`.
 - **Ready / Not Ready.** Every uploaded or edited input/document goes through processing (`ProcessingState`); the UI shows the state wherever the file appears.
 
-## 14. Unsaved changes
+## 15. Unsaved changes
 
 Document and input editors track dirty state (draft ≠ original) and show "● Unsaved changes"; leaving via link, Back/Forward or tab close asks for confirmation; *Discard changes* confirms too. The create wizard guards any entered setup data ("Leave setup? Your setup changes have not been saved."). Question answers are protected by draft autosave instead of a guard.
 
-## 15. Project creation flow
+## 16. Project creation flow
 
 | Step | Rules |
 |---|---|

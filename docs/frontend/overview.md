@@ -1,15 +1,15 @@
 # WeWebPlus Frontend — Overview
 
-WeWebPlus is the web frontend of an AI Software Factory. A project moves through nine fixed lifecycle stages (Project Intake → Developer Handoff). The AI does the work and initiates every interaction; humans answer questions, review and approve stage deliverables, edit documents and inputs, and give design instructions in Stage 4. No deployment credentials are collected: Release deploys through the organization's hosting connection.
+WeWebPlus is the web frontend of an AI Software Factory. A project moves through Org Brain's ten ISO steps (TOR → Project plan → Requirements (SRS) → Architecture → Feature-issue plan → Build → Testing → UAT → Release → Closure), each an agent run ending in an approval card. The AI does the work and initiates every interaction; humans answer questions, review and approve stage deliverables, edit documents and inputs, and reply to the agent (with text files) when it waits for them or has replied without a card. No deployment credentials are collected: Release deploys through the organization's hosting connection.
 
 This folder specifies the frontend as implemented in this repository (`ui-prototype`). It describes what the UI does and what it needs from a backend. It does not describe how the backend orchestrates AI agents.
 
 | Document | Contents |
 |---|---|
 | [overview.md](overview.md) | Purpose, scope, stack, code map, running, configuration |
-| [information-architecture.md](information-architecture.md) | Screens, the nine stages, workspace tabs per stage, stage locking |
+| [information-architecture.md](information-architecture.md) | Screens, the ten ISO steps, workspace tabs per stage, stage locking |
 | [screens-and-navigation.md](screens-and-navigation.md) | Routes, query parameters, deep links, sidebar, history, errors |
-| [interactions-and-states.md](interactions-and-states.md) | AI–human protocol, questions, reviews, Stage 4/5/7/8/9 behaviour, failure/cancel/outage |
+| [interactions-and-states.md](interactions-and-states.md) | AI–human protocol, questions, reviews, Architecture, Feature-issue plan, Build, UAT, Release and Closure behaviour, failure/cancel/outage |
 | [components.md](components.md) | Component catalog |
 | [service-contracts.md](service-contracts.md) | Service interfaces, errors, events, capabilities, HTTP mapping, preview protocol |
 | [mock-behavior.md](mock-behavior.md) | What the mock backend simulates; scripted sample walkthrough |
@@ -21,9 +21,9 @@ This folder specifies the frontend as implemented in this repository (`ui-protot
 
 | Software Factory lifecycle (in scope) | Delivered-software lifecycle (out of scope) |
 |---|---|
-| The nine WeWebPlus stages that produce the application, its ISO/IEC 29110 work products, CI/CD and infrastructure definitions, ending with publication of two GitHub repositories. | What the client's development team does after handoff: provisioning AWS, running Terraform apply, production releases, operating the system. |
+| The ten ISO steps that produce the application and its ISO/IEC 29110 work products, set up hosting and the database (Feature-issue plan), deploy the approved build to production (Release) and close the project (Closure). | What the client's team does after Closure: operating the system, further releases. |
 
-The UI says this explicitly where it matters: Stage 8 verification items for `terraform plan / apply` and rolling deployment are reported as *info / not run*; the handoff record states that no production release exists.
+The UI says this explicitly where it matters: the production deployment starts only when Release is approved (the Release card says so), and nothing is published before Closure is approved.
 
 **Organization model.** A single, already-initialized organization. The signed-in user, the organization directory and the role list are loaded once (`MembershipService.getSession / listOrganizationUsers / listRoles`). Project access requires explicit membership.
 
@@ -88,7 +88,7 @@ npm start        # serve the production build
 npm run lint
 ```
 
-In mock mode all state lives in the browser (`localStorage` key `wewebplus.mock.v1`). The first load seeds one sample project, *Riverside Museum Website & CMS*, at Stage 1. See [mock-behavior.md](mock-behavior.md) for how to drive and reset it.
+In mock mode all state lives in the browser (`localStorage` key `wewebplus.mock.v1`). The first load seeds one sample project, *Riverside Museum Website & CMS*, at Stage 1 (TOR). See [mock-behavior.md](mock-behavior.md) for how to drive and reset it.
 
 ## Configuration
 

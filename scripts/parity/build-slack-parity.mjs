@@ -7,7 +7,7 @@ import path from "node:path";
 const [, , slackPath = "docs/reference/iso-slack-state-transitions.json", outDir = "docs/frontend"] = process.argv;
 const slack = JSON.parse(fs.readFileSync(slackPath, "utf8"));
 
-const DECISION = "Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the web has no stage for are marked missing with ISO-1 until the owner decides how the web aligns to the ten ISO steps";
+const DECISION = "Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org Brain's ten ISO steps as its stages (ISO-1, #27)";
 
 // ---------------------------------------------------------------------------
 // Discrepancies between Org Brain UI today and the Slack logic.
@@ -25,14 +25,14 @@ const discrepancies = [
     action: "Done (#20)." },
   { id: "D3", title: "Agent runs have no stalled, failed or retry states", ids: ["AR-04", "AR-05", "AR-08", "TR-AR-05", "TR-AR-06", "TR-AR-07", "TR-AR-08", "TR-AR-12", "TR-AR-13"],
     slack: "A run with no activity for 10 minutes shows \"may have stopped\" with Check now; a failed turn shows the error with Try again; a run that can't tell its project stops before doing anything, with Try again.",
-    web: "Only a project-wide status (running or failed). No per-run status, no Check now, no Try again.",
+    web: "An agent-run status line under the current step's conversation (RunStatusLine), from AgentRun and the run.updated event, with Slack's wording: \"<Step> started.\"; \"<Step> running · stage k of n: <what it is doing>\" with a progress bar and the elapsed time; \"<Step>: waiting for an answer below.\"; \"<Step> may have stopped: no activity for 10 minutes.\" with Check now; \"<Step> stopped with an error: <error>.\" with Try again; \"<Step> stopped before doing any work: its session could not tell which project and workflow it is for, and the AI does not guess. Nothing was changed.\" with Try again. Check now and Try again need run.continue; others see the state without the buttons. Check now answers in a toast; Try again logs \"<name> pressed Try again. The agent continues.\" and starts a new run. Contract: RunService.getCurrent / checkNow / retry (Org Brain's runs/check and runs/retry).",
     proposal: "An AgentRun status line in the conversation, with the same states (starting, running with stage k of n and elapsed time, waiting for an answer, may have stopped, failed, stopped before starting) and Check now / Try again buttons gated by a thread.reply-equivalent capability (run.continue). Contract: AgentRun type, a run.updated event, and RunService.checkNow / retry.",
-    action: "Fix in the UI once the contract is agreed in #16; the mock can simulate it before then." },
+    action: "Done (#21) in the mock. Org Brain's project-view run should also carry the session id, progress, last activity and error (web-api.md §2, proposed)." },
   { id: "D4", title: "No way to reply to the agent", ids: ["AR-06", "TR-AR-04", "TR-AR-11", "TR-TM-01", "TR-X-18"],
     slack: "Members reply in the thread: a typed answer to a question, an instruction after a reply without a card, \"continue\". While an approval card waits, a typed message is held and the person is told privately to use the card.",
-    web: "Members can only answer structured question cards. There is no free-text composer (the Stage 4 design-instruction composer was removed in #31).",
+    web: "A conversation composer at the bottom of the current step (ReplyComposer), for members with run.reply. Enabled while the agent waits for an answer, replied without a card, or may have stopped, failed or stopped before starting; a reply continues the run (Slack's \"continue\"). While an approval card waits it is off with \"This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card.\"; while the agent works it is off with \"The agent is working. You can reply when it has finished or asks you something.\" Every reply can carry .md, .txt, .csv or .json files (UTF-8, at most 1 MB each and 5 per reply), shown as removable chips; anything else is refused before upload with a message naming the file and the reason. Sent replies show their files in the timeline. Enter sends, Shift+Enter adds a line; a reply needs text.",
     proposal: "A conversation composer, gated by run.reply, that is enabled while an agent run is waiting or has replied without a card. While an approval card waits, the composer is disabled with the reason shown, instead of accepting a message and then holding it. That's the same rule, enforced before the person types rather than after.",
-    action: "Fix in the UI once the contract is agreed in #16." },
+    action: "Done (#22) in the mock. ReplyService.send posts { text, files: { name, text }[] } to /web/projects/:id/replies (web-api.md §4)." },
   { id: "D5", title: "Setup is a different process", ids: ["SU-00", "SU-01", "SU-02", "SU-03", "SU-04", "SU-05", "SU-06", "SU-07", "SU-08", "SU-09", "SU-10", "SU-11", "SU-12", "SU-13"],
     slack: "Five persisted, shared steps: connections check, workflow choice, brief (text or one .md/.txt file of at most 1 MB), team with per-step approvers limited by role, then name and Create. Org Brain creates one repository. Anyone with project.create can continue someone else's setup.",
     web: "A five-step wizard that only exists in one browser until Create: details, members with a role, two repositories chosen by the person (application and ISO deliverables), an input file tree, then AI organization of the files. No connections check, no workflow choice, no per-step approvers.",
@@ -55,9 +55,9 @@ const discrepancies = [
     action: "Done (#26)." },
   { id: "D9", title: "Steps the web has no stage for (see ISO-1)", ids: ["PH-ISS", "PH-REL", "PH-CLS", "ST-ISS-*", "ST-REL-*", "ST-CLS-*"],
     slack: "Feature-issue plan (GitHub issues, then hosting and database set up), Release (release notes, then the production deployment) and Closure (PM only, closes the project) are steps with their own cards.",
-    web: "The nine stages have no Feature-issue plan, Release or Closure. CI/CD and Developer Handoff do something different (credentials, publication), and the web's scope statement says it never makes a production release.",
-    proposal: "Follows ISO-1. The shared card and agent-run components would render these steps once they exist.",
-    action: "Owner decided (10 Dec): follow Org Brain's ten steps (ISO-1)." },
+    web: "The web follows the ten ISO steps. Feature-issue plan: the card lists the feature issues (ISS-001 …) with Validation, Feature issues, Components with an issue, Build order, Hosting and Database facts; after Approve, status lines report the GitHub issues created, the hosting line, the storage line and the Neon database. Release: the card shows the Release Notes, the facts (Delivery, Production deployment, Approved baselines verified, Files in the package, Known limitations) and \"Approve starts the production deployment of the approved build.\"; after Approve, \"Production deployment started for <id>: <url> goes live when the build finishes.\" Closure: only the PM may approve (\"Approve and close the project\"); approving closes the project, and a completed project says \"Nothing is waiting for anyone. The project is complete.\" CI/CD and Developer Handoff are gone; the scope statement no longer rules out a production release.",
+    proposal: "Follows ISO-1. The shared card and agent-run components render these steps.",
+    action: "Done (#27)." },
   { id: "D10", title: "Help is private messages in Slack", ids: ["TR-HP-01", "TR-HP-02", "TR-HP-03", "TR-HP-04", "TR-HP-05", "TR-HP-06"],
     slack: "/help answers privately with the step, who may continue or approve, and what happens next.",
     web: "No help command on the web (owner's decision). Every card that waits for a person says whether you can act and who can: \"You can approve this step.\" or \"You cannot approve this step. Who can: <names>.\" on review cards, \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\" on question cards. A completed project says \"Nothing is waiting for anyone. The project is complete.\"",
@@ -71,15 +71,15 @@ const discrepancies = [
   { id: "D12", title: "No defect-fix loop from Testing back to Build", ids: ["TR-L0-13", "ST-TST-09", "TR-TST-12", "TR-TST-13", "ST-BLD-09", "TR-BLD-11"],
     slack: "Approving Testing while the report has open major or critical code defects records Build and Testing as needs-review and starts a defect-fix build; Testing runs again after it.",
     web: "Stages only move forward. A completed stage never becomes active again.",
-    proposal: "Allow a completed stage to re-open as a new round (StageView.round, with the earlier rounds kept read-only), and show the loop on the stage tracker (Implementation → Testing again).",
+    proposal: "Allow a completed stage to re-open as a new round (StageView.round, with the earlier rounds kept read-only), and show the loop on the stage tracker (Build → Testing again).",
     action: "Contract and UI change; needs a Figma update for the stage tracker." },
   ...[
-    ["ISO-1", "Steps", "Ten steps, each an agent run ending in an approval card: TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing, UAT, Release, Closure.", "Nine stages: Intake, Planning, Requirements, Design, Implementation, Testing, UAT, CI/CD, Handoff. Missing: Feature-issue plan, Release, Closure. Web-only: CI/CD."],
+    ["ISO-1", "Steps", "Ten steps, each an agent run ending in an approval card: TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing, UAT, Release, Closure.", "The same ten steps, keyed as the backend keys them (tor, plan, srs, arc, iss, bld, tst, uat, rel, cls), each ending in an approval card. The stage tracker's short labels: TOR, Plan, Requirements, Architecture, Issues, Build, Testing, UAT, Release, Closure.", "Done (#27)."],
     ["ISO-2", "Design step", "Architecture is a document; a change is Request revision on its card.", "Architecture / Design is a document reviewed on its card; Request revision asks for changes. The prototype, preview and design instructions were removed.", "Done (#31)."],
     ["ISO-3", "Repositories", "One repository per project, created by Org Brain through its GitHub App.", "Two repositories chosen by the person: the application and `<app>-iso-29110-deliverables`."],
     ["ISO-4", "Input", "The terms of reference: text or one .md/.txt file.", "A folder tree of client files, organized by the AI."],
     ["ISO-5", "Credentials", "No credentials store; hosting is connected by the organization.", "No credentials store; Release uses the organization's hosting connection.", "Done (#32)."],
-    ["ISO-6", "Previews", "A preview deployment per Build, used by the readiness checks and UAT.", "Previews from Implementation onwards; Design has none since #31. Not yet one per Build."],
+    ["ISO-6", "Previews", "A preview deployment per Build, used by the readiness checks and UAT.", "Previews from Build onwards; Architecture has none since #31. Not yet one per Build."],
   ].map(([id, title, slack, web, done]) => ({ id, title, ids: [], slack, web,
     proposal: "Follow Org Brain.", action: done ?? "Owner decided (10 Dec): follow Org Brain." })),
 ];
@@ -91,7 +91,8 @@ const C = {
   review: "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
   question: "Conversation timeline → question card (question-card.tsx)",
   status: "Conversation timeline → status message (message-item.tsx)",
-  run: "Conversation timeline → agent-run status line (new)",
+  run: "Conversation timeline → agent-run status line (run-status-line.tsx)",
+  composer: "Conversation composer (reply-composer.tsx)",
   toast: "Toast (sonner)",
   wizard: "New project wizard (create-project-wizard.tsx)",
 };
@@ -121,27 +122,27 @@ set("TR-GT-08", "mapped", "Reject confirmation dialog", "Submit the reason (Reje
 set("TR-GT-09", "mapped", C.review, "Click on a card whose pull request moved", "Refused (card_replaced): \"This card is no longer open. Use the newest card.\" with \"Go to the newest card\"; the new card replaces it; nothing decided");
 
 // Shared: agent run
-set("AR-01", "partial", C.status, "—", "\"<Stage> started\" status message", "D3", "No per-run record; the project status carries it");
-set("AR-02", "partial", C.status, "—", "Streaming message and the project's Running status", "D3", "No \"stage k of n\" or elapsed time");
+set("AR-01", "mapped", C.run, "—", "\"<Step> started.\"");
+set("AR-02", "mapped", C.run, "—", "\"<Step> running · stage k of n: …\" with a progress bar and the elapsed time");
 set("AR-03", "mapped", C.question, "Choose an option or type the answer, then Submit", "Card shows Answered; Waiting on You lists it until answered");
-set("AR-04", "missing", C.run, "Check now", "\"May have stopped\" line", "D3", "No liveness state on the web");
-set("AR-05", "partial", C.run, "Try again", "Project status Failed", "D3", "No per-run error or Try again");
-set("AR-06", "partial", C.status, "Reply in the composer", "The agent's reply", "D4", "No composer to reply with an instruction");
+set("AR-04", "mapped", C.run, "Check now, or a reply in the composer", "\"<Step> may have stopped: no activity for 10 minutes.\" with the last activity and Check now; a reply continues the run");
+set("AR-05", "mapped", C.run, "Try again, or a reply in the composer", "\"<Step> stopped with an error: <error>.\" with Try again; the project status is unchanged; a reply starts a new run");
+set("AR-06", "mapped", C.composer, "Reply in the composer with an instruction (or \"continue\"), with files", "The agent's reply in the timeline, no status line; the composer reads \"The agent replied without a card. Send an instruction, or \"continue\", to go on.\"");
 set("AR-07", "mapped", C.review, "The card's buttons", "Review card appears; Waiting on You lists it for its reviewers");
-set("AR-08", "missing", C.run, "Try again", "\"Stopped before doing any work\"", "D3");
-set("TR-AR-01", "partial", C.status, "message.delta / run.updated event", "Status updates in place", "D3");
+set("AR-08", "mapped", C.run, "Try again, or a reply in the composer", "\"<Step> stopped before doing any work: … Nothing was changed.\" with Try again; a reply starts a new run");
+set("TR-AR-01", "mapped", C.run, "run.updated event", "The line changes from started to running in place");
 set("TR-AR-02", "mapped", C.question, "question.updated event", "Question card appears; Waiting on You count rises");
 set("TR-AR-03", "mapped", C.question, "Choose an option, Submit", "Card shows the answer; the run continues");
-set("TR-AR-04", "mapped", C.question, "Type in the card's answer field (free text or note), Submit", "Card shows the answer", undefined, "The web takes typed answers in the card, not in a thread");
-set("TR-AR-05", "missing", C.run, "run.updated event", "\"May have stopped\" with Check now", "D3");
-set("TR-AR-06", "missing", C.run, "Check now", "Status back to running", "D3");
-set("TR-AR-07", "partial", C.run, "run.updated event", "Project status Failed", "D3");
-set("TR-AR-08", "missing", C.run, "Try again", "New status line; the run continues", "D3");
+set("TR-AR-04", "mapped", C.question, "Type in the card's answer field (free text or note), Submit", "Card shows the answer", undefined, "The web takes typed answers in the card. A reply in the composer while a question waits reaches the agent too; it answers and asks for the card's answer");
+set("TR-AR-05", "mapped", C.run, "run.updated event", "\"<Step> may have stopped: no activity for 10 minutes.\" with Check now");
+set("TR-AR-06", "mapped", C.run, "Check now (run.continue)", "Toast with what the check found; the line is back to running");
+set("TR-AR-07", "mapped", C.run, "run.updated event", "\"<Step> stopped with an error: <error>.\" with Try again");
+set("TR-AR-08", "mapped", C.run, "Try again (run.continue)", "\"<name> pressed Try again. The agent continues.\" in the conversation; a new run: \"<Step> started.\", then running");
 set("TR-AR-09", "mapped", C.status, "message.created event", "The agent's reply in the timeline");
 set("TR-AR-10", "mapped", C.review, "review.updated event", "Review card appears");
-set("TR-AR-11", "missing", "Conversation composer (new)", "Send an instruction", "Message appears; the run continues", "D4");
-set("TR-AR-12", "missing", C.run, "run.updated event", "\"Stopped before doing any work\" with Try again", "D3");
-set("TR-AR-13", "missing", C.run, "Try again", "Run continues", "D3");
+set("TR-AR-11", "mapped", C.composer, "Send an instruction (Enter or Send), with files", "The reply with its file chips in the timeline; a new run starts and the agent answers");
+set("TR-AR-12", "mapped", C.run, "run.updated event", "\"<Step> stopped before doing any work: …\" with Try again");
+set("TR-AR-13", "mapped", C.run, "Try again (run.continue)", "\"<name> pressed Try again. The agent continues.\"; a new run starts and continues");
 
 // Setup
 for (const s of slack.states.filter((s) => s.id.startsWith("SU-")))
@@ -164,10 +165,10 @@ set("TR-SU-25", "mapped", C.wizard, "Cancel / leave the wizard", "Nothing is cre
 set("TR-HP-01", "mapped", "Home page and Waiting on You", "Open the app", "Projects, your role in each and what waits for you", undefined, "No /help on the web (D10): the facts are on the screens");
 set("TR-HP-02", "mapped", C.wizard, "—", "The step is shown in the wizard; only the person who started it continues it", undefined, "No /help on the web (D10). The wizard stores nothing before Create, so nobody else can continue it (D5)");
 set("TR-HP-03", "mapped", C.review, "—", "\"You can approve this step.\" or \"You cannot approve this step. Who can: <names>.\" on the card; the stage tracker shows the step", undefined, "No /help on the web (D10)");
-set("TR-HP-04", "mapped", "Conversation timeline and stage tracker", "—", "The stage tracker shows the step; \"AI is working…\" under the conversation; question cards say \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\"", undefined, "No /help on the web (D10). \"May have stopped\" follows D3");
+set("TR-HP-04", "mapped", "Conversation timeline and stage tracker", "—", "The stage tracker shows the step; the agent-run status line under the conversation; question cards say \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\"", undefined, "No /help on the web (D10)");
 set("TR-HP-05", "mapped", "Project page (completed)", "—", "Banner: \"Nothing is waiting for anyone. The project is complete.\"", undefined, "No /help on the web (D10)");
 set("TR-HP-06", "mapped", "Home page", "—", "Home explains how to start a project; nothing is created", undefined, "No top-level mention on the web");
-set("TR-TM-01", "missing", "Conversation composer (new)", "Type a message", "While a card waits: composer disabled with the reason; while a run is active: sent to the agent", "D4");
+set("TR-TM-01", "mapped", C.composer, "Type a message, Enter", "While a card waits: composer off with the reason; while the agent waits, replied or stopped: sent to the agent", undefined, "While the agent is working the composer is off (\"The agent is working. You can reply when it has finished or asks you something.\"); Slack passes such a message to the running agent. Logging in the decision log is server-side");
 
 // Refused actions
 set("TR-X-01", "missing", "New project button", "—", "Hidden, or disabled with the reason; the server refuses", "D7");
@@ -183,27 +184,27 @@ set("TR-X-16", "mapped", C.toast, "Decision on a decided or replaced card", "Ref
 set("TR-X-17", "mapped", C.toast, "Decision on a card with no Org Brain record", "Refused (card_closed): \"This card is no longer open. Use the newest card.\"; nothing recorded", undefined, "Cards from before 9 Dec exist only in Slack; the web shows the same refusal if one is reached");
 set("TR-X-19", "mapped", C.review, "Approve", "Approve disabled with \"Open items due by this step: n\" and the items listed; the server refuses (not_ready)");
 set("TR-X-20", "partial", C.question, "—", "Only the assigned person can answer (Question.assigneeIds); others can't submit", undefined, "Slack takes another person's answer as input instead of refusing it. The assignee is the project's Project plan approver (agreed in #15)");
-set("TR-X-18", "missing", "Conversation composer (new)", "—", "Composer disabled while a card waits, with the reason", "D4");
+set("TR-X-18", "mapped", C.composer, "—", "Composer off while a card waits: \"This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card.\" The server's backstop is conflict reply_blocked_by_card (409 card_waiting)");
 
 // ISO steps
 const STEPS = {
-  TOR: { stage: "intake", label: "Intake" },
-  PLN: { stage: "planning", label: "Planning" },
-  SRS: { stage: "requirements", label: "Requirements" },
-  ARC: { stage: "design", label: "Architecture / Design" },
-  ISS: null,
-  BLD: { stage: "implementation", label: "Implementation" },
-  TST: { stage: "testing", label: "Testing" },
-  UAT: { stage: "uat", label: "UAT" },
-  REL: null,
-  CLS: null,
+  TOR: { stage: "tor", label: "TOR" },
+  PLN: { stage: "plan", label: "Project plan" },
+  SRS: { stage: "srs", label: "Requirements (SRS)" },
+  ARC: { stage: "arc", label: "Architecture" },
+  ISS: { stage: "iss", label: "Feature-issue plan" },
+  BLD: { stage: "bld", label: "Build" },
+  TST: { stage: "tst", label: "Testing" },
+  UAT: { stage: "uat", label: "User acceptance (UAT)" },
+  REL: { stage: "rel", label: "Release" },
+  CLS: { stage: "cls", label: "Closure" },
 };
 const noStage = () => "No web stage for this step (ISO-1, D9)";
 const where = (code) => (STEPS[code] ? `Stage ${STEPS[code].label} (/projects/:id/stages/${STEPS[code].stage})` : "—");
 const stepRe = /^ST-([A-Z]+)-(\d\d)$/;
 const core = {
-  "01": ["partial", C.status, "—", "Stage active; status message and streaming reply", "D3"],
-  "02": ["partial", C.status, "—", "The agent's reply explaining why no card was opened", "D4"],
+  "01": ["mapped", C.run, "—", "Stage active; the agent-run status line (\"<Step> running · stage k of n: …\", bar and elapsed time) and the streaming reply"],
+  "02": ["mapped", `${C.status} and ${C.composer}`, "Reply in the composer with what is missing", "The agent's reply explaining why no card was opened; the composer is on"],
   "03": ["partial", C.review, "Approve, Request revision, Reject", "Review card with the deliverable and verification", "D2"],
   "04": ["partial", C.review, "—", "Card shows the reason; a new round follows", "D1"],
   "05": ["partial", C.review, "—", "Card Approved; the stage tracker moves on at once", "D11"],
@@ -223,13 +224,13 @@ set("ST-TOR-09", "mapped", `${where("TOR")} → ${C.question}`, "Choose an optio
 set("ST-PLN-07", "mapped", `${where("PLN")} → ${C.question}`, "The assigned approver answers", "Question card assigned to one person", undefined, "See TR-X-20 for answers from someone else");
 set("ST-PLN-08", "mapped", `${where("PLN")} → ${C.review}`, "Reject draft (reason required)", "Card Draft rejected; \"The AI will draft the plan again.\" and a new round", undefined, "Slack posts nothing here and doesn't restart the planner (suspected gap on the Slack side); the web does what the decision intends");
 set("ST-BLD-08", "partial", `${where("BLD")} → ${C.review}`, "Wait, or decide on the card", "Verification list on the card; no \"reviewing build #N\" line", "D3");
-set("ST-BLD-09", "missing", `${where("BLD")} → ${C.run}`, "—", "\"Defect-fix build\" round of Implementation", "D12");
+set("ST-BLD-09", "missing", `${where("BLD")} → ${C.run}`, "—", "\"Defect-fix build\" round of Build", "D12");
 set("ST-TST-08", "missing", `${where("TST")} → ${C.run}`, "—", "\"Waiting for browser verification, minute N of up to 30\"", "D3");
 set("ST-TST-09", "missing", `${where("TST")} → ${C.review}`, "—", "\"Approved with open defects; a fix build runs next\"", "D12");
 set("ST-UAT-08", "partial", `${where("UAT")} → ${C.question}`, "Type the walkthrough link and sign-in details", "Question card (free text)", undefined, "Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field");
-set("ST-REL-08", "missing", "—", "—", "—", "D9", "No Release stage; the web's scope statement also says it never deploys to production");
-set("ST-CLS-08", "missing", "—", "—", "—", "D9", noStage());
-set("ST-ISS-08", "missing", "—", "—", "—", "D9", "No web stage: GitHub issues, hosting and database set up after the Feature-issue plan is approved");
+set("ST-ISS-08", "mapped", `${where("ISS")} → ${C.status}`, "—", "Status lines after Approve: \"GitHub issues created in <repo>: ISS-001 to ISS-006\", \"Hosting for `<id>`: UAT: Vercel preview deployments; release: Vercel production.\", \"Storage: Neon Postgres.\", \"A Neon database was created in <region>, with a production branch for production and a preview branch for the previews.\"", undefined, "The mock doesn't simulate the failure line (\"The build's GitHub issues were not created: …\"); a real failure arrives as a status message");
+set("ST-REL-08", "mapped", `${where("REL")} → ${C.status}`, "—", "Status line after Approve: \"Production deployment started for <id>: https://iso-<id>.vercel.app goes live when the build finishes.\"; the Closure card and the completed project show the production link", undefined, "The mock simulates the started deployment only; the no-project, not-connected and failed lines arrive as status messages");
+set("ST-CLS-08", "mapped", `${where("CLS")} → ${C.question}`, "Type the production link; Submit", "Question card asking for the production link", undefined, "The mock records the link at Release, so its closure agent doesn't ask; a real question shows on the shared question card");
 
 for (const t of slack.transitions) {
   if (m[t.id]) continue;
@@ -240,8 +241,8 @@ for (const t of slack.transitions) {
   const k = a && b && a[1] === b[1] ? `${a[2]}>${b[2]}` : null;
   const W = where(code);
   const map = {
-    "01>02": ["partial", C.status, "message.created event", "The agent's reply", "D4"],
-    "02>01": ["missing", "Conversation composer (new)", "Reply to the agent", "The run continues", "D4"],
+    "01>02": ["mapped", C.status, "message.created event", "The agent's reply; no status line; the composer is on"],
+    "02>01": ["mapped", C.composer, "Reply to the agent, with files", "A new run starts; the agent answers"],
     "01>03": ["mapped", C.review, "review.updated event", "Review card appears; Waiting on You lists it for reviewers"],
     "03>04": ["partial", C.review, "Request revision with a reason", "Card closed with the reason", "D1"],
     "04>03": ["mapped", C.review, "review.updated event", "A new round card, with changes since the last round highlighted"],
@@ -265,7 +266,11 @@ set("TR-BLD-11", "missing", C.review, "review.updated event", "Card for the defe
 set("TR-TST-10", "missing", C.run, "run.updated event", "\"Waiting for browser verification\"", "D3");
 set("TR-TST-11", "missing", C.review, "review.updated event", "Card shows the verification result, or that it was still running", "D3");
 set("TR-TST-12", "missing", C.review, "Approve with open defects", "\"Approved with open defects; a fix build runs next\"", "D12");
-set("TR-TST-13", "missing", "Stage tracker", "stage.updated event", "Implementation active again for a fix round", "D12");
+set("TR-TST-13", "missing", "Stage tracker", "stage.updated event", "Build active again for a fix round", "D12");
+set("TR-ISS-10", "mapped", `${where("ISS")} → ${C.status}`, "Approve on the Feature-issue plan card", "Status lines: GitHub issues created, hosting, storage and the Neon database; then Build starts");
+set("TR-REL-10", "mapped", `${where("REL")} → ${C.status}`, "Approve on the Release card", "\"Production deployment started for <id>: <url> goes live when the build finishes.\"; then Closure starts");
+set("TR-CLS-10", "mapped", C.question, "question.updated event", "Question card asking for the production link", undefined, "The mock records the link at Release and doesn't ask");
+set("TR-CLS-11", "mapped", C.question, "Submit the answer", "Card shows the answer; the run continues");
 set("TR-UAT-10", "mapped", C.question, "question.updated event", "Question card asking for the walkthrough link and sign-in");
 set("TR-UAT-11", "mapped", C.question, "Submit the answer", "Card shows the answer; the run continues");
 
@@ -277,7 +282,7 @@ for (const [code, ph] of Object.entries({ TOR: "PH-TOR", PLN: "PH-PLN", SRS: "PH
   else set(ph, "missing", "Stage tracker", "—", "—", "D9", noStage());
 set("PH-X", "mapped", C.wizard, "Cancel / leave", "Nothing is created");
 set("PH-R", "mapped", "Project page", "—", "Status Rejected; banner \"This project was rejected. Nothing was merged.\"; the closing line; the stage tracker stops; project read-only");
-set("PH-5", "partial", "Project page (completed)", "—", "Project Completed after Developer Handoff; Org Brain completes after Closure", "D9");
+set("PH-5", "mapped", "Project page (completed)", "—", "After Closure is approved: \"Closing the project\", then \"Project closed\" with the closure summary, \"Closure approved · every step of this project is approved.\", status Complete and the banner \"Nothing is waiting for anyone. The project is complete.\"");
 for (const t of slack.transitions.filter((t) => t.id.startsWith("TR-L0-"))) {
   if (m[t.id]) continue;
   const to = m[t.to], from = m[t.from];
@@ -287,7 +292,7 @@ for (const t of slack.transitions.filter((t) => t.id.startsWith("TR-L0-"))) {
   }
   else if (t.to === "PH-1") set(t.id, "partial", C.wizard, "New project", "Wizard opens", "D5");
   else if (t.to === "PH-X") set(t.id, "mapped", C.wizard, "Cancel / leave", "Nothing is created");
-  else if (t.id === "TR-L0-13") set(t.id, "missing", "Stage tracker", "—", "Implementation active again for a fix round", "D12");
+  else if (t.id === "TR-L0-13") set(t.id, "missing", "Stage tracker", "—", "Build active again for a fix round", "D12");
   else if (to && from && to.status !== "missing" && from.status !== "missing") set(t.id, "mapped", "Stage tracker", "Approve on the card", "The next stage becomes active");
   else set(t.id, "missing", "Stage tracker", "—", "—", "D9", "One end of this transition has no web stage (ISO-1)");
 }
@@ -350,7 +355,7 @@ for (const [k, v] of Object.entries(out.meta.statuses))
   lines.push(`| ${k} | ${v} | ${out.meta.counts.states[k] || 0} | ${out.meta.counts.transitions[k] || 0} |`);
 lines.push(
   "",
-  `${DECISION}. Web stages are matched to ISO steps as TOR → Intake, Project plan → Planning, Requirements (SRS) → Requirements, Architecture → Design, Build → Implementation, Testing → Testing, UAT → UAT. Feature-issue plan, Release and Closure have no web stage; CI/CD and Developer Handoff have no ISO step.`,
+  `${DECISION}. The web's stages are the ten ISO steps, keyed as the backend keys them: tor (TOR), plan (Project plan), srs (Requirements (SRS)), arc (Architecture), iss (Feature-issue plan), bld (Build), tst (Testing), uat (User acceptance (UAT)), rel (Release) and cls (Closure).`,
   "",
   "## Discrepancies",
   "",

@@ -12,22 +12,24 @@
  */
 import {
   STAGE_KEYS,
+  type AgentRunStatus,
   type ConversationEvent,
   type Message,
   type ProjectId,
   type OpenItem,
+  type ReplyFileInput,
   type Reference,
   type ReviewDecisionKind,
   type StageKey,
   type UatScenario,
   type VerificationResult,
 } from "@/domain/types";
-import { emit, getDb, nextId, nowIso, persist, type MockDb, type MockDocument, type MockMessage, type MockReview } from "./db";
+import { emit, getDb, nextId, nowIso, persist, type MockDb, type MockDocument, type MockMessage, type MockReview, type MockRun } from "./db";
 import { createDesignModel } from "./design-model";
 import type { EngineState, HandlerName, Step } from "./engine-types";
 import { DOCUMENTS, STAGE_DOCUMENTS } from "./scenario/documents";
-import { QUESTIONS, REVIEWS } from "./scenario/script";
-import { applicationFiles, cicdFiles } from "./scenario/code";
+import { APPROVAL_STEPS, QUESTIONS, REVIEWS } from "./scenario/script";
+import { applicationFiles, releaseFiles } from "./scenario/code";
 import { newEngineState } from "./seed";
 import { L, LL, isL, mapL, sameText, tx, type Lang } from "./l10n";
 
@@ -67,10 +69,15 @@ function fill(db: MockDb, pid: ProjectId, text: string) {
   return mapL(text, (s) =>
     s
       .replaceAll("{project}", p.name)
+      .replaceAll("{app}", p.repositories.application.name)
+      .replaceAll("{productionUrl}", productionUrl(p.repositories.application.name))
       .replaceAll("{appRepo}", p.repositories.application.fullName)
       .replaceAll("{isoRepo}", p.repositories.isoDeliverables.fullName),
   );
 }
+
+/** The production address Release deploys to, as Org Brain names Vercel projects (iso-<id>). */
+const productionUrl = (app: string) => `https://iso-${app}.vercel.app`;
 
 function resolveRefs(db: MockDb, pid: ProjectId, refs: Reference[] = []): Reference[] {
   const out: Reference[] = [];
@@ -128,9 +135,11 @@ function status(db: MockDb, pid: ProjectId, stage: StageKey, text: string, refs:
   postMessage(db, pid, stage, { kind: "status", content: fill(db, pid, text), references: refs });
 }
 
-function eligibleReviewers(db: MockDb, pid: ProjectId) {
+/** Who may approve a step: members who review stages; for Closure only the PM (the mock's Project Lead role). */
+function eligibleReviewers(db: MockDb, pid: ProjectId, role?: string) {
   return db.projects[pid].members
     .filter((m) => db.roleCapabilities[m.roleId]?.includes("stage.review"))
+    .filter((m) => !role || m.roleId === role)
     .map((m) => m.userId);
 }
 
@@ -262,11 +271,11 @@ function createReview(db: MockDb, pid: ProjectId, st: EngineState) {
   const round = prior.length + 1;
   const docs = [...STAGE_DOCUMENTS[stage]].filter((k) => db.documents[docId(pid, k)]);
   const verification: VerificationResult[] = structuredClone(spec.verification);
-  const items: OpenItem[] = (spec.issues ?? []).map((text, i) => ({ id: `oi${i + 1}`, text, dueBy: "handoff" }));
+  const items: OpenItem[] = (spec.issues ?? []).map((text, i) => ({ id: `oi${i + 1}`, text, dueBy: "cls" }));
 
-  // The mock's open items are accepted deviations recorded for the handoff, so
+  // The mock's open items are accepted deviations recorded for Closure, so
   // none is due by the step that raises it (see docs/frontend/mock-behavior.md).
-  if (stage === "testing" && st.vars.perfDeviation) {
+  if (stage === "tst" && st.vars.perfDeviation) {
     const v = verification.find((x) => x.id === "v3");
     if (v) {
       v.outcome = "warning";
@@ -275,7 +284,7 @@ function createReview(db: MockDb, pid: ProjectId, st: EngineState) {
     items.push({
       id: "oi-nfr02",
       text: L("หน้านิทรรศการยังไม่ผ่านเป้าหมายประสิทธิภาพ NFR-02 (ยอมรับความคลาดเคลื่อน)", "NFR-02 performance target not met on the Exhibitions page (accepted deviation)."),
-      dueBy: "handoff",
+      dueBy: "cls",
     });
   }
   let uatScenarios: UatScenario[] | undefined;
@@ -284,8 +293,20 @@ function createReview(db: MockDb, pid: ProjectId, st: EngineState) {
     const evidence = uatScenarios.flatMap((s) => s.evidenceDocumentIds.map(docKeyOf));
     docs.push(...evidence);
     if (st.vars.uat07 !== "excluded")
-      items.push({ id: "oi-uat07", text: L("UAT-07 ยังไม่ได้ทดสอบ (เว็บไซต์จำหน่ายตั๋วของบุคคลภายนอก)", "UAT-07 remains Not Tested (third-party ticketing site)."), dueBy: "handoff" });
+      items.push({ id: "oi-uat07", text: L("UAT-07 ยังไม่ได้ทดสอบ (เว็บไซต์จำหน่ายตั๋วของบุคคลภายนอก)", "UAT-07 remains Not Tested (third-party ticketing site)."), dueBy: "cls" });
   }
+
+  // Facts with values from this run: the Release card's file count and known limitations.
+  // UAT-07 is never tested; an accepted performance deviation from Testing is the other limitation.
+  const perfDeviation = Object.values(db.reviews).some((r) => r.projectId === pid && r.openItems.some((i) => i.id === "oi-nfr02"));
+  const limitations = 1 + (perfDeviation ? 1 : 0);
+  const facts = spec.facts?.map((f) => {
+    const v = (text: string) =>
+      mapL(fill(db, pid, text), (x) =>
+        x.replaceAll("{files}", String(Object.keys(db.code[pid] ?? {}).length)).replaceAll("{limitations}", String(limitations)),
+      );
+    return { ...f, label: v(f.label), value: v(f.value), ...(f.url ? { url: v(f.url) } : {}) };
+  });
 
   // Mandatory checks start running; they finish one by one (see advanceChecks).
   const now = Date.now();
@@ -309,8 +330,10 @@ function createReview(db: MockDb, pid: ProjectId, st: EngineState) {
     changesSinceLastRound: (st.vars.pendingChanges as string[] | undefined) ?? [],
     changedDocumentIds: ((st.vars.changedDocs as string[] | undefined) ?? []).map((k) => docId(pid, k)),
     uatScenarios,
+    featureIssues: spec.featureIssues ? structuredClone(spec.featureIssues) : undefined,
+    facts,
     policy: db.projects[pid].approvalPolicy,
-    eligibleReviewerIds: eligibleReviewers(db, pid),
+    eligibleReviewerIds: eligibleReviewers(db, pid, spec.approverRole),
     decisions: [],
     createdAt: nowIso(),
   };
@@ -504,7 +527,7 @@ const correctionIntent = (st: EngineState, lang: Lang) =>
   [tx(st.vars.rejectReason, lang), tx(st.vars.clarification, lang)].filter(Boolean).join(" — ");
 
 const HANDLERS: Record<HandlerName, HandlerFn> = {
-  "intake.afterQuestions": (db, _pid, _st, { questionIds }) => {
+  "tor.afterQuestions": (db, _pid, _st, { questionIds }) => {
     const t = answerOf(db, questionIds[1]);
     if (t?.type === "yes_no" && t.value) {
       return [
@@ -533,7 +556,7 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
     ];
   },
 
-  "impl.firstBuild": (db, pid) => {
+  "bld.firstBuild": (db, pid) => {
     db.previews[pid].application = { buildId: "build-1", verifiedAt: nowIso(), model: createDesignModel() };
     db.previews[pid].applicationBuilding = true;
     emitP({ type: "preview.updated", projectId: pid });
@@ -547,28 +570,92 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
     ];
   },
 
-  "impl.secondBuild": (db, pid) => {
+  "bld.secondBuild": (db, pid) => {
     db.previews[pid].application = { buildId: "build-2", verifiedAt: nowIso(), model: createDesignModel() };
     db.previews[pid].applicationBuilding = false;
     emitP({ type: "preview.updated", projectId: pid });
     return [{ t: "say", kind: "status", text: L("บิลด์ 2 ผ่านการตรวจสอบ — อัปเดตตัวอย่างแล้ว", "Build 2 verified — preview updated") }];
   },
 
-  "code.cicd": (db, pid) => {
-    const files = cicdFiles(db.projects[pid].repositories.application.name);
+  "code.release": (db, pid) => {
+    const files = releaseFiles();
     files.forEach((f) => (db.code[pid][f.path] = f));
     emitP({ type: "code.updated", projectId: pid });
     return [
       {
         t: "say",
         kind: "status",
-        text: L(`สร้างการกำหนดค่า CI/CD และ Terraform แล้ว — ${files.length} ไฟล์`, `CI/CD and Terraform configuration generated — ${files.length} files`),
+        text: L(`สร้างการกำหนดค่าการออกรุ่น (CI และ Vercel) แล้ว — ${files.length} ไฟล์`, `Release configuration (CI and Vercel) generated — ${files.length} files`),
         refs: [{ kind: "code", targetId: ".github/workflows/ci.yml", label: "ci.yml" }],
       },
     ];
   },
 
-  "testing.afterPerformance": (db, _pid, st, { questionIds }) => {
+  /** After the Feature-issue plan is approved (Slack ST-ISS-08): GitHub issues, then hosting and the database. */
+  "iss.setup": (db, pid) => {
+    const p = db.projects[pid];
+    const issues = REVIEWS.iss.featureIssues ?? [];
+    const first = issues[0]?.id ?? "";
+    const last = issues[issues.length - 1]?.id ?? "";
+    return [
+      {
+        t: "say",
+        kind: "status",
+        text: L(
+          `สร้างอิสชูใน GitHub แล้ว ${issues.length} รายการใน ${p.repositories.application.fullName}: ${first} ถึง ${last}`,
+          `GitHub issues created in ${p.repositories.application.fullName}: ${first} to ${last} (${issues.length}).`,
+        ),
+        refs: [{ kind: "external", targetId: `${p.repositories.application.url}/issues`, label: L("อิสชูใน GitHub", "GitHub issues") }],
+      },
+      { t: "pause", ms: 500 },
+      {
+        t: "say",
+        kind: "status",
+        text: L("โฮสติ้งของ `{app}`: UAT: Vercel preview deployment; ออกรุ่น: Vercel production", "Hosting for `{app}`: UAT: Vercel preview deployments; release: Vercel production."),
+      },
+      { t: "say", kind: "status", text: L("พื้นที่จัดเก็บข้อมูล: Neon Postgres", "Storage: Neon Postgres.") },
+      {
+        t: "say",
+        kind: "status",
+        text: L(
+          "สร้างฐานข้อมูล Neon ในภูมิภาคสิงคโปร์ (aws-ap-southeast-1) แล้ว มี branch production สำหรับระบบใช้งานจริงและ branch preview สำหรับพรีวิว",
+          "A Neon database was created in Singapore (aws-ap-southeast-1), with a production branch for production and a preview branch for the previews.",
+        ),
+      },
+      {
+        t: "say",
+        kind: "status",
+        text: L(
+          "โหมดจำลอง: ไม่มีการสร้างอิสชู โปรเจกต์ Vercel หรือฐานข้อมูลจริง",
+          "Mock mode: no GitHub issues, Vercel project or database were actually created.",
+        ),
+      },
+    ];
+  },
+
+  /** After Release is approved (Slack ST-REL-08): the production deployment of the approved commit starts. */
+  "rel.deploy": (db, pid) => {
+    const p = db.projects[pid];
+    const h = db.handoff[pid];
+    h.productionUrl = productionUrl(p.repositories.application.name);
+    h.releaseId = "1.0.0";
+    emitP({ type: "handoff.updated", projectId: pid });
+    return [
+      {
+        t: "say",
+        kind: "status",
+        text: L(
+          "เริ่มนำ `{app}` ขึ้นใช้งานจริงแล้ว: {productionUrl} จะใช้งานได้เมื่อบิลด์เสร็จ",
+          "Production deployment started for `{app}`: {productionUrl} goes live when the build finishes.",
+        ),
+        refs: [{ kind: "external", targetId: h.productionUrl, label: L("ระบบใช้งานจริง", "Production") }],
+      },
+      { t: "pause", ms: 900 },
+      { t: "say", kind: "status", text: L("โหมดจำลอง: ไม่มีการนำขึ้นใช้งานจริง", "Mock mode: nothing was actually deployed.") },
+    ];
+  },
+
+  "tst.afterPerformance": (db, _pid, st, { questionIds }) => {
     const a = answerOf(db, questionIds[0]);
     if (a?.type === "single_choice" && a.optionId === "accept") {
       st.vars.perfDeviation = true;
@@ -633,16 +720,17 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
     ];
   },
 
-  "cicd.finish": () => [
-    { t: "docs", keys: ["software-configuration", "infra-guide", "dev-setup", "release-prep"] },
+  "rel.finish": () => [
+    { t: "docs", keys: ["release-notes", "software-configuration", "dev-setup"] },
     {
       t: "say",
       text: L(
-        "การตรวจสอบ CI ในสภาพแวดล้อมของโรงงานผ่านแล้ว Terraform ผ่านการตรวจสอบแต่ยังไม่ได้ apply — การจัดเตรียมโครงสร้างพื้นฐานและการนำขึ้นใช้งานจริงจะทำหลังการส่งมอบโดยทีมของคุณ",
-        "CI verification in the factory environment passed. Terraform was validated but not applied — provisioning and production deployment happen after handoff under your team's ownership.",
+        "ฐานที่อนุมัติแล้วทั้ง 8 ขั้นตรงกับคอมมิตที่จะออกรุ่น และ CI ผ่าน การนำขึ้นใช้งานจริงยังไม่เริ่ม — จะเริ่มเมื่อขั้นออกรุ่นได้รับการอนุมัติ ผ่านการเชื่อมต่อโฮสติ้งขององค์กร",
+        "All 8 approved baselines match the release commit and CI passes. The production deployment has not started: it starts when Release is approved, through the organization's hosting connection.",
       ),
+      refs: [{ kind: "document", targetId: "release-notes", label: L("บันทึกการออกรุ่น", "Release Notes") }],
     },
-    { t: "review", key: "cicd" },
+    { t: "review", key: "rel" },
   ],
 
   "rejection.afterClarification": (db, _pid, st, { questionIds }) => {
@@ -713,7 +801,7 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
    * any other project replays it, so the AI does not claim to have read them
    * and a status line says the conversation is a scripted sample.
    */
-  "intake.readInputs": (db, pid) => {
+  "tor.readInputs": (db, pid) => {
     const refs: Reference[] = [{ kind: "input", targetId: "*", label: L("ข้อมูลนำเข้าของโครงการ", "Project inputs") }];
     if (db.engine[pid]?.vars.scriptMatchesInputs) {
       return [
@@ -740,18 +828,18 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
     ];
   },
 
-  "handoff.finalize": (db, pid, st) => {
+  "closure.finalize": (db, pid, st) => {
     const project = db.projects[pid];
     project.status = "finalizing";
     db.handoff[pid].state = "finalizing";
-    const msg = postMessage(db, pid, st.stage, { kind: "finalization", finalization: "finalizing", content: L("กำลังส่งมอบขั้นสุดท้าย", "Finalizing Handoff") });
+    const msg = postMessage(db, pid, st.stage, { kind: "finalization", finalization: "finalizing", content: L("กำลังปิดโครงการ", "Closing the project") });
     st.vars.finalizationMessageId = msg.id;
     emitP({ type: "handoff.updated", projectId: pid });
     touchProject(db, pid);
-    return [{ t: "pause", ms: 2500 }, { t: "call", handler: "handoff.publish" }, { t: "pause", ms: 2500 }, { t: "call", handler: "handoff.verify" }];
+    return [{ t: "pause", ms: 2500 }, { t: "call", handler: "closure.publish" }, { t: "pause", ms: 2500 }, { t: "call", handler: "closure.verify" }];
   },
 
-  "handoff.publish": (db, pid) => {
+  "closure.publish": (db, pid) => {
     const h = db.handoff[pid];
     h.commitSha = Array.from({ length: 40 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
     h.publishedAt = nowIso();
@@ -759,17 +847,17 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
     h.approvalCount = Object.values(db.reviews).filter((r) => r.projectId === pid && r.status === "approved").length;
     h.guides = [
       { kind: "setup", documentId: docId(pid, "dev-setup") },
-      { kind: "infrastructure", documentId: docId(pid, "infra-guide") },
-      { kind: "release", documentId: docId(pid, "release-prep") },
+      { kind: "release", documentId: docId(pid, "release-notes") },
+      { kind: "closure", documentId: docId(pid, "closure-report") },
     ];
     emitP({ type: "handoff.updated", projectId: pid });
   },
 
-  "handoff.verify": (db, pid, st) => {
+  "closure.verify": (db, pid, st) => {
     const h = db.handoff[pid];
     const project = db.projects[pid];
     const msg = db.messages[String(st.vars.finalizationMessageId)];
-    const ciLabel = L("เวิร์กโฟลว์ CI บนรีโพสิทอรีแอปพลิเคชันที่เผยแพร่", "CI workflow on published application repository");
+    const ciLabel = L("เวิร์กโฟลว์ CI บนคอมมิตที่ออกรุ่น", "CI workflow on the released commit");
     if (st.vars.forceFinalizationFailure) {
       h.state = "failed";
       h.ciVerification = [{ id: "ci", label: ciLabel, outcome: "fail" }];
@@ -783,7 +871,7 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
     h.ciVerification = [{ id: "ci", label: ciLabel, outcome: "pass", url: `${project.repositories.application.url}/actions` }];
     h.state = "completed";
     h.completedAt = nowIso();
-    const stage = project.stages[8];
+    const stage = project.stages[STAGE_KEYS.length - 1];
     stage.status = "completed";
     stage.completedAt = nowIso();
     project.status = "completed";
@@ -792,6 +880,7 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
       msg.finalization = "completed";
       emitP({ type: "message.updated", projectId: pid, messageId: msg.id });
     }
+    status(db, pid, st.stage, L("อนุมัติการปิดโครงการแล้ว · ทุกขั้นตอนของโครงการนี้ได้รับการอนุมัติ", "Closure approved · every step of this project is approved."));
     status(
       db, pid, st.stage,
       L(
@@ -800,7 +889,7 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
       ),
     );
     emitP({ type: "handoff.updated", projectId: pid });
-    emitP({ type: "stage.updated", projectId: pid, stage: "handoff" });
+    emitP({ type: "stage.updated", projectId: pid, stage: "cls" });
     closeOpenQuestions(db, pid);
     touchProject(db, pid);
   },
@@ -921,7 +1010,12 @@ function checkWait(db: MockDb, pid: ProjectId, st: EngineState, now: number): bo
     const who = db.users.find((u) => u.id === decided?.userId)?.name;
     const reason = decided?.reason ?? "";
     if (r.status === "approved") {
-      st.queue.unshift(r.kind === "handoff" ? { t: "call", handler: "handoff.finalize" } : { t: "complete_stage" });
+      // Closure closes the project; other steps run their after-approval work (ST-ISS-08, ST-REL-08), then the next step starts.
+      st.queue.unshift(
+        ...(r.kind === "closure"
+          ? [{ t: "call", handler: "closure.finalize" } as const]
+          : [...structuredClone(APPROVAL_STEPS[r.stage] ?? []), { t: "complete_stage" } as const]),
+      );
     } else if (r.status === "revision_requested" && decided) {
       st.vars.rejectReason = reason;
       st.vars.clarification = "";
@@ -1019,7 +1113,7 @@ function deriveStatus(db: MockDb, pid: ProjectId, st: EngineState) {
   }
 }
 
-function runProject(db: MockDb, pid: ProjectId, now: number): boolean {
+function advanceProject(db: MockDb, pid: ProjectId, now: number): boolean {
   const st = db.engine[pid];
   const project = db.projects[pid];
   if (!st || !project || st.halted) return false;
@@ -1073,8 +1167,19 @@ function runProject(db: MockDb, pid: ProjectId, now: number): boolean {
     return changed;
   }
   execute(db, pid, st, step, now);
+  noteRunActivity(db, pid, step, now);
   deriveStatus(db, pid, db.engine[pid]);
   return true;
+}
+
+function runProject(db: MockDb, pid: ProjectId, now: number): boolean {
+  const st = db.engine[pid];
+  if (!st || !db.projects[pid]) return false;
+  if (st.halted) return deriveRun(db, pid, now);
+  const pre = prepareRun(db, pid, st, now);
+  if (pre.paused) return pre.changed;
+  const changed = advanceProject(db, pid, now);
+  return deriveRun(db, pid, now) || pre.changed || changed;
 }
 
 /** Simulated ingestion of uploaded Project Inputs (Ready / Not Ready). */
@@ -1090,6 +1195,294 @@ function tickInputs(db: MockDb, now: number) {
     }
   }
   return changed;
+}
+
+// ---------------------------------------------------------------------------
+// Agent runs (D3)
+// ---------------------------------------------------------------------------
+
+/** Slack's status message counts the agent's work on a step in stages ("stage k of 4"). */
+const RUN_STAGES = [
+  L("อ่านข้อมูลนำเข้าและขั้นก่อนหน้า", "Reading the inputs and earlier steps"),
+  L("จัดทำเอกสาร", "Drafting the documents"),
+  L("ตรวจสอบงาน", "Checking the work"),
+  L("เตรียมการ์ดสำหรับการตรวจทาน", "Preparing the card for review"),
+];
+/** A new run shows "starting" this long before the agent's first step. */
+const RUN_START_MS = 1200;
+/** After Try again, "starting" stays a little longer, so the new run is visible. */
+const RUN_RETRY_START_MS = 2500;
+/** As Slack's phase watch: a run with no activity for this long may have stopped. */
+export const RUN_STALL_MS = 10 * 60 * 1000;
+/** States the engine does not leave by itself: the agent waits for Check now or Try again. */
+const HELD: ReadonlySet<AgentRunStatus> = new Set(["may_have_stopped", "failed", "stopped_before_start"]);
+const DEFAULT_RUN_ERROR = L("เซสชันของเอเจนต์จบลงโดยไม่คาดคิด (จำลอง)", "the agent's session ended unexpectedly (simulated)");
+
+/** What the development helpers can force a run into. "quiet": may have stopped, but the agent is only quiet. */
+export type ForcedRunState = "may_have_stopped" | "quiet" | "failed" | "stopped_before_start";
+
+type StoredRun = MockRun & { startsAt?: number };
+
+export function currentRun(db: MockDb, pid: ProjectId): StoredRun | undefined {
+  const id = db.engine[pid]?.runId;
+  return id ? (db.runs[id] as StoredRun | undefined) : undefined;
+}
+
+const emitRun = (pid: ProjectId, run: MockRun) => emitP({ type: "run.updated", projectId: pid, runId: run.id });
+
+function startRun(db: MockDb, pid: ProjectId, st: EngineState, now: number, startMs = RUN_START_MS): StoredRun {
+  const run: StoredRun = {
+    id: nextId("run"),
+    projectId: pid,
+    step: st.stage,
+    status: "starting",
+    progress: { current: 1, total: RUN_STAGES.length, label: RUN_STAGES[0] },
+    startedAt: new Date(now).toISOString(),
+    lastActivityAt: new Date(now).toISOString(),
+    startsAt: now + startMs,
+  };
+  db.runs ??= {};
+  db.runs[run.id] = run;
+  st.runId = run.id;
+  st.nextAt = Math.max(st.nextAt, now + startMs);
+  emitRun(pid, run);
+  return run;
+}
+
+/** Ends a message that is still streaming at once (the agent stopped). */
+function endStream(db: MockDb, pid: ProjectId, st: EngineState) {
+  if (!st.stream) return;
+  const m = db.messages[st.stream.messageId];
+  if (m) {
+    m.streaming = false;
+    delete m.streamStartAt;
+    delete m.streamEndAt;
+    emitP({ type: "message.updated", projectId: pid, messageId: m.id });
+  }
+  st.stream = null;
+}
+
+function forceRun(db: MockDb, pid: ProjectId, st: EngineState, kind: ForcedRunState, now: number) {
+  let run = currentRun(db, pid);
+  if (!run || run.step !== st.stage) run = startRun(db, pid, st, now);
+  endStream(db, pid, st);
+  delete run.startsAt;
+  delete run.paused;
+  delete run.error;
+  if (kind === "may_have_stopped" || kind === "quiet") {
+    run.status = "may_have_stopped";
+    run.lastActivityAt = new Date(now - RUN_STALL_MS).toISOString();
+    run.paused = kind === "quiet" ? "quiet" : "stopped";
+  } else if (kind === "failed") {
+    run.status = "failed";
+    run.error = typeof st.vars.forceRunError === "string" && st.vars.forceRunError ? st.vars.forceRunError : DEFAULT_RUN_ERROR;
+  } else {
+    run.status = "stopped_before_start";
+    run.progress = undefined;
+  }
+  delete st.vars.forceRunError;
+  emitRun(pid, run);
+}
+
+/**
+ * Before the engine advances a project: applies a forced run state (development
+ * helpers, or `vars.forceRun` in the stored DB), starts a run when the step has
+ * work and no current run, and holds the project while its run waits for Check
+ * now or Try again.
+ */
+function prepareRun(db: MockDb, pid: ProjectId, st: EngineState, now: number): { paused: boolean; changed: boolean } {
+  const forced = st.vars.forceRun;
+  if (typeof forced === "string") {
+    delete st.vars.forceRun;
+    forceRun(db, pid, st, forced as ForcedRunState, now);
+    return { paused: true, changed: true };
+  }
+  const run = currentRun(db, pid);
+  if (run && run.step === st.stage && HELD.has(run.status)) return { paused: true, changed: false };
+  const busy = st.queue.length > 0 || Boolean(st.stream);
+  if (!st.wait && busy && (!run || run.step !== st.stage || run.status === "finished")) {
+    startRun(db, pid, st, now);
+    return { paused: false, changed: true };
+  }
+  return { paused: false, changed: false };
+}
+
+/** After the engine advanced: the run's status follows what the agent is doing. */
+function deriveRun(db: MockDb, pid: ProjectId, now: number): boolean {
+  const st = db.engine[pid];
+  const run = currentRun(db, pid);
+  if (!st || !run) return false;
+  const project = db.projects[pid];
+  const over = st.halted || ["completed", "cancelled", "failed", "rejected"].includes(project.status) || run.step !== st.stage;
+  if (!over && HELD.has(run.status)) return false;
+  let status: AgentRunStatus;
+  if (over || st.wait?.type === "review") status = "finished";
+  else if (run.startsAt && now < run.startsAt) status = "starting";
+  else if (st.wait?.type === "questions") status = "waiting_for_answer";
+  else if (!st.queue.length && !st.stream) status = "finished";
+  else status = "running";
+  if (status === run.status) return false;
+  run.status = status;
+  if (status !== "starting") delete run.startsAt;
+  if (status === "finished") delete run.paused;
+  emitRun(pid, run);
+  return true;
+}
+
+/** Each step the agent takes counts as activity, and moves "stage k of n" on. */
+function noteRunActivity(db: MockDb, pid: ProjectId, step: Step, now: number) {
+  const st = db.engine[pid];
+  const run = currentRun(db, pid);
+  if (!st || !run || run.step !== st.stage) return;
+  run.lastActivityAt = new Date(now).toISOString();
+  const next = st.queue[0]?.t === "review" || step.t === "review" ? 4 : step.t === "docs.finish" ? 3 : step.t === "docs" ? 2 : 1;
+  const current = run.progress?.current ?? 1;
+  if (next > current) {
+    run.progress = { current: next, total: RUN_STAGES.length, label: RUN_STAGES[next - 1] };
+    emitRun(pid, run);
+  }
+}
+
+/**
+ * Check now (TR-AR-06): a run that may have stopped is started again, or is
+ * found still running. Returns what the check found, for the person who pressed it.
+ */
+export function checkRun(runId: string): string {
+  const db = getDb();
+  const run = db.runs[runId] as StoredRun;
+  const st = db.engine[run.projectId];
+  const now = Date.now();
+  let message: string;
+  if (run.status === "may_have_stopped") {
+    message =
+      run.paused === "quiet"
+        ? L("เอเจนต์ยังทำงานอยู่ เพียงแต่เงียบไปสักพัก ไม่มีสิ่งใดสูญหาย", "The agent is still running. It was only quiet for a while; nothing was lost.")
+        : L("เอเจนต์หยุดไปแล้ว ระบบเริ่มให้ใหม่และทำต่อจากจุดที่หยุด", "The agent had stopped. It was started again and continues where it stopped.");
+    delete run.paused;
+    run.status = "running";
+    run.lastActivityAt = new Date(now).toISOString();
+    if (st) st.nextAt = Math.max(st.nextAt, now + STEP_GAP_MS);
+    emitRun(run.projectId, run);
+    deriveRun(db, run.projectId, now);
+    persist();
+  } else if (run.status === "failed" || run.status === "stopped_before_start") {
+    message = L("เอเจนต์หยุดแล้ว กด ลองอีกครั้ง เพื่อให้ทำต่อ", "The agent has stopped. Press Try again to continue.");
+  } else if (run.status === "waiting_for_answer") {
+    message = L("เอเจนต์กำลังรอคำตอบของคำถามด้านบน", "The agent is waiting for an answer to its question.");
+  } else if (run.status === "finished") {
+    message = L("เอเจนต์ทำงานขั้นนี้เสร็จแล้ว", "The agent has finished this step.");
+  } else {
+    message = L("เอเจนต์ยังทำงานอยู่", "The agent is still running.");
+  }
+  return message;
+}
+
+/**
+ * Try again (TR-AR-08, TR-AR-13): the agent continues in a new run from where it
+ * stopped. Logged in the conversation, as Slack logs "continue (Try again)".
+ */
+export function retryRun(runId: string, userName: string) {
+  const db = getDb();
+  const run = db.runs[runId];
+  const st = db.engine[run.projectId];
+  const now = Date.now();
+  postMessage(db, run.projectId, st.stage, {
+    kind: "status",
+    content: L(`${userName} กด ลองอีกครั้ง เอเจนต์ทำงานต่อ`, `${userName} pressed Try again. The agent continues.`),
+  });
+  const next = startRun(db, run.projectId, st, now, RUN_RETRY_START_MS);
+  next.progress = run.progress ?? next.progress;
+  touchProject(db, run.projectId);
+  persist();
+}
+
+// ---------------------------------------------------------------------------
+// Replies to the agent (D4)
+// ---------------------------------------------------------------------------
+
+/** Is an approval card waiting on the project's current step? Then a reply is held (TR-X-18). */
+export function cardWaiting(db: MockDb, pid: ProjectId): boolean {
+  const st = db.engine[pid];
+  if (!st) return false;
+  return Object.values(db.reviews).some((r) => r.projectId === pid && r.stage === st.stage && r.status === "pending");
+}
+
+/** What the agent says to a reply: a simple canned answer that names the files it read. */
+function replyAnswer(files: ReplyFileInput[], waiting: boolean) {
+  const lines = (f: ReplyFileInput) => f.text.split(/\r?\n/).filter((l) => l.trim()).length;
+  const list = (lang: Lang) =>
+    files.map((f) => (lang === "th" ? `- \`${f.name}\` (${lines(f)} บรรทัด)` : `- \`${f.name}\` (${lines(f)} ${lines(f) === 1 ? "line" : "lines"})`)).join("\n");
+  return LL((lang) => {
+    const th = lang === "th";
+    const head = files.length
+      ? th
+        ? `ขอบคุณครับ ผมอ่านข้อความและไฟล์ที่แนบมา ${files.length} ไฟล์แล้ว:\n\n${list(lang)}\n\nผมจะนำไปใช้ในงานขั้นนี้`
+        : `Thanks. I read your reply and the ${files.length} attached ${files.length === 1 ? "file" : "files"}:\n\n${list(lang)}\n\nI'll use them in this step's work.`
+      : th
+        ? "ขอบคุณครับ ผมอ่านข้อความแล้ว และจะนำไปใช้ในงานขั้นนี้"
+        : "Thanks. I read your reply and will take it into account in this step's work.";
+    const tail = waiting
+      ? th
+        ? "\n\nผมยังต้องการคำตอบของคำถามด้านบนเพื่อทำงานต่อ"
+        : "\n\nI still need your answer to the question above to continue."
+      : "";
+    return head + tail;
+  });
+}
+
+/**
+ * A member's reply (TR-TM-01, TR-AR-11): posted with its files, then passed to
+ * the agent. A run that may have stopped, failed or stopped before starting is
+ * continued (Slack's "continue"); after a reply without a card a new run starts.
+ * While questions wait, the agent answers and keeps waiting for them.
+ */
+export function replyToAgent(pid: ProjectId, userId: string, userName: string, text: string, files: ReplyFileInput[]) {
+  const db = getDb();
+  const st = db.engine[pid];
+  const now = Date.now();
+  const stamp = new Date(now).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  postMessage(db, pid, st.stage, {
+    kind: "text",
+    author: { type: "user", userId },
+    content: text,
+    files: files.map((f) => ({ name: f.name, path: `intake/replies/${stamp}-${f.name}`, size: f.size })),
+  });
+  const waiting = st.wait?.type === "questions";
+  const run = currentRun(db, pid);
+  if (run && run.step === st.stage && HELD.has(run.status)) {
+    postMessage(db, pid, st.stage, {
+      kind: "status",
+      content: L(`${userName} ตอบกลับ เอเจนต์ทำงานต่อ`, `${userName} replied. The agent continues.`),
+    });
+    if (run.status === "may_have_stopped") {
+      delete run.paused;
+      run.status = "running";
+      run.lastActivityAt = new Date(now).toISOString();
+      emitRun(pid, run);
+    } else {
+      const next = startRun(db, pid, st, now);
+      next.progress = run.progress ?? next.progress;
+    }
+  }
+  if (waiting) {
+    // The agent is waiting for its questions: it answers now and goes on waiting.
+    endStream(db, pid, st);
+    say(db, pid, st, replyAnswer(files, true));
+  } else {
+    st.queue.unshift({ t: "say", text: replyAnswer(files, false) });
+    st.nextAt = Math.max(st.nextAt, now + STEP_GAP_MS);
+  }
+  touchProject(db, pid);
+  persist();
+}
+
+/** Development helper: force the project's current run into a state (D3). */
+export function forceRunState(pid: ProjectId, kind: ForcedRunState = "may_have_stopped", error?: string) {
+  const st = getDb().engine[pid];
+  if (!st) return;
+  st.vars.forceRun = kind;
+  if (error) st.vars.forceRunError = error;
+  persist();
 }
 
 // ---------------------------------------------------------------------------
@@ -1174,7 +1567,7 @@ export function failNextChecks(pid: ProjectId) {
   persist();
 }
 
-/** Development helper: make the next handoff CI verification fail. */
+/** Development helper: make closing the project (after Closure is approved) fail. */
 export function failNextFinalization(pid: ProjectId) {
   const st = getDb().engine[pid];
   if (st) st.vars.forceFinalizationFailure = true;

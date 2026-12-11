@@ -8,6 +8,7 @@
 import { mockCostReport } from "./costs";
 import {
   STAGE_KEYS,
+  type AgentRun,
   type AttentionItem,
   type Capability,
   type CodeTreeNode,
@@ -33,10 +34,11 @@ import {
 } from "@/domain/types";
 import type { DecisionOptions, Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError } from "../errors";
-import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode, type MockMessage, type MockQuestion, type MockReview } from "./db";
-import { MAX_AUTO_FIXES, applyDecision, decideElsewhere, haltProject, rejectProject, replaceCard } from "./engine";
+import { clone, emit, flush, getDb, nextId, nowIso, persist, subscribeDb, type MockDb, type MockInputNode, type MockMessage, type MockQuestion, type MockReview, type MockRun } from "./db";
+import { MAX_AUTO_FIXES, applyDecision, cardWaiting, checkRun, currentRun, decideElsewhere, haltProject, rejectProject, replaceCard, replyToAgent, retryRun } from "./engine";
 import { L, currentLang, localizeDeep, tx } from "./l10n";
 import { instantiateProject } from "./seed";
+import { replyFileProblem } from "@/lib/reply-files";
 
 /** Simulated network latency. Bilingual mock text is resolved to the selected UI language here. */
 const latency = <T>(value: T, ms = 60): Promise<T> =>
@@ -97,15 +99,16 @@ function require(db: MockDb, pid: ProjectId, cap: Capability) {
 }
 
 const STAGE_TABS: Record<StageKey, WorkspaceTab[]> = {
-  intake: ["deliverables"],
-  planning: ["deliverables"],
-  requirements: ["deliverables"],
-  design: ["deliverables"],
-  implementation: ["preview", "code", "deliverables"],
-  testing: ["deliverables", "code"],
+  tor: ["deliverables"],
+  plan: ["deliverables"],
+  srs: ["deliverables"],
+  arc: ["deliverables"],
+  iss: ["deliverables"],
+  bld: ["preview", "code", "deliverables"],
+  tst: ["deliverables", "code"],
   uat: ["preview", "deliverables"],
-  cicd: ["deliverables", "code"],
-  handoff: ["deliverables", "code"],
+  rel: ["deliverables", "code"],
+  cls: ["deliverables", "code"],
 };
 
 function attentionItems(db: MockDb): AttentionItem[] {
@@ -127,8 +130,8 @@ function attentionItems(db: MockDb): AttentionItem[] {
     const mine = r.decisions.find((d) => d.userId === uid);
     const n = STAGE_KEYS.indexOf(r.stage) + 1;
     const summary =
-      r.kind === "handoff"
-        ? L("อนุมัติการส่งมอบขั้นสุดท้าย", "Approve final handoff")
+      r.kind === "closure"
+        ? L("อนุมัติการปิดโครงการ", "Approve the project closure")
         : L(`ตรวจทานผลงานขั้นที่ ${n} (รอบที่ ${r.round})`, `Review stage ${n} deliverables (round ${r.round})`);
     if (mine) items.push({ id: `r:${r.id}`, kind: "approval", targetId: r.id, projectId: p.id, projectName: p.name, stage: r.stage, summary, state: "answered", activityAt: mine.decidedAt });
     else if (r.status === "pending" && r.eligibleReviewerIds.includes(uid)) {
@@ -179,7 +182,7 @@ function toReview(r: MockReview): Review {
     ...rest,
     ...approveGate(r),
     autoFixesLeft: Math.max(0, MAX_AUTO_FIXES - (autoFixesUsed ?? 0)),
-    allowsRejectDraft: r.kind === "stage" && r.stage === "planning" ? true : undefined,
+    allowsRejectDraft: r.kind === "stage" && r.stage === "plan" ? true : undefined,
   };
 }
 
@@ -336,6 +339,22 @@ async function once(rid: string, options: DecisionOptions | undefined, decide: (
     persist();
   }
   return latency(result);
+}
+
+/** The step's current run, which the signed-in user may continue (`run.continue`). */
+function continuable(runId: string): MockRun {
+  const db = getDb();
+  const run = db.runs?.[runId];
+  if (!run) throw new ServiceError("not_found", "Run not found");
+  require(db, run.projectId, "run.continue");
+  if (currentRun(db, run.projectId)?.id !== runId)
+    throw new ServiceError("conflict", "This run is no longer the step's current run", { reason: "run_changed" });
+  return run;
+}
+
+function toRun(run: MockRun): AgentRun {
+  const { paused: _p, startsAt: _s, ...rest } = run as MockRun & { startsAt?: number };
+  return rest;
 }
 
 function requireReason(reason: string) {
@@ -631,7 +650,7 @@ export function createMockServices(): WeWebPlusServices {
       reject(rid, reason, options) {
         return once(rid, options, () => {
           const pending = decidable(rid);
-          if (pending.kind === "stage" && pending.stage === "planning") throw new ServiceError("validation", "The Project plan card has Reject draft, not Reject");
+          if (pending.kind === "stage" && pending.stage === "plan") throw new ServiceError("validation", "The Project plan card has Reject draft, not Reject");
           requireReason(reason);
           const r = applyDecision(rid, me(getDb()), "rejected", reason.trim());
           rejectProject(rid);
@@ -641,10 +660,52 @@ export function createMockServices(): WeWebPlusServices {
       rejectDraft(rid, reason, options) {
         return once(rid, options, () => {
           const r = decidable(rid);
-          if (!(r.kind === "stage" && r.stage === "planning")) throw new ServiceError("validation", "Reject draft is only offered on the Project plan card");
+          if (!(r.kind === "stage" && r.stage === "plan")) throw new ServiceError("validation", "Reject draft is only offered on the Project plan card");
           if (!reason?.trim()) throw new ServiceError("validation", "Say why: a reason is needed.");
           return toReview(applyDecision(rid, me(getDb()), "draft_rejected", reason.trim()));
         });
+      },
+    },
+
+    runs: {
+      async getCurrent(pid) {
+        const db = getDb();
+        project(db, pid);
+        const run = currentRun(db, pid);
+        return latency(run ? toRun(run) : null, 0);
+      },
+      async checkNow(runId) {
+        continuable(runId);
+        return latency({ message: checkRun(runId) });
+      },
+      async retry(runId) {
+        const db = getDb();
+        const run = continuable(runId);
+        if (run.status !== "failed" && run.status !== "stopped_before_start")
+          throw new ServiceError("conflict", "The run has not stopped", { reason: "run_changed" });
+        retryRun(runId, db.users.find((u) => u.id === me(db))!.name);
+        return latency(undefined);
+      },
+    },
+
+    replies: {
+      async send(pid, input) {
+        const db = getDb();
+        require(db, pid, "run.reply");
+        if (!input.text.trim()) throw new ServiceError("validation", "Write a message to send", { fieldErrors: { text: "required" } });
+        // The same file rule the composer applies before upload (web-api.md §4).
+        const refused: { name: string; reason: string }[] = [];
+        const accepted: { name: string }[] = [];
+        for (const f of input.files) {
+          const problem = replyFileProblem(f, accepted);
+          if (problem) refused.push({ name: f.name, reason: problem === "file_duplicate" ? "file_count" : problem });
+          else accepted.push(f);
+        }
+        if (refused.length) throw new ServiceError("validation", "Some files can't be sent", { reason: refused[0].reason, files: refused });
+        if (cardWaiting(db, pid))
+          throw new ServiceError("conflict", "This step is waiting for a decision on its card", { reason: "reply_blocked_by_card" });
+        replyToAgent(pid, me(db), db.users.find((u) => u.id === me(db))!.name, input.text.trim(), input.files);
+        return latency(undefined, 250);
       },
     },
 

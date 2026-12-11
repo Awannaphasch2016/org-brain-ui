@@ -173,7 +173,8 @@ CMD ["node", "server.js"]
   ];
 }
 
-export function cicdFiles(appRepo: string): CodeFile[] {
+/** Release configuration: CI and the Vercel project (hosting and the database are set up after the Feature-issue plan). */
+export function releaseFiles(): CodeFile[] {
   return [
     f(".github/workflows/ci.yml", "yaml", `
 name: CI
@@ -192,89 +193,17 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
-      - run: docker build -t ${appRepo}:\${{ github.sha }} .
 `),
-    f(".github/workflows/release.yml", "yaml", `
-name: Release
-on:
-  workflow_dispatch: # human-triggered release entry point
-permissions:
-  id-token: write
-  contents: read
-jobs:
-  release:
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      - uses: actions/checkout@v4
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: \${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ap-southeast-1
-      - uses: aws-actions/amazon-ecr-login@v2
-      - run: |
-          docker build -t $ECR_REGISTRY/${appRepo}:\${{ github.sha }} .
-          docker push $ECR_REGISTRY/${appRepo}:\${{ github.sha }}
-      - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
-        with:
-          task-definition: infra/ecs/task-definition.json
-          service: ${appRepo}
-          cluster: ${appRepo}
-          wait-for-service-stability: true
-`),
-    f("infra/terraform/main.tf", "hcl", `
-terraform {
-  required_version = ">= 1.8"
-  backend "s3" {}
-  required_providers {
-    aws = { source = "hashicorp/aws", version = "~> 5.0" }
-  }
-}
-
-module "network" {
-  source = "./modules/network"
-}
-
-resource "aws_ecr_repository" "app" {
-  name = "${appRepo}"
-  image_scanning_configuration { scan_on_push = true }
-}
-
-resource "aws_ecs_cluster" "main" {
-  name = "${appRepo}"
-}
-`),
-    f("infra/terraform/ecs.tf", "hcl", `
-resource "aws_ecs_service" "app" {
-  name            = "${appRepo}"
-  cluster         = aws_ecs_cluster.main.id
-  launch_type     = "FARGATE"
-  desired_count   = 2
-  task_definition = aws_ecs_task_definition.app.arn
-
-  deployment_minimum_healthy_percent = 50
-  deployment_maximum_percent         = 200 # ECS rolling deployment
-}
-`),
-    f("infra/ecs/task-definition.json", "json", `
+    f("vercel.json", "json", `
 {
-  "family": "${appRepo}",
-  "requiresCompatibilities": ["FARGATE"],
-  "cpu": "512",
-  "memory": "1024",
-  "containerDefinitions": [
-    {
-      "name": "web",
-      "portMappings": [{ "containerPort": 3000 }],
-      "secrets": [
-        { "name": "DATABASE_URL", "valueFrom": "CMS_DATABASE_URL" },
-        { "name": "SESSION_SECRET", "valueFrom": "CMS_SESSION_SECRET" }
-      ]
-    }
-  ]
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "regions": ["sin1"],
+  "git": { "deploymentEnabled": { "main": false } }
 }
 `),
     f(".env.example", "dotenv", `
+# Set on Vercel when the Neon database was created; use a Neon preview branch or a local Postgres here.
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/museum
 SESSION_SECRET=change-me-locally
 TICKETING_URL=https://tickets.example.com/riverside

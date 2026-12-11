@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { useProject } from "./project-context";
 
 /**
- * Compact, persistent nine-stage tracker. Completed = read-only history, future = locked.
+ * Compact, persistent tracker of the ten ISO steps. Completed = read-only history, future = locked.
  * A rejected project stops: its current stage shows as rejected and nothing after it starts.
  */
 export function StageTracker({ viewing }: { viewing?: StageKey }) {

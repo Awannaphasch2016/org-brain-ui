@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Bot, CheckCircle2, CircleDot, Shield } from "lucide-react";
 import type { Message } from "@/domain/types";
 import { useI18n } from "@/i18n";
@@ -9,6 +10,9 @@ import { ReferenceList } from "./reference-chip";
 import { QuestionGroup } from "./question-card";
 import { ReviewCard } from "./review-card";
 import { FinalizationCard } from "./finalization-card";
+import { FileChips } from "./reply-composer";
+import { useSession } from "@/components/app/session";
+import { UserAvatar } from "@/components/common/user-avatar";
 import type { ConversationData } from "./conversation-panel";
 
 export function MessageItem({ message: m, data }: { message: Message; data: ConversationData }) {
@@ -39,6 +43,8 @@ export function MessageItem({ message: m, data }: { message: Message; data: Conv
       </div>
     );
   }
+
+  if (m.author.type === "user") return <UserReply message={m} time={time} />;
 
   if (m.kind === "completion") {
     return (
@@ -82,6 +88,30 @@ export function MessageItem({ message: m, data }: { message: Message; data: Conv
           {time}
         </div>
         {body}
+      </div>
+    </article>
+  );
+}
+
+/** A member's reply to the agent, with the files sent with it (D4). */
+function UserReply({ message: m, time }: { message: Message; time: ReactNode }) {
+  const { t } = useI18n();
+  const { session, userById } = useSession();
+  const userId = m.author.type === "user" ? m.author.userId : "";
+  const user = userById(userId);
+  const name = userId === session.user.id ? t("reply.you") : (user?.name ?? t("reply.member"));
+  return (
+    <article className="flex gap-3" data-reply-message>
+      <UserAvatar user={user} className="mt-0.5" />
+      <div className="min-w-0 flex-1">
+        <div className="mb-1 flex items-baseline gap-2">
+          <span className="text-sm font-semibold">{name}</span>
+          {time}
+        </div>
+        <div className="space-y-2 rounded-lg border bg-background px-3 py-2">
+          <p className="whitespace-pre-wrap break-words text-sm">{m.content}</p>
+          {m.files?.length ? <FileChips files={m.files} label={t("reply.filesSent")} /> : null}
+        </div>
       </div>
     </article>
   );

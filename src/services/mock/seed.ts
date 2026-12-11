@@ -1,6 +1,6 @@
 /**
  * MOCK ONLY — initial simulated backend state: one initialized organization,
- * an authenticated sample user, and exactly ONE sample project at Stage 1.
+ * an authenticated sample user, and exactly ONE sample project at Stage 1 (TOR).
  */
 import { STAGE_KEYS, type Capability, type CreateProjectInput, type Project, type StageKey } from "@/domain/types";
 import type { MockDb, MockInputNode } from "./db";
@@ -16,6 +16,8 @@ const ALL: Capability[] = [
   "document.edit",
   "inputs.manage",
   "settings.view",
+  "run.continue",
+  "run.reply",
 ];
 
 export const SAMPLE_PROJECT_ID = "prj_riverside";
@@ -45,7 +47,7 @@ export function instantiateProject(
     name: input.name,
     description: input.description,
     status: "running",
-    currentStage: "intake",
+    currentStage: "tor",
     createdAt: now,
     updatedAt: now,
     lastAccessedAt: undefined,
@@ -73,7 +75,7 @@ export function instantiateProject(
     ciVerification: [],
     publishedDocumentIds: [],
   };
-  db.engine[id] = newEngineState("intake");
+  db.engine[id] = newEngineState("tor");
   return project;
 }
 
@@ -92,7 +94,7 @@ export function createSeed(): MockDb {
   });
 
   const db: MockDb = {
-    version: 6,
+    version: 9,
     organization: { id: "org_main", name: "Siam Digital Studio", hasSlack: true },
     currentUserId: "u_nida",
     orgAdmins: ["u_nida"],
@@ -111,8 +113,8 @@ export function createSeed(): MockDb {
     ],
     roleCapabilities: {
       role_lead: ALL,
-      role_reviewer: ["project.view", "question.answer", "stage.review", "settings.view"],
-      role_contributor: ["project.view", "question.answer", "document.edit", "inputs.manage", "settings.view"],
+      role_reviewer: ["project.view", "question.answer", "stage.review", "settings.view", "run.continue", "run.reply"],
+      role_contributor: ["project.view", "question.answer", "document.edit", "inputs.manage", "settings.view", "run.continue", "run.reply"],
       role_observer: ["project.view", "settings.view"],
     },
     projects: {},
@@ -138,6 +140,7 @@ export function createSeed(): MockDb {
     code: {},
     handoff: {},
     engine: {},
+    runs: {},
     decisionKeys: {},
     seq: 100,
   };

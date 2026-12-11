@@ -21,7 +21,7 @@ All feature components are client components that obtain services via `useServic
 | `ProjectProvider` / `useProject()` | Loads project, access, stages; provides `can(capability)` and `readOnly` (completed/cancelled); records access | `projectId` |
 | `ProjectSidebar` | Recent-access ordered project list, search, collapse to icon rail with tooltips, status dots, pending badges | `activeProjectId` |
 | `ProjectHeader` | Name, current stage, status badge, members popover, settings link, tracker | `viewing?: StageKey` |
-| `StageTracker` | Nine-stage navigation (completed/active links, locked disabled) | `viewing?` |
+| `StageTracker` | Navigation across the ten ISO steps with short labels (completed/active links, locked disabled) | `viewing?` |
 
 ## Workspace — `src/components/workspace`
 
@@ -35,13 +35,16 @@ All feature components are client components that obtain services via `useServic
 
 | Component | Responsibility | Key props |
 |---|---|---|
-| `ConversationPanel` | Loads messages, questions and reviews for the stage; live updates; stick-to-bottom; deep-link focus (`?question=`/`?review=`); live-region announcements; read-only hint | — |
-| `MessageItem` | Renders one message by `kind` | `message`, `data: ConversationData` |
+| `ConversationPanel` | Loads messages, questions and reviews for the stage; live updates; stick-to-bottom; deep-link focus (`?question=`/`?review=`); live-region announcements; read-only hint; the current step's `RunStatusLine` below the timeline, in place of "AI is working…"; the current step's `ReplyComposer` at the bottom | — |
+| `RunStatusLine` | The agent-run status line (D3): Slack's wording per `AgentRunStatus`, progress bar and elapsed time while running, last activity while it may have stopped; *Check now* / *Try again* for `run.continue` only (toast with the check's answer; `run_changed` toast). Renders nothing for `finished`. `useCurrentRun(projectId)` loads `RunService.getCurrent` and reloads on `run.updated` | `run: AgentRun` |
+| `ReplyComposer` | The reply composer (D4), for `run.reply` only (renders nothing otherwise): state line (card waits, agent working, or a hint for waiting / stopped / replied without a card), textarea (Enter sends, Shift+Enter new line), *Attach files* with the file rule checked before upload (`replyFileProblem` in `src/lib/reply-files.ts`; files read as UTF-8), removable `FileChips`, *Send*, red error lines. `replyState(run, data, stage, streaming)` gives `card` / `running` / `open` | `state: ReplyState`, `run: AgentRun \| null` |
+| `FileChips` | File chips (name, size; × to remove while composing; link when the file has a `url`) | `files`, `onRemove?`, `label` |
+| `MessageItem` | Renders one message by `kind`; a member's message (`author.type: "user"`) as their reply with its `FileChips` | `message`, `data: ConversationData` |
 | `QuestionGroup` | Single card or titled group of questions | `ids`, `data`, `title?` |
 | `QuestionCard` | Answer form by type, suggestion, explanation, attachments, drafts, edit-during-grace, status pill; while open, the who-can line "You can answer this question." / "You cannot answer this question. Who can: <names>." (D10) | `question`, `nested?` |
-| `ReviewCard` | Review content, deliverable links, UAT table, checks, open items, reviewers & decisions; Approve gated by `approveBlockedBy`; Request revision, Reject draft (Planning only), Reject; while pending, the who-can line "You can approve this step." / "You cannot approve this step. Who can: <names>." (D10); one idempotency key per decision; closed-card toast with *Go to the newest card* and, on a superseded card, "Replaced by a newer card." (D8). Exports `useGoToCard()` (scroll to a card and highlight it, or open its stage) | `review` |
+| `ReviewCard` | Review content, deliverable links, *At a glance* facts (`Review.facts`), feature-issue table (`Review.featureIssues`), UAT table, checks, open items, reviewers & decisions; Approve gated by `approveBlockedBy`; Request revision, Reject draft (Project plan only), Reject; a note on what Approve does on the Feature-issue plan, Release and Closure cards; the Closure card (`kind = "closure"`) is titled "Closure approval" with *Approve and close the project*; while pending, the who-can line "You can approve this step." / "You cannot approve this step. Who can: <names>." (D10); one idempotency key per decision; closed-card toast with *Go to the newest card* and, on a superseded card, "Replaced by a newer card." (D8). Exports `useGoToCard()` (scroll to a card and highlight it, or open its stage) | `review` |
 | `DecisionDialog` (internal) | Reason dialog for Request revision (required), Reject draft (optional) and Reject (required, terminal confirmation) | `mode`, `reviewId` |
-| `FinalizationCard` | Finalizing / Completed / Fail status with repos, commit, CI link | `message` |
+| `FinalizationCard` | Closing the project / Project closed / Fail, after Closure is approved: what's done, production link, repos, released commit, CI link, next steps | `message` |
 | `ReferenceChip`, `ReferenceList` | Clickable references by kind | `reference` / `references` |
 
 ## Deliverables, inputs, files
@@ -69,7 +72,7 @@ All feature components are client components that obtain services via `useServic
 
 | Component | Path | Responsibility | Key props |
 |---|---|---|---|
-| `PreviewTab` | `preview/preview-tab.tsx` | Loads the `application` `PreviewInfo` (stages from Implementation on); preparing state | `fullWidth`, `onFullWidthChange` |
+| `PreviewTab` | `preview/preview-tab.tsx` | Loads the `application` `PreviewInfo` (stages from Build on); preparing state | `fullWidth`, `onFullWidthChange` |
 | `PreviewFrame` (internal) | same | Sandboxed iframe host, toolbar, focus requests, postMessage handling | `info` |
 | `protocol.ts` | `preview/protocol.ts` | Message types, `parsePreviewMessage` validation | — |
 | `CodeExplorer` | `code/code-explorer.tsx` | Read-only tree + file view with line numbers; honours `focusCode` | — |

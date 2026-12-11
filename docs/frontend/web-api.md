@@ -112,6 +112,7 @@ A separate call because checks cost several GitHub reads; the project view stays
 
 A decided or replaced card has `readiness: null` and no open items.
 
+```ts
 interface AgentRun {
   sessionId: string;
   step: StepKey;
@@ -122,6 +123,8 @@ interface AgentRun {
   error?: string;                 // shown with Try again
 }
 ```
+
+The web reads the latest run from `run` in `GET /web/projects/:id` and maps Org Brain's states to its `AgentRunStatus` (`src/services/http/adapters.ts`): `running` → `running`, `waiting` → `waiting_for_answer`, `stalled` → `may_have_stopped`, `failed` → `failed`, `workflow_unknown` → `stopped_before_start`; `done`, `decision` and `revision` are `finished` (no status line). **Proposed, for #39 / org-brain #438:** send the AgentRun fields above with `run`, or at least `sessionId` (the run's id), `since`, `progress` ("stage k of n"), `lastActivityAt` and `error`, and name the "stopped before doing any work" state `workflow_unknown`, so the web can show Slack's AR-02, AR-04, AR-05 and AR-08 lines in full. Without them the web shows the state's line without the stage, the elapsed time or the error.
 
 ### `GET /web/projects/:id/messages?before=<id>&limit=50`
 
@@ -190,8 +193,10 @@ A web decision is signed by the Org Brain user (`web:<organizationId>:<userId>`;
 | `POST /web/projects/:id/runs/retry?org=<id>` | none | `202 { started: true }`; `409 not_started` + `message` |
 | `POST /web/projects/:id/runs/check?org=<id>` | none | `200 { checked: true, message }` |
 
+- The web calls these as `RunService.retry(runId)` and `RunService.checkNow(runId)`, for the step's current run, only for members with the capability `run.continue` (Slack's `thread.reply`). It shows `message` from Check now as given, and refreshes the run line from the `run` event.
 - Files: `.md .txt .csv .json`, UTF-8, at most 1 MB each and 5 per reply. The browser reads each file and sends its text in JSON. They are kept on the project's replies branch, as on Slack.
-- The composer is off while a card waits; `card_waiting` is the server's backstop.
+- The web sends replies as `ReplyService.send(projectId, { text, files })`, only for members with `run.reply`. `text` is required (the composer asks for it when only files are attached). The composer checks the file rule before upload and shows one line per refused file; a `400` with `files[{ name, reason }]` is shown the same way.
+- The composer is off while a card waits; `card_waiting` is the server's backstop (the web maps it to `reply_blocked_by_card`).
 - `202` means the run started. The web follows it through `run` in the project view and the event stream.
 - A reply also appears in the Slack thread ("<person> replied on Org Brain UI").
 - All three routes, and decisions that start agent work (Approve, Request revision, Reject draft), can answer `409 slack_account_needed` or `409 no_thread`. Under discussion with the owner (#38).

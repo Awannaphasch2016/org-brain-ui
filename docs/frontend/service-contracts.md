@@ -16,7 +16,8 @@ This is the integration specification for a backend implementer. The UI depends 
 type ServiceErrorCode = "validation" | "permission" | "not_found" | "conflict" | "unavailable";
 class ServiceError extends Error {
   code: ServiceErrorCode;
-  details?: { fieldErrors?: Record<string, string>; conflictId?: string; reason?: string };
+  details?: { fieldErrors?: Record<string, string>; conflictId?: string; reason?: string;
+    newestCardId?: string; files?: { name: string; reason: string }[] };
 }
 ```
 
@@ -30,15 +31,15 @@ class ServiceError extends Error {
 | `conflict` | Duplicate name (`conflictId` = existing entity), stale document version, AI lock, question already locked | Duplicate dialog, conflict notice, toast |
 | `unavailable` | Backend unreachable | Toast for a single call; connection gate for a sustained outage |
 
-`fieldErrors` tokens used by the UI/mock: `name: required|invalid|format|duplicate`, `members: min_one`, `repositories: required|naming`, `answer: required|min_one`, `reason: required`, `value: required`.
+`fieldErrors` tokens used by the UI/mock: `name: required|invalid|format|duplicate`, `members: min_one`, `repositories: required|naming`, `answer: required|min_one`, `reason: required`, `value: required`, `text: required` (replies).
 
-`details.reason` carries the backend's machine-readable reason. The UI maps `not_ready` → "Approve isn't available yet: checks are running or failed, or open items are due.", `card_closed` / `card_replaced` → "This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.", `slack_account_needed` / `no_thread` → "This action isn't available on the web yet."; other errors fall back to the `code` message.
+`details.reason` carries the backend's machine-readable reason. The UI maps `not_ready` → "Approve isn't available yet: checks are running or failed, or open items are due.", `card_closed` / `card_replaced` → "This card is no longer open: it was decided, or a newer card replaced it. Nothing was recorded. Use the newest card.", `run_changed` → "This run has changed since you looked. The status line shows where it is now.", `reply_blocked_by_card` → "This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card.", `file_type` / `file_size` / `file_count` (with `details.files`) → one line per file (see ReplyService), `slack_account_needed` / `no_thread` → "This action isn't available on the web yet."; other errors fall back to the `code` message.
 
 ## 3. Capabilities
 
 ```ts
 type Capability = "project.view" | "project.cancel" | "question.answer" | "stage.review"
-  | "document.edit" | "inputs.manage" | "settings.view";
+  | "document.edit" | "inputs.manage" | "settings.view" | "run.continue" | "run.reply";
 interface ProjectAccess { projectId; userId; roleId; capabilities: Capability[] }
 ```
 
@@ -55,6 +56,8 @@ interface ProjectAccess { projectId; userId; roleId; capabilities: Capability[] 
 | `document.edit` | Document *Edit* (plus: stage active, not `lockedByAi`, project not completed/cancelled/rejected) |
 | `inputs.manage` | Upload, new folder, rename, move, delete, replace; backend also reflects it in `InputNode.editable` |
 | `settings.view` | Settings link in the project header |
+| `run.continue` | *Check now* and *Try again* on the agent-run status line (D3): members who may reply in the thread, as Slack's `thread.reply`. Others see the run's state without the buttons |
+| `run.reply` | The reply composer at the bottom of the current step's conversation (D4): members who may reply in the thread, as Slack's `thread.reply`. Without it there is no composer |
 
 Other server-computed per-viewer flags: `ReviewerContext.canDecide`, `DocumentSummary.editable`, `InputNode.editable`, `Question.assigneeIds`, `Review.eligibleReviewerIds`, `ProjectSummary.pendingForMe`.
 
@@ -95,7 +98,7 @@ Notation: `→` return type. HTTP column is the mapping implemented in `src/serv
 
 | Method | → | HTTP | Semantics |
 |---|---|---|---|
-| `list(projectId)` | `StageView[]` (9, in order) | `GET /projects/:id/stages` | `StageView = StageState & { tabs: WorkspaceTab[] }` |
+| `list(projectId)` | `StageView[]` (10, in order: `tor`, `plan`, `srs`, `arc`, `iss`, `bld`, `tst`, `uat`, `rel`, `cls`) | `GET /projects/:id/stages` | `StageView = StageState & { tabs: WorkspaceTab[] }` |
 | `get(projectId, stage)` | `StageView` | `GET /projects/:id/stages/:stage` | |
 
 `WorkspaceTab = "preview" | "code" | "deliverables"`; order = display order, first = default.
@@ -137,6 +140,48 @@ Each decision method takes an optional `{ idempotencyKey }` (`DecisionOptions`).
 `ReviewStatus = pending | approved | revision_requested | draft_rejected | rejected | superseded`. A card replaced by a newer one is `superseded` with `Review.replacedById` naming the newer card (D8). `ReviewDecision.decision = approved | revision_requested | draft_rejected | rejected`. `ReviewDecision.simulated` must never be set by a real backend.
 
 Server-computed on every `Review`: `verification` (the mandatory checks; `outcome: running | pass | warning | fail | info`), `openItems: { id, text, dueBy }[]`, `canApprove`, `approveBlockedBy?: { reason: checks_running | checks_failed | open_items; detail }` (`detail`: "x of y" finished, the failed check's name, or the number of items due), `autoFixesLeft` (automatic send-backs left after a failed check, at most 2 per step) and `allowsRejectDraft`. `ProjectStatus` includes the terminal `rejected`.
+
+### RunService (agent runs, D3)
+
+| Method | → | HTTP | Semantics |
+|---|---|---|---|
+| `getCurrent(projectId)` | `AgentRun \| null` | `GET /web/projects/:id` (its `run`) | The latest agent run of the project's current step |
+| `checkNow(runId)` | `RunCheckResult` (`{ message }`) | `POST /web/projects/:id/runs/check` → `200 { checked, message }` | Requires `run.continue`. On a run that may have stopped: starts it again, or finds it still running; `message` says which and is shown as given |
+| `retry(runId)` | `void` | `POST /web/projects/:id/runs/retry` → `202 { started }` | Requires `run.continue`. On a `failed` or `stopped_before_start` run: the agent continues in a new run, followed through `run.updated`. `409 not_started` + `message` when it could not start |
+
+Both actions answer `conflict` reason `run_changed` when the run is no longer the step's current run (or, for `retry`, has not stopped). The HTTP adapter learns each run's project from `getCurrent` (Org Brain's routes are per project).
+
+```ts
+type AgentRunStatus = "starting" | "running" | "waiting_for_answer" | "may_have_stopped"
+  | "failed" | "stopped_before_start" | "finished";
+interface AgentRun {
+  id: RunId;                       // Org Brain: the agent session id
+  projectId: ProjectId;
+  step: StageKey;
+  status: AgentRunStatus;
+  progress?: { current: number; total: number; label: string };   // "stage k of n: <label>"
+  startedAt: ISODateString;        // elapsed time is shown from here
+  lastActivityAt: ISODateString;   // may_have_stopped: no activity for 10 minutes
+  error?: string;                  // failed: shown with Try again
+}
+```
+
+The adapter maps Org Brain's project-view states (`running`, `stalled`, `waiting`, `failed`, `workflow_unknown`) to `AgentRunStatus`; anything else (`done`, `decision`, `revision`) is `finished`, which shows no line.
+
+### ReplyService (replies to the agent, D4)
+
+| Method | → | HTTP | Semantics |
+|---|---|---|---|
+| `send(projectId, { text, files })` | `void` | `POST /web/projects/:id/replies` with `{ text, files?: { name, text }[] }` → `202 { started: true }` | Requires `run.reply`. Posts the member's reply, with its files, to the current step's agent; a run that may have stopped, failed or replied without a card continues. The reply arrives as a `Message` (`author.type: "user"`, `kind: "text"`, `files: ReplyFile[]`) through `message.created`; the run through `run.updated` |
+
+```ts
+interface ReplyInput { text: string; files: ReplyFileInput[] }          // text required
+interface ReplyFileInput { name: string; text: string; size: number }   // read in the browser as UTF-8
+interface ReplyFile { name: string; path: string; url?: string; size: number }   // on Message.files
+// REPLY_FILE_TYPES = .md .txt .csv .json; REPLY_MAX_FILE_BYTES = 1 MB; REPLY_MAX_FILES = 5
+```
+
+Refusals: `conflict` reason `reply_blocked_by_card` while an approval card waits on the step (Org Brain's `409 card_waiting`, mapped by the HTTP adapter; the composer is already off then); `conflict` `not_started` with a message, shown as given; `validation` with `reason` `file_type` / `file_size` / `file_count` and `details.files: { name, reason }[]` (Org Brain's `400` with `files`), or `fieldErrors.text: required`. The composer checks the same file rule before upload (`replyFileProblem`, `src/lib/reply-files.ts`), so the server's file refusals are a backstop.
 
 ### DocumentService (ISO work products)
 
@@ -192,13 +237,13 @@ Server-computed on every `Review`: `verification` (the mandatory checks; `outcom
 | `createRepository(name)` | `GitHubRepository` | `POST /integrations/github/repositories` `{ name, private: true }` | `validation` name `^[A-Za-z0-9._-]{1,100}$`, `conflict` if exists |
 | `validateRepository(repositoryId, role, applicationRepositoryName?)` | `RepositoryValidation` | `POST /integrations/github/repositories/validate` `{ repositoryId, role, applicationRepositoryName }` | Checks `accessible`, `private`, `empty`, and for `iso_deliverables` also `naming` |
 
-### HandoffService
+### HandoffService (Closure)
 
 | Method | → | HTTP |
 |---|---|---|
 | `get(projectId)` | `HandoffRecord` | `GET /projects/:id/handoff` |
 
-`HandoffRecord.state: not_started | finalizing | completed | failed`, both repositories, `commitSha`, `releaseId` (only if a real production release exists), `ciVerification`, `publishedAt`, `completedAt`, `publishedDocumentIds`.
+The service keeps its earlier name; it serves what closing the project produced (the Closure summary). `HandoffRecord.state: not_started | finalizing | completed | failed`, both repositories, `commitSha` (the released commit), `releaseId` and `productionUrl` (once Release started the production deployment), `ciVerification`, `publishedAt`, `completedAt`, `publishedDocumentIds`, `approvalCount`, `guides` (`setup` | `release` | `closure` documents).
 
 ### AttentionService
 
@@ -228,7 +273,8 @@ type ConversationEvent =
   | { type: "review.updated"; projectId; reviewId }
   | { type: "stage.updated"; projectId; stage }
   | { type: "project.updated" | "documents.updated" | "inputs.updated" | "preview.updated"
-      | "code.updated" | "handoff.updated"; projectId };
+      | "code.updated" | "handoff.updated"; projectId }
+  | { type: "run.updated"; projectId; runId };
 ```
 
 **Events are invalidation signals.** The UI does not patch state from event payloads (it ignores `delta`); it re-runs the relevant `list`/`get` calls, coalescing bursts into one reload per microtask and discarding stale responses. Therefore every read endpoint must reflect the new state by the time the event is delivered.
@@ -245,10 +291,11 @@ type ConversationEvent =
 | New preview build or build-in-progress flag | `preview.updated` | Preview tab |
 | Generated code changed | `code.updated` | Code explorer |
 | Handoff record changed | `handoff.updated` | Finalization card |
+| Agent run started, changed state or stage, stopped, resumed | `run.updated` | Agent-run status line |
 
 Project list and attention streams (`/events/projects`, `/events/attention`) carry no required payload; any message triggers a reload.
 
-**SSE format (HTTP adapter).** `EventSource` with `withCredentials: true`; only the default `message` event is handled; each `data:` line must be one JSON `ConversationEvent`. Named SSE events are ignored. The browser's native reconnection is relied upon; a reconnect does not replay missed events, so the backend should send a `project.updated` (or the UI should be extended to reload) after reconnect.
+**SSE format (HTTP adapter).** `EventSource` with `withCredentials: true`; the default `message` event carries one JSON `ConversationEvent` per `data:` line. Of the named SSE events, only Org Brain's `event: run` is handled: it becomes `run.updated` (with an empty `runId`; the status line re-reads the run). Other named events are ignored. The browser's native reconnection is relied upon; a reconnect does not replay missed events, so the backend should send a `project.updated` (or the UI should be extended to reload) after reconnect.
 
 ## 6. HTTP adapter conventions
 
@@ -274,6 +321,9 @@ Project list and attention streams (`/events/projects`, `/events/attention`) car
 | GET / PUT / DELETE | `/questions/:qid/draft` |
 | GET | `/reviews/:rid`, `/reviews/:rid/me` |
 | POST | `/web/projects/:id/cards/:rid/decision` |
+| GET | `/web/projects/:id` (agent run) |
+| POST | `/web/projects/:id/runs/check`, `/web/projects/:id/runs/retry` |
+| POST | `/web/projects/:id/replies` (JSON: text and files as UTF-8 text) |
 | GET | `/projects/:id/deliverables/structure`, `/projects/:id/documents`, `/projects/:id/documents/:did`, `/projects/:id/documents/:did/download` |
 | PUT | `/projects/:id/documents/:did` |
 | GET | `/projects/:id/inputs`, `/projects/:id/inputs/:nid`, `/projects/:id/inputs/:nid/download` |
@@ -288,7 +338,7 @@ Project list and attention streams (`/events/projects`, `/events/attention`) car
 
 ## 7. Domain notes for implementers
 
-- **Stage progression** is entirely backend-driven. Approval of a stage review completes that stage, posts a `completion` message, activates the next stage, and emits `stage.updated` for both stages. Approval of the handoff review starts finalization instead.
+- **Stage progression** is entirely backend-driven. Approval of a stage review completes that stage, posts a `completion` message, activates the next stage, and emits `stage.updated` for both stages. Approving the Feature-issue plan first creates the GitHub issues and sets up hosting and the database; approving Release first starts the production deployment (each reported as status messages). Approval of the Closure card (`Review.kind = "closure"`, eligible reviewers: the PM only) starts closing the project instead.
 - **Statuses**: derive `running` / `waiting_for_human` (open question batch) / `in_review` (pending review); `finalizing`, `completed`, `failed`, `cancelled`, `rejected` are explicit.
 - **Message references** (`Reference`): `document` → DocumentId, `input` → InputNodeId, `preview` → screen id, `code` → file path, `external` → absolute URL.
 - **Grouped questions** share `groupId`; the posting `question` message carries all `questionIds` and may carry the group title in `content` (also `Question.groupTitle`).
@@ -330,7 +380,7 @@ Elements in a real preview should expose stable component ids so `flash` (from m
 6. Emit the SSE events in §5 after state is committed; make list endpoints reflect partial streaming content.
 7. Implement the question batch lock (answers + attachments Ready + grace period), review policy, checks and open-items gating server-side.
 8. Serve previews from an isolated origin implementing §8; return `PreviewInfo.url` with an existing query string and `origin`.
-9. Implement GitHub App authorization (`authorize` + long-poll `?await=true`), repository validation, and publication at handoff; never publish before handoff approval.
+9. Implement GitHub App authorization (`authorize` + long-poll `?await=true`), repository validation, and publication at Closure; never publish before Closure approval, and never deploy to production before Release approval.
 10. Provide `GET /health`.
 11. Close the gaps the current contract leaves open:
     - **Binary uploads**: `UploadInputFile` has no byte payload; add multipart (`FormData`) or a pre-signed upload step for binaries (the HTTP adapter already passes `FormData` through unchanged).

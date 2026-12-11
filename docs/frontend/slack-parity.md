@@ -8,12 +8,12 @@ Generated, with `slack-parity.json` beside it, by `node scripts/parity/build-sla
 
 | Status | Meaning | States | Transitions |
 |---|---|---|---|
-| mapped | Org Brain UI has an element with the same logic today (mock). | 29 | 75 |
-| partial | An element exists but the logic or feedback differs; see its discrepancy. | 50 | 32 |
-| missing | Nothing on the web yet; the reason says why. | 50 | 95 |
+| mapped | Org Brain UI has an element with the same logic today (mock). | 65 | 129 |
+| partial | An element exists but the logic or feedback differs; see its discrepancy. | 40 | 30 |
+| missing | Nothing on the web yet; the reason says why. | 24 | 43 |
 | server-only | Enforced inside Org Brain; nothing for the web to show. | 0 | 1 |
 
-Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the web has no stage for are marked missing with ISO-1 until the owner decides how the web aligns to the ten ISO steps. Web stages are matched to ISO steps as TOR → Intake, Project plan → Planning, Requirements (SRS) → Requirements, Architecture → Design, Build → Implementation, Testing → Testing, UAT → UAT. Feature-issue plan, Release and Closure have no web stage; CI/CD and Developer Handoff have no ISO step.
+Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org Brain's ten ISO steps as its stages (ISO-1, #27). The web's stages are the ten ISO steps, keyed as the backend keys them: tor (TOR), plan (Project plan), srs (Requirements (SRS)), arc (Architecture), iss (Feature-issue plan), bld (Build), tst (Testing), uat (User acceptance (UAT)), rel (Release) and cls (Closure).
 
 ## Discrepancies
 
@@ -36,17 +36,17 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 ### D3. Agent runs have no stalled, failed or retry states
 
 - **Slack:** A run with no activity for 10 minutes shows "may have stopped" with Check now; a failed turn shows the error with Try again; a run that can't tell its project stops before doing anything, with Try again.
-- **Org Brain UI today:** Only a project-wide status (running or failed). No per-run status, no Check now, no Try again.
+- **Org Brain UI today:** An agent-run status line under the current step's conversation (RunStatusLine), from AgentRun and the run.updated event, with Slack's wording: "<Step> started."; "<Step> running · stage k of n: <what it is doing>" with a progress bar and the elapsed time; "<Step>: waiting for an answer below."; "<Step> may have stopped: no activity for 10 minutes." with Check now; "<Step> stopped with an error: <error>." with Try again; "<Step> stopped before doing any work: its session could not tell which project and workflow it is for, and the AI does not guess. Nothing was changed." with Try again. Check now and Try again need run.continue; others see the state without the buttons. Check now answers in a toast; Try again logs "<name> pressed Try again. The agent continues." and starts a new run. Contract: RunService.getCurrent / checkNow / retry (Org Brain's runs/check and runs/retry).
 - **Proposal:** An AgentRun status line in the conversation, with the same states (starting, running with stage k of n and elapsed time, waiting for an answer, may have stopped, failed, stopped before starting) and Check now / Try again buttons gated by a thread.reply-equivalent capability (run.continue). Contract: AgentRun type, a run.updated event, and RunService.checkNow / retry.
-- **Next:** Fix in the UI once the contract is agreed in #16; the mock can simulate it before then.
+- **Next:** Done (#21) in the mock. Org Brain's project-view run should also carry the session id, progress, last activity and error (web-api.md §2, proposed).
 - **IDs:** `AR-04`, `AR-05`, `AR-08`, `TR-AR-05`, `TR-AR-06`, `TR-AR-07`, `TR-AR-08`, `TR-AR-12`, `TR-AR-13`
 
 ### D4. No way to reply to the agent
 
 - **Slack:** Members reply in the thread: a typed answer to a question, an instruction after a reply without a card, "continue". While an approval card waits, a typed message is held and the person is told privately to use the card.
-- **Org Brain UI today:** Members can only answer structured question cards. There is no free-text composer (the Stage 4 design-instruction composer was removed in #31).
+- **Org Brain UI today:** A conversation composer at the bottom of the current step (ReplyComposer), for members with run.reply. Enabled while the agent waits for an answer, replied without a card, or may have stopped, failed or stopped before starting; a reply continues the run (Slack's "continue"). While an approval card waits it is off with "This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card."; while the agent works it is off with "The agent is working. You can reply when it has finished or asks you something." Every reply can carry .md, .txt, .csv or .json files (UTF-8, at most 1 MB each and 5 per reply), shown as removable chips; anything else is refused before upload with a message naming the file and the reason. Sent replies show their files in the timeline. Enter sends, Shift+Enter adds a line; a reply needs text.
 - **Proposal:** A conversation composer, gated by run.reply, that is enabled while an agent run is waiting or has replied without a card. While an approval card waits, the composer is disabled with the reason shown, instead of accepting a message and then holding it. That's the same rule, enforced before the person types rather than after.
-- **Next:** Fix in the UI once the contract is agreed in #16.
+- **Next:** Done (#22) in the mock. ReplyService.send posts { text, files: { name, text }[] } to /web/projects/:id/replies (web-api.md §4).
 - **IDs:** `AR-06`, `TR-AR-04`, `TR-AR-11`, `TR-TM-01`, `TR-X-18`
 
 ### D5. Setup is a different process
@@ -84,9 +84,9 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 ### D9. Steps the web has no stage for (see ISO-1)
 
 - **Slack:** Feature-issue plan (GitHub issues, then hosting and database set up), Release (release notes, then the production deployment) and Closure (PM only, closes the project) are steps with their own cards.
-- **Org Brain UI today:** The nine stages have no Feature-issue plan, Release or Closure. CI/CD and Developer Handoff do something different (credentials, publication), and the web's scope statement says it never makes a production release.
-- **Proposal:** Follows ISO-1. The shared card and agent-run components would render these steps once they exist.
-- **Next:** Owner decided (10 Dec): follow Org Brain's ten steps (ISO-1).
+- **Org Brain UI today:** The web follows the ten ISO steps. Feature-issue plan: the card lists the feature issues (ISS-001 …) with Validation, Feature issues, Components with an issue, Build order, Hosting and Database facts; after Approve, status lines report the GitHub issues created, the hosting line, the storage line and the Neon database. Release: the card shows the Release Notes, the facts (Delivery, Production deployment, Approved baselines verified, Files in the package, Known limitations) and "Approve starts the production deployment of the approved build."; after Approve, "Production deployment started for <id>: <url> goes live when the build finishes." Closure: only the PM may approve ("Approve and close the project"); approving closes the project, and a completed project says "Nothing is waiting for anyone. The project is complete." CI/CD and Developer Handoff are gone; the scope statement no longer rules out a production release.
+- **Proposal:** Follows ISO-1. The shared card and agent-run components render these steps.
+- **Next:** Done (#27).
 - **IDs:** `PH-ISS`, `PH-REL`, `PH-CLS`, `ST-ISS-*`, `ST-REL-*`, `ST-CLS-*`
 
 ### D10. Help is private messages in Slack
@@ -109,16 +109,16 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 
 - **Slack:** Approving Testing while the report has open major or critical code defects records Build and Testing as needs-review and starts a defect-fix build; Testing runs again after it.
 - **Org Brain UI today:** Stages only move forward. A completed stage never becomes active again.
-- **Proposal:** Allow a completed stage to re-open as a new round (StageView.round, with the earlier rounds kept read-only), and show the loop on the stage tracker (Implementation → Testing again).
+- **Proposal:** Allow a completed stage to re-open as a new round (StageView.round, with the earlier rounds kept read-only), and show the loop on the stage tracker (Build → Testing again).
 - **Next:** Contract and UI change; needs a Figma update for the stage tracker.
 - **IDs:** `TR-L0-13`, `ST-TST-09`, `TR-TST-12`, `TR-TST-13`, `ST-BLD-09`, `TR-BLD-11`
 
 ### ISO-1. Steps
 
 - **Slack:** Ten steps, each an agent run ending in an approval card: TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing, UAT, Release, Closure.
-- **Org Brain UI today:** Nine stages: Intake, Planning, Requirements, Design, Implementation, Testing, UAT, CI/CD, Handoff. Missing: Feature-issue plan, Release, Closure. Web-only: CI/CD.
+- **Org Brain UI today:** The same ten steps, keyed as the backend keys them (tor, plan, srs, arc, iss, bld, tst, uat, rel, cls), each ending in an approval card. The stage tracker's short labels: TOR, Plan, Requirements, Architecture, Issues, Build, Testing, UAT, Release, Closure.
 - **Proposal:** Follow Org Brain.
-- **Next:** Owner decided (10 Dec): follow Org Brain.
+- **Next:** Done (#27).
 - **IDs:** the ISO workflow's own steps, mapped when its state model is shared
 
 ### ISO-2. Design step
@@ -156,7 +156,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 ### ISO-6. Previews
 
 - **Slack:** A preview deployment per Build, used by the readiness checks and UAT.
-- **Org Brain UI today:** Previews from Implementation onwards; Design has none since #31. Not yet one per Build.
+- **Org Brain UI today:** Previews from Build onwards; Architecture has none since #31. Not yet one per Build.
 - **Proposal:** Follow Org Brain.
 - **Next:** Owner decided (10 Dec): follow Org Brain.
 - **IDs:** the ISO workflow's own steps, mapped when its state model is shared
@@ -167,19 +167,19 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 |---|---|---|---|---|---|
 | `PH-0` | No project | Home page | — | No projects yet; New project | mapped |
 | `PH-1` | Setup | New project wizard (create-project-wizard.tsx) | — | The wizard's steps | partial (D5) |
-| `PH-TOR` | TOR | Stage tracker → Intake | — | Active stage highlighted | mapped |
-| `PH-PLN` | Project plan | Stage tracker → Planning | — | Active stage highlighted | mapped |
-| `PH-SRS` | Requirements (SRS) | Stage tracker → Requirements | — | Active stage highlighted | mapped |
-| `PH-ARC` | Architecture | Stage tracker → Architecture / Design | — | Active stage highlighted | mapped |
-| `PH-ISS` | Feature-issue plan | Stage tracker | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `PH-BLD` | Build | Stage tracker → Implementation | — | Active stage highlighted | mapped |
+| `PH-TOR` | TOR | Stage tracker → TOR | — | Active stage highlighted | mapped |
+| `PH-PLN` | Project plan | Stage tracker → Project plan | — | Active stage highlighted | mapped |
+| `PH-SRS` | Requirements (SRS) | Stage tracker → Requirements (SRS) | — | Active stage highlighted | mapped |
+| `PH-ARC` | Architecture | Stage tracker → Architecture | — | Active stage highlighted | mapped |
+| `PH-ISS` | Feature-issue plan | Stage tracker → Feature-issue plan | — | Active stage highlighted | mapped |
+| `PH-BLD` | Build | Stage tracker → Build | — | Active stage highlighted | mapped |
 | `PH-TST` | Testing | Stage tracker → Testing | — | Active stage highlighted | mapped |
-| `PH-UAT` | User acceptance (UAT) | Stage tracker → UAT | — | Active stage highlighted | mapped |
-| `PH-REL` | Release | Stage tracker | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `PH-CLS` | Closure | Stage tracker | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `PH-UAT` | User acceptance (UAT) | Stage tracker → User acceptance (UAT) | — | Active stage highlighted | mapped |
+| `PH-REL` | Release | Stage tracker → Release | — | Active stage highlighted | mapped |
+| `PH-CLS` | Closure | Stage tracker → Closure | — | Active stage highlighted | mapped |
 | `PH-X` | Setup cancelled | New project wizard (create-project-wizard.tsx) | Cancel / leave | Nothing is created | mapped |
 | `PH-R` | Rejected at a gate | Project page | — | Status Rejected; banner "This project was rejected. Nothing was merged."; the closing line; the stage tracker stops; project read-only | mapped |
-| `PH-5` | Complete | Project page (completed) | — | Project Completed after Developer Handoff; Org Brain completes after Closure | partial (D9) |
+| `PH-5` | Complete | Project page (completed) | — | After Closure is approved: "Closing the project", then "Project closed" with the closure summary, "Closure approved · every step of this project is approved.", status Complete and the banner "Nothing is waiting for anyone. The project is complete." | mapped |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
@@ -188,24 +188,24 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 | `TR-L0-03` | PH-TOR → PH-PLN | valid | Approve on the card | The next stage becomes active | mapped |
 | `TR-L0-04` | PH-PLN → PH-SRS | valid | Approve on the card | The next stage becomes active | mapped |
 | `TR-L0-05` | PH-SRS → PH-ARC | valid | Approve on the card | The next stage becomes active | mapped |
-| `TR-L0-06` | PH-ARC → PH-ISS | valid | — | — | missing (D9): One end of this transition has no web stage (ISO-1) |
-| `TR-L0-07` | PH-ISS → PH-BLD | valid | — | — | missing (D9): One end of this transition has no web stage (ISO-1) |
+| `TR-L0-06` | PH-ARC → PH-ISS | valid | Approve on the card | The next stage becomes active | mapped |
+| `TR-L0-07` | PH-ISS → PH-BLD | valid | Approve on the card | The next stage becomes active | mapped |
 | `TR-L0-08` | PH-BLD → PH-TST | valid | Approve on the card | The next stage becomes active | mapped |
 | `TR-L0-09` | PH-TST → PH-UAT | valid | Approve on the card | The next stage becomes active | mapped |
-| `TR-L0-10` | PH-UAT → PH-REL | valid | — | — | missing (D9): One end of this transition has no web stage (ISO-1) |
-| `TR-L0-11` | PH-REL → PH-CLS | valid | — | — | missing (D9): One end of this transition has no web stage (ISO-1) |
-| `TR-L0-12` | PH-CLS → PH-5 | valid | — | — | missing (D9): One end of this transition has no web stage (ISO-1) |
-| `TR-L0-13` | PH-TST → PH-BLD | valid | — | Implementation active again for a fix round | missing (D12) |
+| `TR-L0-10` | PH-UAT → PH-REL | valid | Approve on the card | The next stage becomes active | mapped |
+| `TR-L0-11` | PH-REL → PH-CLS | valid | Approve on the card | The next stage becomes active | mapped |
+| `TR-L0-12` | PH-CLS → PH-5 | valid | Approve on the card | The next stage becomes active | mapped |
+| `TR-L0-13` | PH-TST → PH-BLD | valid | — | Build active again for a fix round | missing (D12) |
 | `TR-L0-14` | PH-1 → PH-X | valid | Cancel / leave | Nothing is created | mapped |
 | `TR-L0-R01` | PH-TOR → PH-R | valid | Reject on the card | Project Rejected; nothing merged; the project stops | mapped |
 | `TR-L0-R02` | PH-SRS → PH-R | valid | Reject on the card | Project Rejected; nothing merged; the project stops | mapped |
 | `TR-L0-R03` | PH-ARC → PH-R | valid | Reject on the card | Project Rejected; nothing merged; the project stops | mapped |
-| `TR-L0-R04` | PH-ISS → PH-R | valid | Reject on the card | Project stops | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-L0-R04` | PH-ISS → PH-R | valid | Reject on the card | Project Rejected; nothing merged; the project stops | mapped |
 | `TR-L0-R05` | PH-BLD → PH-R | valid | Reject on the card | Project Rejected; nothing merged; the project stops | mapped |
 | `TR-L0-R06` | PH-TST → PH-R | valid | Reject on the card | Project Rejected; nothing merged; the project stops | mapped |
 | `TR-L0-R07` | PH-UAT → PH-R | valid | Reject on the card | Project Rejected; nothing merged; the project stops | mapped |
-| `TR-L0-R08` | PH-REL → PH-R | valid | Reject on the card | Project stops | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-L0-R09` | PH-CLS → PH-R | valid | Reject on the card | Project stops | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-L0-R08` | PH-REL → PH-R | valid | Reject on the card | Project Rejected; nothing merged; the project stops | mapped |
+| `TR-L0-R09` | PH-CLS → PH-R | valid | Reject on the card | Project Rejected; nothing merged; the project stops | mapped |
 
 ## Setup
 
@@ -263,21 +263,21 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `ST-TOR-01` | TOR running | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3) |
-| `ST-TOR-02` | TOR refused (no card) | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4) |
-| `ST-TOR-03` | TOR card | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
-| `ST-TOR-04` | TOR revision requested | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
-| `ST-TOR-05` | TOR approved, recording | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
-| `ST-TOR-06` | TOR recording blocked | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
-| `ST-TOR-07` | TOR rejected | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
-| `ST-TOR-08` | TOR did not start | Conversation timeline → agent-run status line (new) | Try again | "The first step did not start" with Try again | missing (D3): Slack recovers by a mention in the thread |
-| `ST-TOR-09` | TOR interview | Stage Intake (/projects/:id/stages/intake) → Conversation timeline → question card (question-card.tsx) | Choose an option or type the answer; Submit | Question cards, grouped; Waiting on You lists them | mapped |
+| `ST-TOR-01` | TOR running | Stage TOR (/projects/:id/stages/tor) → Conversation timeline → agent-run status line (run-status-line.tsx) | — | Stage active; the agent-run status line ("<Step> running · stage k of n: …", bar and elapsed time) and the streaming reply | mapped |
+| `ST-TOR-02` | TOR refused (no card) | Stage TOR (/projects/:id/stages/tor) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx) | Reply in the composer with what is missing | The agent's reply explaining why no card was opened; the composer is on | mapped |
+| `ST-TOR-03` | TOR card | Stage TOR (/projects/:id/stages/tor) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-TOR-04` | TOR revision requested | Stage TOR (/projects/:id/stages/tor) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-TOR-05` | TOR approved, recording | Stage TOR (/projects/:id/stages/tor) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-TOR-06` | TOR recording blocked | Stage TOR (/projects/:id/stages/tor) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-TOR-07` | TOR rejected | Stage TOR (/projects/:id/stages/tor) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
+| `ST-TOR-08` | TOR did not start | Conversation timeline → agent-run status line (run-status-line.tsx) | Try again | "The first step did not start" with Try again | missing (D3): Slack recovers by a mention in the thread |
+| `ST-TOR-09` | TOR interview | Stage TOR (/projects/:id/stages/tor) → Conversation timeline → question card (question-card.tsx) | Choose an option or type the answer; Submit | Question cards, grouped; Waiting on You lists them | mapped |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
 | `TR-TOR-01` | SU-13 → ST-TOR-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
-| `TR-TOR-02` | ST-TOR-01 → ST-TOR-02 | failure | message.created event | The agent's reply | partial (D4) |
-| `TR-TOR-03` | ST-TOR-02 → ST-TOR-01 | valid | Reply to the agent | The run continues | missing (D4) |
+| `TR-TOR-02` | ST-TOR-01 → ST-TOR-02 | failure | message.created event | The agent's reply; no status line; the composer is on | mapped |
+| `TR-TOR-03` | ST-TOR-02 → ST-TOR-01 | valid | Reply to the agent, with files | A new run starts; the agent answers | mapped |
 | `TR-TOR-04` | ST-TOR-01 → ST-TOR-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
 | `TR-TOR-05` | ST-TOR-03 → ST-TOR-04 | valid | Request revision with a reason | Card closed with the reason | partial (D1) |
 | `TR-TOR-06` | ST-TOR-04 → ST-TOR-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
@@ -293,20 +293,20 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `ST-PLN-01` | Project plan running | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3) |
-| `ST-PLN-02` | Project plan refused (no card) | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4) |
-| `ST-PLN-03` | Project plan card | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
-| `ST-PLN-04` | Project plan revision requested | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
-| `ST-PLN-05` | Project plan approved, recording | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
-| `ST-PLN-06` | Project plan recording blocked | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
-| `ST-PLN-07` | Asking for final figures | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → question card (question-card.tsx) | The assigned approver answers | Question card assigned to one person | mapped: See TR-X-20 for answers from someone else |
-| `ST-PLN-08` | Plan draft rejected | Stage Planning (/projects/:id/stages/planning) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Reject draft (reason required) | Card Draft rejected; "The AI will draft the plan again." and a new round | mapped: Slack posts nothing here and doesn't restart the planner (suspected gap on the Slack side); the web does what the decision intends |
+| `ST-PLN-01` | Project plan running | Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → agent-run status line (run-status-line.tsx) | — | Stage active; the agent-run status line ("<Step> running · stage k of n: …", bar and elapsed time) and the streaming reply | mapped |
+| `ST-PLN-02` | Project plan refused (no card) | Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx) | Reply in the composer with what is missing | The agent's reply explaining why no card was opened; the composer is on | mapped |
+| `ST-PLN-03` | Project plan card | Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-PLN-04` | Project plan revision requested | Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-PLN-05` | Project plan approved, recording | Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-PLN-06` | Project plan recording blocked | Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-PLN-07` | Asking for final figures | Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → question card (question-card.tsx) | The assigned approver answers | Question card assigned to one person | mapped: See TR-X-20 for answers from someone else |
+| `ST-PLN-08` | Plan draft rejected | Stage Project plan (/projects/:id/stages/plan) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Reject draft (reason required) | Card Draft rejected; "The AI will draft the plan again." and a new round | mapped: Slack posts nothing here and doesn't restart the planner (suspected gap on the Slack side); the web does what the decision intends |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
 | `TR-PLN-01` | ST-TOR-05 → ST-PLN-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
-| `TR-PLN-02` | ST-PLN-01 → ST-PLN-02 | failure | message.created event | The agent's reply | partial (D4) |
-| `TR-PLN-03` | ST-PLN-02 → ST-PLN-01 | valid | Reply to the agent | The run continues | missing (D4) |
+| `TR-PLN-02` | ST-PLN-01 → ST-PLN-02 | failure | message.created event | The agent's reply; no status line; the composer is on | mapped |
+| `TR-PLN-03` | ST-PLN-02 → ST-PLN-01 | valid | Reply to the agent, with files | A new run starts; the agent answers | mapped |
 | `TR-PLN-04` | ST-PLN-01 → ST-PLN-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
 | `TR-PLN-05` | ST-PLN-03 → ST-PLN-04 | valid | Request revision with a reason | Card closed with the reason | partial (D1) |
 | `TR-PLN-06` | ST-PLN-04 → ST-PLN-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
@@ -320,19 +320,19 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `ST-SRS-01` | Requirements (SRS) running | Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3) |
-| `ST-SRS-02` | Requirements (SRS) refused (no card) | Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4) |
-| `ST-SRS-03` | Requirements (SRS) card | Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
-| `ST-SRS-04` | Requirements (SRS) revision requested | Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
-| `ST-SRS-05` | Requirements (SRS) approved, recording | Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
-| `ST-SRS-06` | Requirements (SRS) recording blocked | Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
-| `ST-SRS-07` | Requirements (SRS) rejected | Stage Requirements (/projects/:id/stages/requirements) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
+| `ST-SRS-01` | Requirements (SRS) running | Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → agent-run status line (run-status-line.tsx) | — | Stage active; the agent-run status line ("<Step> running · stage k of n: …", bar and elapsed time) and the streaming reply | mapped |
+| `ST-SRS-02` | Requirements (SRS) refused (no card) | Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx) | Reply in the composer with what is missing | The agent's reply explaining why no card was opened; the composer is on | mapped |
+| `ST-SRS-03` | Requirements (SRS) card | Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-SRS-04` | Requirements (SRS) revision requested | Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-SRS-05` | Requirements (SRS) approved, recording | Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-SRS-06` | Requirements (SRS) recording blocked | Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-SRS-07` | Requirements (SRS) rejected | Stage Requirements (SRS) (/projects/:id/stages/srs) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
 | `TR-SRS-01` | ST-PLN-05 → ST-SRS-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
-| `TR-SRS-02` | ST-SRS-01 → ST-SRS-02 | failure | message.created event | The agent's reply | partial (D4) |
-| `TR-SRS-03` | ST-SRS-02 → ST-SRS-01 | valid | Reply to the agent | The run continues | missing (D4) |
+| `TR-SRS-02` | ST-SRS-01 → ST-SRS-02 | failure | message.created event | The agent's reply; no status line; the composer is on | mapped |
+| `TR-SRS-03` | ST-SRS-02 → ST-SRS-01 | valid | Reply to the agent, with files | A new run starts; the agent answers | mapped |
 | `TR-SRS-04` | ST-SRS-01 → ST-SRS-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
 | `TR-SRS-05` | ST-SRS-03 → ST-SRS-04 | valid | Request revision with a reason | Card closed with the reason | partial (D1) |
 | `TR-SRS-06` | ST-SRS-04 → ST-SRS-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
@@ -344,19 +344,19 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `ST-ARC-01` | Architecture running | Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3) |
-| `ST-ARC-02` | Architecture refused (no card) | Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4) |
-| `ST-ARC-03` | Architecture card | Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
-| `ST-ARC-04` | Architecture revision requested | Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
-| `ST-ARC-05` | Architecture approved, recording | Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
-| `ST-ARC-06` | Architecture recording blocked | Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
-| `ST-ARC-07` | Architecture rejected | Stage Architecture / Design (/projects/:id/stages/design) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
+| `ST-ARC-01` | Architecture running | Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → agent-run status line (run-status-line.tsx) | — | Stage active; the agent-run status line ("<Step> running · stage k of n: …", bar and elapsed time) and the streaming reply | mapped |
+| `ST-ARC-02` | Architecture refused (no card) | Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx) | Reply in the composer with what is missing | The agent's reply explaining why no card was opened; the composer is on | mapped |
+| `ST-ARC-03` | Architecture card | Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-ARC-04` | Architecture revision requested | Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-ARC-05` | Architecture approved, recording | Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-ARC-06` | Architecture recording blocked | Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-ARC-07` | Architecture rejected | Stage Architecture (/projects/:id/stages/arc) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
 | `TR-ARC-01` | ST-SRS-05 → ST-ARC-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
-| `TR-ARC-02` | ST-ARC-01 → ST-ARC-02 | failure | message.created event | The agent's reply | partial (D4) |
-| `TR-ARC-03` | ST-ARC-02 → ST-ARC-01 | valid | Reply to the agent | The run continues | missing (D4) |
+| `TR-ARC-02` | ST-ARC-01 → ST-ARC-02 | failure | message.created event | The agent's reply; no status line; the composer is on | mapped |
+| `TR-ARC-03` | ST-ARC-02 → ST-ARC-01 | valid | Reply to the agent, with files | A new run starts; the agent answers | mapped |
 | `TR-ARC-04` | ST-ARC-01 → ST-ARC-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
 | `TR-ARC-05` | ST-ARC-03 → ST-ARC-04 | valid | Request revision with a reason | Card closed with the reason | partial (D1) |
 | `TR-ARC-06` | ST-ARC-04 → ST-ARC-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
@@ -368,47 +368,47 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `ST-ISS-01` | Feature-issue plan running | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-ISS-02` | Feature-issue plan refused (no card) | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-ISS-03` | Feature-issue plan card | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-ISS-04` | Feature-issue plan revision requested | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-ISS-05` | Feature-issue plan approved, recording | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-ISS-06` | Feature-issue plan recording blocked | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-ISS-07` | Feature-issue plan rejected | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-ISS-08` | Build set-up after approval | — | — | — | missing (D9): No web stage: GitHub issues, hosting and database set up after the Feature-issue plan is approved |
+| `ST-ISS-01` | Feature-issue plan running | Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → agent-run status line (run-status-line.tsx) | — | Stage active; the agent-run status line ("<Step> running · stage k of n: …", bar and elapsed time) and the streaming reply | mapped |
+| `ST-ISS-02` | Feature-issue plan refused (no card) | Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx) | Reply in the composer with what is missing | The agent's reply explaining why no card was opened; the composer is on | mapped |
+| `ST-ISS-03` | Feature-issue plan card | Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-ISS-04` | Feature-issue plan revision requested | Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-ISS-05` | Feature-issue plan approved, recording | Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-ISS-06` | Feature-issue plan recording blocked | Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-ISS-07` | Feature-issue plan rejected | Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
+| `ST-ISS-08` | Build set-up after approval | Stage Feature-issue plan (/projects/:id/stages/iss) → Conversation timeline → status message (message-item.tsx) | — | Status lines after Approve: "GitHub issues created in <repo>: ISS-001 to ISS-006", "Hosting for `<id>`: UAT: Vercel preview deployments; release: Vercel production.", "Storage: Neon Postgres.", "A Neon database was created in <region>, with a production branch for production and a preview branch for the previews." | mapped: The mock doesn't simulate the failure line ("The build's GitHub issues were not created: …"); a real failure arrives as a status message |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-ISS-01` | ST-ARC-05 → ST-ISS-01 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-ISS-02` | ST-ISS-01 → ST-ISS-02 | failure | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-ISS-03` | ST-ISS-02 → ST-ISS-01 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-ISS-04` | ST-ISS-01 → ST-ISS-03 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-ISS-05` | ST-ISS-03 → ST-ISS-04 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-ISS-06` | ST-ISS-04 → ST-ISS-03 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-ISS-07` | ST-ISS-03 → ST-ISS-05 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-ISS-08` | ST-ISS-05 → ST-ISS-06 | failure | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-ISS-09` | ST-ISS-03 → ST-ISS-07 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-ISS-10` | ST-ISS-05 → ST-ISS-08 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-ISS-01` | ST-ARC-05 → ST-ISS-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
+| `TR-ISS-02` | ST-ISS-01 → ST-ISS-02 | failure | message.created event | The agent's reply; no status line; the composer is on | mapped |
+| `TR-ISS-03` | ST-ISS-02 → ST-ISS-01 | valid | Reply to the agent, with files | A new run starts; the agent answers | mapped |
+| `TR-ISS-04` | ST-ISS-01 → ST-ISS-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
+| `TR-ISS-05` | ST-ISS-03 → ST-ISS-04 | valid | Request revision with a reason | Card closed with the reason | partial (D1) |
+| `TR-ISS-06` | ST-ISS-04 → ST-ISS-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
+| `TR-ISS-07` | ST-ISS-03 → ST-ISS-05 | valid | Approve | Card Approved | mapped |
+| `TR-ISS-08` | ST-ISS-05 → ST-ISS-06 | failure | stage.updated event | "Recording blocked" on the card | missing (D11) |
+| `TR-ISS-09` | ST-ISS-03 → ST-ISS-07 | valid | Reject with a reason, after confirming | Project stops; nothing merged | mapped |
+| `TR-ISS-10` | ST-ISS-05 → ST-ISS-08 | valid | Approve on the Feature-issue plan card | Status lines: GitHub issues created, hosting, storage and the Neon database; then Build starts | mapped |
 
 ## Step: Build
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `ST-BLD-01` | Build running | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3) |
-| `ST-BLD-02` | Build refused (no card) | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4) |
-| `ST-BLD-03` | Build card | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
-| `ST-BLD-04` | Build revision requested | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
-| `ST-BLD-05` | Build approved, recording | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
-| `ST-BLD-06` | Build recording blocked | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
-| `ST-BLD-07` | Build rejected | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
-| `ST-BLD-08` | Fallback review | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Wait, or decide on the card | Verification list on the card; no "reviewing build #N" line | partial (D3) |
-| `ST-BLD-09` | Defect-fix build | Stage Implementation (/projects/:id/stages/implementation) → Conversation timeline → agent-run status line (new) | — | "Defect-fix build" round of Implementation | missing (D12) |
+| `ST-BLD-01` | Build running | Stage Build (/projects/:id/stages/bld) → Conversation timeline → agent-run status line (run-status-line.tsx) | — | Stage active; the agent-run status line ("<Step> running · stage k of n: …", bar and elapsed time) and the streaming reply | mapped |
+| `ST-BLD-02` | Build refused (no card) | Stage Build (/projects/:id/stages/bld) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx) | Reply in the composer with what is missing | The agent's reply explaining why no card was opened; the composer is on | mapped |
+| `ST-BLD-03` | Build card | Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-BLD-04` | Build revision requested | Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-BLD-05` | Build approved, recording | Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-BLD-06` | Build recording blocked | Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-BLD-07` | Build rejected | Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
+| `ST-BLD-08` | Fallback review | Stage Build (/projects/:id/stages/bld) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Wait, or decide on the card | Verification list on the card; no "reviewing build #N" line | partial (D3) |
+| `ST-BLD-09` | Defect-fix build | Stage Build (/projects/:id/stages/bld) → Conversation timeline → agent-run status line (run-status-line.tsx) | — | "Defect-fix build" round of Build | missing (D12) |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
 | `TR-BLD-01` | ST-ISS-08 → ST-BLD-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
-| `TR-BLD-02` | ST-BLD-01 → ST-BLD-02 | failure | message.created event | The agent's reply | partial (D4) |
-| `TR-BLD-03` | ST-BLD-02 → ST-BLD-01 | valid | Reply to the agent | The run continues | missing (D4) |
+| `TR-BLD-02` | ST-BLD-01 → ST-BLD-02 | failure | message.created event | The agent's reply; no status line; the composer is on | mapped |
+| `TR-BLD-03` | ST-BLD-02 → ST-BLD-01 | valid | Reply to the agent, with files | A new run starts; the agent answers | mapped |
 | `TR-BLD-04` | ST-BLD-01 → ST-BLD-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
 | `TR-BLD-05` | ST-BLD-03 → ST-BLD-04 | valid | Request revision with a reason | Card closed with the reason | partial (D1) |
 | `TR-BLD-06` | ST-BLD-04 → ST-BLD-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
@@ -422,21 +422,21 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `ST-TST-01` | Testing running | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3) |
-| `ST-TST-02` | Testing refused (no card) | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4) |
-| `ST-TST-03` | Testing card | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
-| `ST-TST-04` | Testing revision requested | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
-| `ST-TST-05` | Testing approved, recording | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
-| `ST-TST-06` | Testing recording blocked | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
-| `ST-TST-07` | Testing rejected | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
-| `ST-TST-08` | Waiting for browser verification | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → agent-run status line (new) | — | "Waiting for browser verification, minute N of up to 30" | missing (D3) |
-| `ST-TST-09` | Approved with code defects | Stage Testing (/projects/:id/stages/testing) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Approved with open defects; a fix build runs next" | missing (D12) |
+| `ST-TST-01` | Testing running | Stage Testing (/projects/:id/stages/tst) → Conversation timeline → agent-run status line (run-status-line.tsx) | — | Stage active; the agent-run status line ("<Step> running · stage k of n: …", bar and elapsed time) and the streaming reply | mapped |
+| `ST-TST-02` | Testing refused (no card) | Stage Testing (/projects/:id/stages/tst) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx) | Reply in the composer with what is missing | The agent's reply explaining why no card was opened; the composer is on | mapped |
+| `ST-TST-03` | Testing card | Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-TST-04` | Testing revision requested | Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-TST-05` | Testing approved, recording | Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-TST-06` | Testing recording blocked | Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-TST-07` | Testing rejected | Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
+| `ST-TST-08` | Waiting for browser verification | Stage Testing (/projects/:id/stages/tst) → Conversation timeline → agent-run status line (run-status-line.tsx) | — | "Waiting for browser verification, minute N of up to 30" | missing (D3) |
+| `ST-TST-09` | Approved with code defects | Stage Testing (/projects/:id/stages/tst) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Approved with open defects; a fix build runs next" | missing (D12) |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
 | `TR-TST-01` | ST-BLD-05 → ST-TST-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
-| `TR-TST-02` | ST-TST-01 → ST-TST-02 | failure | message.created event | The agent's reply | partial (D4) |
-| `TR-TST-03` | ST-TST-02 → ST-TST-01 | valid | Reply to the agent | The run continues | missing (D4) |
+| `TR-TST-02` | ST-TST-01 → ST-TST-02 | failure | message.created event | The agent's reply; no status line; the composer is on | mapped |
+| `TR-TST-03` | ST-TST-02 → ST-TST-01 | valid | Reply to the agent, with files | A new run starts; the agent answers | mapped |
 | `TR-TST-04` | ST-TST-01 → ST-TST-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
 | `TR-TST-05` | ST-TST-03 → ST-TST-04 | valid | Request revision with a reason | Card closed with the reason | partial (D1) |
 | `TR-TST-06` | ST-TST-04 → ST-TST-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
@@ -446,26 +446,26 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 | `TR-TST-10` | ST-TST-01 → ST-TST-08 | valid | run.updated event | "Waiting for browser verification" | missing (D3) |
 | `TR-TST-11` | ST-TST-08 → ST-TST-03 | valid | review.updated event | Card shows the verification result, or that it was still running | missing (D3) |
 | `TR-TST-12` | ST-TST-03 → ST-TST-09 | valid | Approve with open defects | "Approved with open defects; a fix build runs next" | missing (D12) |
-| `TR-TST-13` | ST-TST-09 → ST-BLD-09 | valid | stage.updated event | Implementation active again for a fix round | missing (D12) |
+| `TR-TST-13` | ST-TST-09 → ST-BLD-09 | valid | stage.updated event | Build active again for a fix round | missing (D12) |
 
 ## Step: User acceptance (UAT)
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `ST-UAT-01` | User acceptance (UAT) running | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → status message (message-item.tsx) | — | Stage active; status message and streaming reply | partial (D3) |
-| `ST-UAT-02` | User acceptance (UAT) refused (no card) | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → status message (message-item.tsx) | — | The agent's reply explaining why no card was opened | partial (D4) |
-| `ST-UAT-03` | User acceptance (UAT) card | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
-| `ST-UAT-04` | User acceptance (UAT) revision requested | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
-| `ST-UAT-05` | User acceptance (UAT) approved, recording | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
-| `ST-UAT-06` | User acceptance (UAT) recording blocked | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
-| `ST-UAT-07` | User acceptance (UAT) rejected | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
-| `ST-UAT-08` | Asking for the walkthrough link and sign-in | Stage UAT (/projects/:id/stages/uat) → Conversation timeline → question card (question-card.tsx) | Type the walkthrough link and sign-in details | Question card (free text) | partial: Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field |
+| `ST-UAT-01` | User acceptance (UAT) running | Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → agent-run status line (run-status-line.tsx) | — | Stage active; the agent-run status line ("<Step> running · stage k of n: …", bar and elapsed time) and the streaming reply | mapped |
+| `ST-UAT-02` | User acceptance (UAT) refused (no card) | Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx) | Reply in the composer with what is missing | The agent's reply explaining why no card was opened; the composer is on | mapped |
+| `ST-UAT-03` | User acceptance (UAT) card | Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-UAT-04` | User acceptance (UAT) revision requested | Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-UAT-05` | User acceptance (UAT) approved, recording | Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-UAT-06` | User acceptance (UAT) recording blocked | Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-UAT-07` | User acceptance (UAT) rejected | Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
+| `ST-UAT-08` | Asking for the walkthrough link and sign-in | Stage User acceptance (UAT) (/projects/:id/stages/uat) → Conversation timeline → question card (question-card.tsx) | Type the walkthrough link and sign-in details | Question card (free text) | partial: Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
 | `TR-UAT-01` | ST-TST-05 → ST-UAT-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
-| `TR-UAT-02` | ST-UAT-01 → ST-UAT-02 | failure | message.created event | The agent's reply | partial (D4) |
-| `TR-UAT-03` | ST-UAT-02 → ST-UAT-01 | valid | Reply to the agent | The run continues | missing (D4) |
+| `TR-UAT-02` | ST-UAT-01 → ST-UAT-02 | failure | message.created event | The agent's reply; no status line; the composer is on | mapped |
+| `TR-UAT-03` | ST-UAT-02 → ST-UAT-01 | valid | Reply to the agent, with files | A new run starts; the agent answers | mapped |
 | `TR-UAT-04` | ST-UAT-01 → ST-UAT-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
 | `TR-UAT-05` | ST-UAT-03 → ST-UAT-04 | valid | Request revision with a reason | Card closed with the reason | partial (D1) |
 | `TR-UAT-06` | ST-UAT-04 → ST-UAT-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
@@ -479,56 +479,56 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `ST-REL-01` | Release running | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-REL-02` | Release refused (no card) | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-REL-03` | Release card | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-REL-04` | Release revision requested | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-REL-05` | Release approved, recording | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-REL-06` | Release recording blocked | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-REL-07` | Release rejected | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-REL-08` | Production deployment | — | — | — | missing (D9): No Release stage; the web's scope statement also says it never deploys to production |
+| `ST-REL-01` | Release running | Stage Release (/projects/:id/stages/rel) → Conversation timeline → agent-run status line (run-status-line.tsx) | — | Stage active; the agent-run status line ("<Step> running · stage k of n: …", bar and elapsed time) and the streaming reply | mapped |
+| `ST-REL-02` | Release refused (no card) | Stage Release (/projects/:id/stages/rel) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx) | Reply in the composer with what is missing | The agent's reply explaining why no card was opened; the composer is on | mapped |
+| `ST-REL-03` | Release card | Stage Release (/projects/:id/stages/rel) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-REL-04` | Release revision requested | Stage Release (/projects/:id/stages/rel) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-REL-05` | Release approved, recording | Stage Release (/projects/:id/stages/rel) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-REL-06` | Release recording blocked | Stage Release (/projects/:id/stages/rel) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-REL-07` | Release rejected | Stage Release (/projects/:id/stages/rel) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
+| `ST-REL-08` | Production deployment | Stage Release (/projects/:id/stages/rel) → Conversation timeline → status message (message-item.tsx) | — | Status line after Approve: "Production deployment started for <id>: https://iso-<id>.vercel.app goes live when the build finishes."; the Closure card and the completed project show the production link | mapped: The mock simulates the started deployment only; the no-project, not-connected and failed lines arrive as status messages |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-REL-01` | ST-UAT-05 → ST-REL-01 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-REL-02` | ST-REL-01 → ST-REL-02 | failure | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-REL-03` | ST-REL-02 → ST-REL-01 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-REL-04` | ST-REL-01 → ST-REL-03 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-REL-05` | ST-REL-03 → ST-REL-04 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-REL-06` | ST-REL-04 → ST-REL-03 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-REL-07` | ST-REL-03 → ST-REL-05 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-REL-08` | ST-REL-05 → ST-REL-06 | failure | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-REL-09` | ST-REL-03 → ST-REL-07 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-REL-10` | ST-REL-05 → ST-REL-08 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-REL-01` | ST-UAT-05 → ST-REL-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
+| `TR-REL-02` | ST-REL-01 → ST-REL-02 | failure | message.created event | The agent's reply; no status line; the composer is on | mapped |
+| `TR-REL-03` | ST-REL-02 → ST-REL-01 | valid | Reply to the agent, with files | A new run starts; the agent answers | mapped |
+| `TR-REL-04` | ST-REL-01 → ST-REL-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
+| `TR-REL-05` | ST-REL-03 → ST-REL-04 | valid | Request revision with a reason | Card closed with the reason | partial (D1) |
+| `TR-REL-06` | ST-REL-04 → ST-REL-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
+| `TR-REL-07` | ST-REL-03 → ST-REL-05 | valid | Approve | Card Approved | mapped |
+| `TR-REL-08` | ST-REL-05 → ST-REL-06 | failure | stage.updated event | "Recording blocked" on the card | missing (D11) |
+| `TR-REL-09` | ST-REL-03 → ST-REL-07 | valid | Reject with a reason, after confirming | Project stops; nothing merged | mapped |
+| `TR-REL-10` | ST-REL-05 → ST-REL-08 | valid | Approve on the Release card | "Production deployment started for <id>: <url> goes live when the build finishes."; then Closure starts | mapped |
 
 ## Step: Closure
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `ST-CLS-01` | Closure running | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-CLS-02` | Closure refused (no card) | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-CLS-03` | Closure card | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-CLS-04` | Closure revision requested | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-CLS-05` | Closure approved, recording | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-CLS-06` | Closure recording blocked | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-CLS-07` | Closure rejected | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `ST-CLS-08` | Asking for the production link | — | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `PH-5` | Complete | Project page (completed) | — | Project Completed after Developer Handoff; Org Brain completes after Closure | partial (D9) |
+| `ST-CLS-01` | Closure running | Stage Closure (/projects/:id/stages/cls) → Conversation timeline → agent-run status line (run-status-line.tsx) | — | Stage active; the agent-run status line ("<Step> running · stage k of n: …", bar and elapsed time) and the streaming reply | mapped |
+| `ST-CLS-02` | Closure refused (no card) | Stage Closure (/projects/:id/stages/cls) → Conversation timeline → status message (message-item.tsx) and Conversation composer (reply-composer.tsx) | Reply in the composer with what is missing | The agent's reply explaining why no card was opened; the composer is on | mapped |
+| `ST-CLS-03` | Closure card | Stage Closure (/projects/:id/stages/cls) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | Approve, Request revision, Reject | Review card with the deliverable and verification | partial (D2) |
+| `ST-CLS-04` | Closure revision requested | Stage Closure (/projects/:id/stages/cls) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card shows the reason; a new round follows | partial (D1) |
+| `ST-CLS-05` | Closure approved, recording | Stage Closure (/projects/:id/stages/cls) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Approved; the stage tracker moves on at once | partial (D11) |
+| `ST-CLS-06` | Closure recording blocked | Stage Closure (/projects/:id/stages/cls) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | "Recording blocked" on the approved card | missing (D11) |
+| `ST-CLS-07` | Closure rejected | Stage Closure (/projects/:id/stages/cls) → Conversation timeline → review card (src/components/conversation/review-card.tsx) | — | Card Rejected; "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged."; the project stops | mapped |
+| `ST-CLS-08` | Asking for the production link | Stage Closure (/projects/:id/stages/cls) → Conversation timeline → question card (question-card.tsx) | Type the production link; Submit | Question card asking for the production link | mapped: The mock records the link at Release, so its closure agent doesn't ask; a real question shows on the shared question card |
+| `PH-5` | Complete | Project page (completed) | — | After Closure is approved: "Closing the project", then "Project closed" with the closure summary, "Closure approved · every step of this project is approved.", status Complete and the banner "Nothing is waiting for anyone. The project is complete." | mapped |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-CLS-01` | ST-REL-05 → ST-CLS-01 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-CLS-02` | ST-CLS-01 → ST-CLS-02 | failure | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-CLS-03` | ST-CLS-02 → ST-CLS-01 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-CLS-04` | ST-CLS-01 → ST-CLS-03 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-CLS-05` | ST-CLS-03 → ST-CLS-04 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-CLS-06` | ST-CLS-04 → ST-CLS-03 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-CLS-07` | ST-CLS-03 → ST-CLS-05 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-CLS-08` | ST-CLS-05 → ST-CLS-06 | failure | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-CLS-09` | ST-CLS-03 → ST-CLS-07 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-CLS-10` | ST-CLS-01 → ST-CLS-08 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-CLS-11` | ST-CLS-08 → ST-CLS-01 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
-| `TR-CLS-12` | ST-CLS-05 → PH-5 | valid | — | — | missing (D9): No web stage for this step (ISO-1, D9) |
+| `TR-CLS-01` | ST-REL-05 → ST-CLS-01 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
+| `TR-CLS-02` | ST-CLS-01 → ST-CLS-02 | failure | message.created event | The agent's reply; no status line; the composer is on | mapped |
+| `TR-CLS-03` | ST-CLS-02 → ST-CLS-01 | valid | Reply to the agent, with files | A new run starts; the agent answers | mapped |
+| `TR-CLS-04` | ST-CLS-01 → ST-CLS-03 | valid | review.updated event | Review card appears; Waiting on You lists it for reviewers | mapped |
+| `TR-CLS-05` | ST-CLS-03 → ST-CLS-04 | valid | Request revision with a reason | Card closed with the reason | partial (D1) |
+| `TR-CLS-06` | ST-CLS-04 → ST-CLS-03 | valid | review.updated event | A new round card, with changes since the last round highlighted | mapped |
+| `TR-CLS-07` | ST-CLS-03 → ST-CLS-05 | valid | Approve | Card Approved | mapped |
+| `TR-CLS-08` | ST-CLS-05 → ST-CLS-06 | failure | stage.updated event | "Recording blocked" on the card | missing (D11) |
+| `TR-CLS-09` | ST-CLS-03 → ST-CLS-07 | valid | Reject with a reason, after confirming | Project stops; nothing merged | mapped |
+| `TR-CLS-10` | ST-CLS-01 → ST-CLS-08 | valid | question.updated event | Question card asking for the production link | mapped: The mock records the link at Release and doesn't ask |
+| `TR-CLS-11` | ST-CLS-08 → ST-CLS-01 | valid | Submit the answer | Card shows the answer; the run continues | mapped |
+| `TR-CLS-12` | ST-CLS-05 → PH-5 | valid | stage.updated event | The stage becomes active and its run starts | partial (D11) |
 
 ## Shared: an approval card
 
@@ -562,30 +562,30 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `AR-01` | Agent starting | Conversation timeline → status message (message-item.tsx) | — | "<Stage> started" status message | partial (D3): No per-run record; the project status carries it |
-| `AR-02` | Agent running | Conversation timeline → status message (message-item.tsx) | — | Streaming message and the project's Running status | partial (D3): No "stage k of n" or elapsed time |
+| `AR-01` | Agent starting | Conversation timeline → agent-run status line (run-status-line.tsx) | — | "<Step> started." | mapped |
+| `AR-02` | Agent running | Conversation timeline → agent-run status line (run-status-line.tsx) | — | "<Step> running · stage k of n: …" with a progress bar and the elapsed time | mapped |
 | `AR-03` | Agent asked a question | Conversation timeline → question card (question-card.tsx) | Choose an option or type the answer, then Submit | Card shows Answered; Waiting on You lists it until answered | mapped |
-| `AR-04` | Agent may have stopped | Conversation timeline → agent-run status line (new) | Check now | "May have stopped" line | missing (D3): No liveness state on the web |
-| `AR-05` | Agent failed | Conversation timeline → agent-run status line (new) | Try again | Project status Failed | partial (D3): No per-run error or Try again |
-| `AR-06` | Agent replied, no card | Conversation timeline → status message (message-item.tsx) | Reply in the composer | The agent's reply | partial (D4): No composer to reply with an instruction |
+| `AR-04` | Agent may have stopped | Conversation timeline → agent-run status line (run-status-line.tsx) | Check now, or a reply in the composer | "<Step> may have stopped: no activity for 10 minutes." with the last activity and Check now; a reply continues the run | mapped |
+| `AR-05` | Agent failed | Conversation timeline → agent-run status line (run-status-line.tsx) | Try again, or a reply in the composer | "<Step> stopped with an error: <error>." with Try again; the project status is unchanged; a reply starts a new run | mapped |
+| `AR-06` | Agent replied, no card | Conversation composer (reply-composer.tsx) | Reply in the composer with an instruction (or "continue"), with files | The agent's reply in the timeline, no status line; the composer reads "The agent replied without a card. Send an instruction, or "continue", to go on." | mapped |
 | `AR-07` | Agent posted its card | Conversation timeline → review card (src/components/conversation/review-card.tsx) | The card's buttons | Review card appears; Waiting on You lists it for its reviewers | mapped |
-| `AR-08` | Agent stopped: project or workflow unknown | Conversation timeline → agent-run status line (new) | Try again | "Stopped before doing any work" | missing (D3) |
+| `AR-08` | Agent stopped: project or workflow unknown | Conversation timeline → agent-run status line (run-status-line.tsx) | Try again, or a reply in the composer | "<Step> stopped before doing any work: … Nothing was changed." with Try again; a reply starts a new run | mapped |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-AR-01` | AR-01 → AR-02 | valid | message.delta / run.updated event | Status updates in place | partial (D3) |
+| `TR-AR-01` | AR-01 → AR-02 | valid | run.updated event | The line changes from started to running in place | mapped |
 | `TR-AR-02` | AR-02 → AR-03 | valid | question.updated event | Question card appears; Waiting on You count rises | mapped |
 | `TR-AR-03` | AR-03 → AR-02 | valid | Choose an option, Submit | Card shows the answer; the run continues | mapped |
-| `TR-AR-04` | AR-03 → AR-02 | valid | Type in the card's answer field (free text or note), Submit | Card shows the answer | mapped: The web takes typed answers in the card, not in a thread |
-| `TR-AR-05` | AR-02 → AR-04 | failure | run.updated event | "May have stopped" with Check now | missing (D3) |
-| `TR-AR-06` | AR-04 → AR-02 | valid | Check now | Status back to running | missing (D3) |
-| `TR-AR-07` | AR-02 → AR-05 | failure | run.updated event | Project status Failed | partial (D3) |
-| `TR-AR-08` | AR-05 → AR-02 | valid | Try again | New status line; the run continues | missing (D3) |
+| `TR-AR-04` | AR-03 → AR-02 | valid | Type in the card's answer field (free text or note), Submit | Card shows the answer | mapped: The web takes typed answers in the card. A reply in the composer while a question waits reaches the agent too; it answers and asks for the card's answer |
+| `TR-AR-05` | AR-02 → AR-04 | failure | run.updated event | "<Step> may have stopped: no activity for 10 minutes." with Check now | mapped |
+| `TR-AR-06` | AR-04 → AR-02 | valid | Check now (run.continue) | Toast with what the check found; the line is back to running | mapped |
+| `TR-AR-07` | AR-02 → AR-05 | failure | run.updated event | "<Step> stopped with an error: <error>." with Try again | mapped |
+| `TR-AR-08` | AR-05 → AR-02 | valid | Try again (run.continue) | "<name> pressed Try again. The agent continues." in the conversation; a new run: "<Step> started.", then running | mapped |
 | `TR-AR-09` | AR-02 → AR-06 | valid | message.created event | The agent's reply in the timeline | mapped |
 | `TR-AR-10` | AR-02 → AR-07 | valid | review.updated event | Review card appears | mapped |
-| `TR-AR-11` | AR-06 → AR-02 | valid | Send an instruction | Message appears; the run continues | missing (D4) |
-| `TR-AR-12` | AR-02 → AR-08 | failure | run.updated event | "Stopped before doing any work" with Try again | missing (D3) |
-| `TR-AR-13` | AR-08 → AR-02 | valid | Try again | Run continues | missing (D3) |
+| `TR-AR-11` | AR-06 → AR-02 | valid | Send an instruction (Enter or Send), with files | The reply with its file chips in the timeline; a new run starts and the agent answers | mapped |
+| `TR-AR-12` | AR-02 → AR-08 | failure | run.updated event | "<Step> stopped before doing any work: …" with Try again | mapped |
+| `TR-AR-13` | AR-08 → AR-02 | valid | Try again (run.continue) | "<name> pressed Try again. The agent continues."; a new run starts and continues | mapped |
 
 ## Help and typed messages
 
@@ -594,10 +594,10 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 | `TR-HP-01` | PH-0 → PH-0 | valid | Open the app | Projects, your role in each and what waits for you | mapped: No /help on the web (D10): the facts are on the screens |
 | `TR-HP-02` | SU-03 → SU-03 | valid | — | The step is shown in the wizard; only the person who started it continues it | mapped: No /help on the web (D10). The wizard stores nothing before Create, so nobody else can continue it (D5) |
 | `TR-HP-03` | GT-02 → GT-02 | valid | — | "You can approve this step." or "You cannot approve this step. Who can: <names>." on the card; the stage tracker shows the step | mapped: No /help on the web (D10) |
-| `TR-HP-04` | AR-02 → AR-02 | valid | — | The stage tracker shows the step; "AI is working…" under the conversation; question cards say "You can answer this question." or "You cannot answer this question. Who can: <names>." | mapped: No /help on the web (D10). "May have stopped" follows D3 |
+| `TR-HP-04` | AR-02 → AR-02 | valid | — | The stage tracker shows the step; the agent-run status line under the conversation; question cards say "You can answer this question." or "You cannot answer this question. Who can: <names>." | mapped: No /help on the web (D10) |
 | `TR-HP-05` | PH-5 → PH-5 | valid | — | Banner: "Nothing is waiting for anyone. The project is complete." | mapped: No /help on the web (D10) |
 | `TR-HP-06` | PH-0 → PH-0 | valid | — | Home explains how to start a project; nothing is created | mapped: No top-level mention on the web |
-| `TR-TM-01` | AR-02 → AR-02 | valid | Type a message | While a card waits: composer disabled with the reason; while a run is active: sent to the agent | missing (D4) |
+| `TR-TM-01` | AR-02 → AR-02 | valid | Type a message, Enter | While a card waits: composer off with the reason; while the agent waits, replied or stopped: sent to the agent | mapped: While the agent is working the composer is off ("The agent is working. You can reply when it has finished or asks you something."); Slack passes such a message to the running agent. Logging in the decision log is server-side |
 
 ## Refused actions
 
@@ -614,6 +614,6 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the
 | `TR-X-14` | ST-CLS-03 → ST-CLS-03 | prohibited | — | Decision buttons not shown for non-PMs (canDecide false) | partial (D6): Matches once D6 is implemented |
 | `TR-X-16` | GT-06 → GT-10 | prohibited | Decision on a decided or replaced card | Refused (card_closed / card_replaced): "This card is no longer open. Use the newest card." with "Go to the newest card"; nothing recorded | mapped |
 | `TR-X-17` | GT-02 → GT-10 | prohibited | Decision on a card with no Org Brain record | Refused (card_closed): "This card is no longer open. Use the newest card."; nothing recorded | mapped: Cards from before 9 Dec exist only in Slack; the web shows the same refusal if one is reached |
-| `TR-X-18` | GT-02 → GT-02 | prohibited | — | Composer disabled while a card waits, with the reason | missing (D4) |
+| `TR-X-18` | GT-02 → GT-02 | prohibited | — | Composer off while a card waits: "This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card." The server's backstop is conflict reply_blocked_by_card (409 card_waiting) | mapped |
 | `TR-X-19` | ST-TOR-03 → ST-TOR-03 | prohibited | Approve | Approve disabled with "Open items due by this step: n" and the items listed; the server refuses (not_ready) | mapped |
 | `TR-X-20` | ST-PLN-07 → ST-PLN-07 | prohibited | — | Only the assigned person can answer (Question.assigneeIds); others can't submit | partial: Slack takes another person's answer as input instead of refusing it. The assignee is the project's Project plan approver (agreed in #15) |

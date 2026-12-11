@@ -10,7 +10,7 @@ All routes except sign-in, sign-up and `/invite/:token` live under the `(app)` r
 | `/waiting` | `WaitingPage` | Cross-project attention inbox |
 | `/projects/new` | `CreateProjectWizard` | No project sidebar |
 | `/projects/:projectId` | redirect | `router.replace` to `/projects/:projectId/stages/:currentStage` |
-| `/projects/:projectId/stages/:stage` | `StageWorkspace` | `?tab=`, `?question=`, `?review=` |
+| `/projects/:projectId/stages/:stage` | `StageWorkspace` | `?tab=`, `?question=`, `?review=`. `:stage` is a step key: `tor`, `plan`, `srs`, `arc`, `iss`, `bld`, `tst`, `uat`, `rel`, `cls` |
 | `/projects/:projectId/documents/:documentId` | `DocumentPage` | `?from=` |
 | `/projects/:projectId/inputs/:nodeId` | `InputFilePage` | `?from=` |
 | `/projects/:projectId/settings` | `SettingsPage` | `?section=` |
@@ -62,7 +62,7 @@ If the question/review belongs to a different stage than the URL, nothing is foc
 
 ## Stage tracker and header
 
-- Tracker (`StageTracker`): nine pills; completed and active stages are links to their stage URL, locked stages are non-interactive (`aria-disabled`). Each has a tooltip "Stage N: <name> — <state>". `aria-current="step"` marks the viewed stage. In a rejected project the stage where it stopped shows as a red pill with ✕ ("Rejected — the project stopped here") and later stages stay locked.
+- Tracker (`StageTracker`): ten pills, one per ISO step, with short labels (TOR, Plan, Requirements, Architecture, Issues, Build, Testing, UAT, Release, Closure; the full name is in the tooltip and the header); completed and active stages are links to their stage URL, locked stages are non-interactive (`aria-disabled`). Each has a tooltip "Stage N: <name> — <state>". `aria-current="step"` marks the viewed stage. In a rejected project the stage where it stopped shows as a red pill with ✕ ("Rejected — the project stopped here") and later stages stay locked.
 - Header (`ProjectHeader`): project name, current stage, status badge, member avatars (popover with names and roles), settings gear (only with capability `settings.view`).
 
 ## Back / Forward

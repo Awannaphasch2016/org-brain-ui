@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 export function DeliverablesTab() {
   const { t } = useI18n();
   const ws = useWorkspace();
-  const [view, setView] = useState<"iso" | "inputs">(ws.stage === "intake" ? "inputs" : "iso");
+  const [view, setView] = useState<"iso" | "inputs">(ws.stage === "tor" ? "inputs" : "iso");
 
   return (
     <div className="flex h-full flex-col">

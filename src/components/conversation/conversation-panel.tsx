@@ -11,6 +11,8 @@ import { useProject } from "@/components/project/project-context";
 import { useWorkspace } from "@/components/workspace/workspace-context";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/states";
 import { ConversationTimeline } from "./conversation-timeline";
+import { RunStatusLine, useCurrentRun } from "./run-status-line";
+import { ReplyComposer, replyState } from "./reply-composer";
 
 export interface ConversationData {
   messages: Message[];
@@ -49,9 +51,11 @@ export function ConversationPanel() {
     ["message.created", "message.updated", "message.delta", "question.updated", "review.updated", "stage.updated", "project.updated", "inputs.updated"],
   );
 
+  // The current step's agent run (D3) replaces "AI is working…" while it has a state to show.
+  const run = useCurrentRun(ws.projectId);
   const messages = useMemo(() => data?.messages ?? [], [data]);
   const last = messages.at(-1);
-  const contentKey = `${messages.length}:${last?.content.length ?? 0}`;
+  const contentKey = `${messages.length}:${last?.content.length ?? 0}:${run?.id ?? ""}:${run?.status ?? ""}`;
   const focusTarget = searchParams.get("question") ? `q-${searchParams.get("question")}` : searchParams.get("review") ? `r-${searchParams.get("review")}` : null;
 
   // Auto-scroll toward new content while the reader is at the bottom.
@@ -103,7 +107,9 @@ export function ConversationPanel() {
   };
 
   const streaming = messages.some((m) => m.streaming);
-  const working = !ws.historical && (project.status === "running" || project.status === "finalizing") && project.currentStage === ws.stage;
+  const currentStep = !ws.historical && project.currentStage === ws.stage;
+  const working = currentStep && (project.status === "running" || project.status === "finalizing");
+  const showRun = Boolean(currentStep && run && run.step === ws.stage && run.status !== "finished" && data);
 
   return (
     <section aria-label={t("conversation.label")} className="relative flex min-w-[380px] flex-1 flex-col bg-surface">
@@ -123,7 +129,9 @@ export function ConversationPanel() {
               <ConversationTimeline messages={messages} data={data!} historical={ws.historical || project.currentStage !== ws.stage} focusTarget={focusTarget} />
             </>
           )}
-          {(working || streaming) && (
+          {showRun && run ? (
+            <RunStatusLine run={run} />
+          ) : (working || streaming) && (
             <p className="flex items-center gap-2 pl-1 text-xs text-muted-foreground" role="status">
               <Loader2 className="size-3.5 animate-spin" aria-hidden />
               {streaming ? t("conversation.streaming") : t("conversation.working")}
@@ -141,6 +149,7 @@ export function ConversationPanel() {
           {t("conversation.newMessages")}
         </button>
       )}
+      {currentStep && data && run !== undefined && <ReplyComposer state={replyState(run, data, ws.stage, streaming)} run={run} />}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>

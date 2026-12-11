@@ -7,14 +7,14 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 | File | Role |
 |---|---|
 | `index.ts` | `initMockBackend()`: registers the seed, creates services, loads the DB, starts the engine, installs dev helpers |
-| `db.ts` | Single JSON document persisted in `localStorage["wewebplus.mock.v1"]` (schema `version: 6`, which added `decisionKeys`; a stored DB with another version is replaced by a fresh seed); throttled save (250 ms, flushed on `beforeunload`); cross-tab sync via the `storage` event (`db.reloaded`); in-process event emitter |
-| `seed.ts` | Organization, users, roles, role→capability table, GitHub fixtures, the single sample project at Stage 1 |
+| `db.ts` | Single JSON document persisted in `localStorage["wewebplus.mock.v1"]` (schema `version: 9`: the ten ISO step keys, the Closure card kind and the card facts (#27), agent runs (`runs`, D3), and replies with files (`Message.files`, the `run.reply` capability, D4); a stored DB with another version is replaced by a fresh seed); throttled save (250 ms, flushed on `beforeunload`); cross-tab sync via the `storage` event (`db.reloaded`); in-process event emitter |
+| `seed.ts` | Organization, users, roles, role→capability table, GitHub fixtures, the single sample project at Stage 1 (TOR) |
 | `adapters.ts` | Service implementations (validation, permissions, capabilities, attention items, `STAGE_TABS`) |
 | `engine.ts`, `engine-types.ts` | Simulation engine: persisted step queue, waits, streaming, handlers |
-| `scenario/script.ts` | Per-stage scripts, question specs, review specs |
+| `scenario/script.ts` | Per-stage scripts, question specs, review specs (with the Feature-issue plan, Release and Closure facts), after-approval steps (`APPROVAL_STEPS`) |
 | `scenario/documents.ts` | Representative folder structure and work-product contents |
-| `scenario/code.ts` | Generated application and CI/CD/Terraform files |
-| `design-model.ts` | Simulated website model (follows the Software Design) that the Implementation builds publish and `public/preview/runtime.html` renders |
+| `scenario/code.ts` | Generated application files and the Release configuration (CI workflow, `vercel.json`, `.env.example`) |
+| `design-model.ts` | Simulated website model (follows the Software Design) that the Build stage publishes and `public/preview/runtime.html` renders |
 
 ## Seed
 
@@ -23,13 +23,13 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 
 | Role | Capabilities |
 |---|---|
-| Project Lead (`role_lead`) | all seven |
-| Reviewer (`role_reviewer`) | view, question.answer, stage.review, settings.view |
-| Contributor (`role_contributor`) | view, question.answer, document.edit, inputs.manage, settings.view |
+| Project Lead (`role_lead`) | all nine |
+| Reviewer (`role_reviewer`) | view, question.answer, stage.review, settings.view, run.continue, run.reply |
+| Contributor (`role_contributor`) | view, question.answer, document.edit, inputs.manage, settings.view, run.continue, run.reply |
 | Observer (`role_observer`) | view, settings.view |
 
-- One project, **Riverside Museum Website & CMS** (`prj_riverside`), members Nida (Lead), Arthit (Reviewer), Ploy (Contributor); approval policy `all`; repositories `riverside-museum/riverside-museum-web` and `…-iso-29110-deliverables`; inputs: *Terms of Reference* (TOR PDF, Annex B DOCX — extracted text only), *Brand & Design* (`brand-notes.md`), *Current Site* (`sitemap-current.csv`). It starts at Stage 1 with status `running`.
-- Question assignees = members whose role has `question.answer` (all three); eligible reviewers = members with `stage.review` (Nida and Arthit).
+- One project, **Riverside Museum Website & CMS** (`prj_riverside`), members Nida (Lead), Arthit (Reviewer), Ploy (Contributor); approval policy `all`; repositories `riverside-museum/riverside-museum-web` and `…-iso-29110-deliverables`; inputs: *Terms of Reference* (TOR PDF, Annex B DOCX — extracted text only), *Brand & Design* (`brand-notes.md`), *Current Site* (`sitemap-current.csv`). It starts at Stage 1 (TOR) with status `running`.
+- Question assignees = members whose role has `question.answer` (all three); eligible reviewers = members with `stage.review` (Nida and Arthit). Closure is PM only, as in Slack: its eligible reviewers are only the members with the Project Lead role (`ReviewSpec.approverRole`; Nida), so Arthit sees "You cannot approve this step. Who can: Nida Srisuk."
 
 ## Simulation engine
 
@@ -39,12 +39,21 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 - **Streaming**: at least 16 characters per tick (extended to the next space), time-based so a throttled background tab catches up (target ≈ 16 chars per 60 ms since the stream started); `message.delta` per chunk, `message.updated` when complete; steps are spaced by 380 ms.
 - **Waits**:
   - `questions`: resumes when all questions are `answered`/`locked`, all their attachments are Ready, and a **3.5 s grace period** has elapsed; then all are set `locked` and the `then` handler runs.
-  - `review`: while the card's checks run, finishes them one by one (all within **1.8 s**); then resumes when the review is no longer pending → approved (`complete_stage`, or `handoff.finalize` for the handoff review), revision requested (correction protocol, or the automatic fix after a failed check), draft rejected (a new draft round) or rejected (the adapter already stopped the project).
+  - `review`: while the card's checks run, finishes them one by one (all within **1.8 s**); then resumes when the review is no longer pending → approved (the step's after-approval steps, if any, then `complete_stage`; `closure.finalize` for the Closure card), revision requested (correction protocol, or the automatic fix after a failed check), draft rejected (a new draft round) or rejected (the adapter already stopped the project).
 - **Status derivation**: `in_review` while waiting on a review, `waiting_for_human` while waiting on questions, otherwise `running` (`finalizing`/terminal statuses are set explicitly).
 - **Simulated co-members.** Other members act only once they are the blocker, after a random **1–3 s**:
   - *Reviews*: after the signed-in user approves, every remaining eligible reviewer (e.g. Arthit) approves. Decisions carry `simulated: true` and the review card labels them "simulated reviewer".
   - *Questions*: a question with `assignRole` goes only to members with that role (Stage 1 "Content sign-off owner" → the contributor, Ploy; falls back to everyone if no member has the role). The card shows "Waiting for … to answer"; once the signed-in user's own questions in the batch are answered, the member answers (`answer.simulated: true`, tagged "Simulated").
-- **Other timings**: input ingestion 1.6 s; document save re-processing 0.9 s; handoff publish and verify 2.5 s each.
+- **Agent runs (D3).** Each step's work is an `AgentRun` (`db.runs`, named by `EngineState.runId`). A run starts when the step starts, and again when the agent goes back to work after a card decision; it shows `starting` for 1.2 s before the agent's first step. Its status follows the engine: `waiting_for_answer` while questions wait, `finished` while a card waits or when the step is done, otherwise `running`. "Stage k of 4" moves on with the agent's steps: 1 *Reading the inputs and earlier steps*, 2 *Drafting the documents* (documents started), 3 *Checking the work* (documents ready), 4 *Preparing the card for review* (the card is next). Every step counts as activity (`lastActivityAt`). Each change emits `run.updated`. The mock never stalls or fails a run by itself; the helpers below force it, and the project then waits (no steps, no simulated co-members) until Check now or Try again:
+  - *may have stopped*: `lastActivityAt` is set 10 minutes back. **Check now** starts it again ("The agent had stopped. It was started again and continues where it stopped.") or, after `stallRun(id, true)`, finds it only quiet ("The agent is still running. It was only quiet for a while; nothing was lost."); either way the run goes back to running. On a run in any other state, Check now only reports it.
+  - *failed* (error "the agent's session ended unexpectedly (simulated)" unless given) and *stopped before starting*: **Try again** logs "<name> pressed Try again. The agent continues.", starts a new run (shown as `starting` for 2.5 s) and the agent continues from where it stopped.
+  - Check now and Try again need `run.continue` and the step's current run (`conflict` `run_changed` otherwise); Try again also needs a failed or stopped-before-starting run.
+- **Replies (D4).** `ReplyService.send` needs `run.reply`, text, and files that pass the rule (`.md .txt .csv .json`, 1 MB each, 5 per reply; `validation` with `reason` and `details.files` otherwise). While a card is `pending` on the current step it is refused with `conflict` `reply_blocked_by_card`. Otherwise the reply is posted as the member's `text` message with `files` (`path: intake/replies/<UTC stamp>-<name>`, as Org Brain stores them; no download link), and passed to the agent, which answers with a canned message that lists each file and its line count ("Thanks. I read your reply and the 2 attached files: …. I'll use them in this step's work."):
+  - while questions wait: the agent answers at once and adds "I still need your answer to the question above to continue."; the run stays `waiting_for_answer`;
+  - after a reply without a card (no queue, no wait): a new run starts (`starting`, then `running`), the agent answers, and the run is `finished` again;
+  - on a run that may have stopped: "<name> replied. The agent continues." is logged and the run goes back to `running`; on a failed or stopped-before-starting run the same line is logged and a new run starts (as Try again).
+  The mock accepts a reply while the agent runs (the answer comes next in its queue), as Slack does; the composer doesn't offer it then. In a production build, reach the "replied without a card" state by emptying `engine.<projectId>.queue` and clearing `wait` in the stored DB.
+- **Other timings**: input ingestion 1.6 s; document save re-processing 0.9 s; closing the project (publish, then verify) 2.5 s each.
 
 ## Simulated integrations
 
@@ -64,9 +73,17 @@ The mock (`src/services/mock/*`) is a stateful, browser-side implementation of e
 
   Any ISO repo whose name is not exactly `<application>-iso-29110-deliverables` fails *Naming*. The application picker lists repos not ending in that suffix; the ISO picker lists only those that do. Created repositories (`createRepository`) are private and empty; names must match `^[A-Za-z0-9._-]{1,100}$` and be unique.
 
-### Publication and CI
+### GitHub issues, hosting and the database (Feature-issue plan)
 
-- On handoff approval: status `finalizing`, *Finalizing Handoff* card, a random 40-hex commit SHA, all project documents listed as published, CI verification "pass" with a link to `<application repo>/actions`, then `completed` and the status message **"Mock mode: publication and CI verification were simulated. No GitHub repositories were modified."**
+- On Feature-issue plan approval: status lines "GitHub issues created in <application repo>: ISS-001 to ISS-006 (6).", "Hosting for `<app>`: UAT: Vercel preview deployments; release: Vercel production.", "Storage: Neon Postgres.", "A Neon database was created in Singapore (aws-ap-southeast-1), with a production branch for production and a preview branch for the previews." and **"Mock mode: no GitHub issues, Vercel project or database were actually created."** Then Build starts.
+
+### Production deployment (Release)
+
+- On Release approval: "Production deployment started for `<app>`: https://iso-<app>.vercel.app goes live when the build finishes." (the address is recorded on the closure record as `productionUrl`), then **"Mock mode: nothing was actually deployed."** Then Closure starts.
+
+### Closing the project (Closure)
+
+- On Closure approval (PM only): status `finalizing`, *Closing the project* card, a random 40-hex commit SHA, all project documents listed as published, CI verification "pass" with a link to `<application repo>/actions`, then `completed`, the status messages "Closure approved · every step of this project is approved." and **"Mock mode: publication and CI verification were simulated. No GitHub repositories were modified."**
 
 ### Ingestion
 
@@ -80,61 +97,68 @@ Failure and escalation texts state "(Mock mode: no real notification was sent.)"
 
 ## Scripted walkthrough — Riverside Museum Website & CMS
 
-Every project, including one created with *Create project*, replays this script: the mock does not read the content of a project's inputs. The wizard's *Inputs* step says so in mock mode. For any project other than the sample (engine flag `scriptMatchesInputs`, set only in the seed), Stage 1's first AI message does not summarize the inputs, and a status line says the conversation replays the Riverside Museum sample script.
+Every project, including one created with *Create project*, replays this script: the mock does not read the content of a project's inputs. The wizard's *Inputs* step says so in mock mode. For any project other than the sample (engine flag `scriptMatchesInputs`, set only in the seed), Stage 1 (TOR)'s first AI message does not summarize the inputs, and a status line says the conversation replays the Riverside Museum sample script.
 
 Answers marked ✓ are the AI's recommended answers (*Use suggested answer* fills them in). Each stage ends with a review: its checks run for about 2 s (Approve is off meanwhile), then approve (Arthit's simulated approval arrives 1–3 s after yours). Opening the deliverables is optional.
 
-### Stage 1 — Project Intake / TOR
+### Stage 1 — TOR
 1. AI reads the inputs (references to the input files).
-2. Three questions (one batch):
+2. Four questions (one batch):
    - *Public website languages* (single choice): ✓ Thai and English / Thai only / English only.
    - *Online ticket sales* (yes/no): ✓ No — "Link to the existing ticketing provider instead." (*Yes* adds a note that payment processing becomes an additional scope item.)
    - *Content migration volume* (free text, **attachments allowed**): ✓ "Approximately 120 exhibition pages and 40 news items…" — try attaching a file, or one named `corrupt.txt` to see the blocked wait.
+   - *Content sign-off owner* (free text): assigned to the contributor (Ploy), who answers (simulated).
 3. Documents: Statement of Work Interpretation, Initial Scope Summary → review.
 
-### Stage 2 — Planning
-- *Client checkpoints* (multi choice): ✓ Requirements approved, Design approved, UAT accepted, Developer handoff.
-- *Target handoff* (single choice with descriptions): 8 / ✓ 10 / 12 weeks.
-- Documents: Project Plan, Progress Status Record; AI notes the default stack (AWS, ECS on Fargate, ECR, Terraform, GitHub Actions) → review.
+### Stage 2 — Project plan
+- *Client checkpoints* (multi choice): ✓ Requirements approved, Architecture approved, UAT accepted, Released to production (Build verified is the other option).
+- *Target release* (single choice with descriptions): 8 / ✓ 10 / 12 weeks.
+- Documents: Project Plan (the ten ISO steps as its lifecycle), Progress Status Record; AI notes the organization's default stack (Vercel, Neon Postgres, GitHub Actions) → review with *Reject draft* in place of Reject.
 
-### Stage 3 — Requirements
+### Stage 3 — Requirements (SRS)
 - *CMS publishing workflow*: Editors publish directly / ✓ Editors submit, Publishers approve and publish.
 - *Scheduled publishing* (yes/no): ✓ Yes.
-- Documents: Requirements Specification (FR-01…FR-08, NFR-01…), Traceability Record → review.
+- Documents: Requirements Specification (FR-01…FR-08, NFR-01…NFR-03), Traceability Record → review.
 
-### Stage 4 — Architecture / Design
-- No questions. The AI writes the Software Design (architecture; screens Home, Exhibitions, Visit & Tickets, CMS · Exhibition editor; interaction notes), posts its verification (every screen maps to a requirement; consistent with the Requirements Specification) and the stage review. Changes go through *Request revision* on the card (see "Request revision, Reject draft and Reject"). No preview: the Preview tab starts at Implementation.
+### Stage 4 — Architecture
+- No questions. The AI writes the Software Design (architecture on Vercel with Neon Postgres and Vercel Blob; screens Home, Exhibitions, Visit & Tickets, CMS · Exhibition editor; interaction notes), posts its verification (every screen maps to a requirement; consistent with the Requirements Specification) and the stage review. Changes go through *Request revision* on the card (see "Request revision, Reject draft and Reject"). No preview: the Preview tab starts at Build.
 
-### Stage 5 — Implementation
+### Stage 5 — Feature-issue plan
+- No questions. Document: Feature-Issue Plan (ISS-001…ISS-006, one per component, with the build order, hosting and database).
+- Card: summary "The Feature-Issue Plan is ready for review: 6 feature issues cover every component of the approved architecture. Once approved, the GitHub issues are created, then hosting and the database are set up."; checks *Plan validation*, *Every component has a feature issue (4/4)*, *Every feature issue traces to requirements (FR-01–FR-08)*, *Hosting connection ready (Vercel)*, *Database connection ready (Neon)*; **At a glance**: Validation Passed · Feature issues 6 · Components with an issue 4/4 · Build order ISS-001 → … → ISS-006 · Hosting UAT: Vercel preview · Release: Vercel production · Database Neon Postgres (production and preview branches); the **Feature issues** table; "Approve creates the GitHub issues, then sets up hosting and the database."
+- After approval: GitHub issues, hosting and the database (see Simulated integrations), then Build starts.
+
+### Stage 6 — Build
 - Application source generated (Code tab, 12 files). Build 1 verified → Preview shows "Verified build build-1" with "A newer build is being verified"; build 2 replaces it. Documents: Software Component Record, Implementation Verification Results → review. No questions.
 
-### Stage 6 — Testing / QA
+### Stage 7 — Testing
 - *Exhibitions page performance* (LCP 2.9 s vs < 2.5 s): ✓ Optimize images and re-test (re-test 2.1 s) / Accept and record as a known deviation (review shows a warning and an open item).
 - Documents: Test Cases and Test Procedures, Test Report, Test Evidence Summary → review.
 
-### Stage 7 — UAT
+### Stage 8 — User acceptance (UAT)
 - Scenarios run with evidence: UAT-01…06, 08 pass (UAT-05 passes after an in-run fix of Thai date formatting). UAT-07 (ticketing purchase on a third-party site) is **Not Tested**.
 - *UAT-07 cannot be executed*: ✓ Exclude from acceptance scope with the documented reason / Keep as Not Tested (adds an open item).
 - Document: Product Acceptance Record; the review's required deliverables include the seven evidence documents → acceptance review with the scenario table.
 
-### Stage 8 — CI/CD Setup & Verification
-- CI/CD and Terraform files generated. The AI says the Release workflow deploys through the organization's hosting connection, so no project secrets are needed.
-- Documents: Software Configuration, Infrastructure Provisioning Guide, Developer Setup Guide, Release Preparation & Deployment Readiness → review. Verification marks terraform plan/apply and rolling deployment as *not run* (no client infrastructure yet).
+### Stage 9 — Release
+- Release configuration generated (Code tab: CI workflow, `vercel.json`, `.env.example`). The AI says all 8 approved baselines match the release commit, CI passes, and the production deployment starts only when Release is approved, through the organization's hosting connection (no project secrets).
+- Documents: Release Notes, Software Configuration — Hosting & Release, Developer Setup Guide → review. Checks: baselines match the release commit (8/8), release notes name every known limitation, no open Critical defects, CI passes on the release commit, hosting connection ready. **At a glance**: Delivery · Production deployment "Starts when Release is approved (Vercel)" · Approved baselines verified 8/8 · Files in the package (the Code tab's file count) · Known limitations (1, or 2 with the accepted NFR-02 deviation). "Approve starts the production deployment of the approved build."
+- After approval: the production deployment (see Simulated integrations), then Closure starts.
 
-### Stage 9 — Developer Handoff
-- Developer Handoff Record. "Nothing has been published yet." → *Final handoff approval* → *Approve handoff & publish* → Finalizing Handoff → Completed (or Fail, see helpers).
+### Stage 10 — Closure
+- Project Closure Report. "Only the PM approves Closure. Approving it closes the project." → *Closure approval* card: checks approved baselines (9/9), every handed-over item has an owner, lessons learned cite findings; **At a glance**: Approved baselines verified 9/9 · Production (link) · Handed-over items 4, each with an owner · Lessons learned 3, each citing a finding. Only Nida (Project Lead, the PM) can decide → *Approve and close the project* → Closing the project → Project closed, **Complete** (or Fail, see helpers).
 
 ### Checks and open items
 - Each review's verification list is its set of mandatory checks. They start `running` and finish one by one within 1.8 s with their scripted outcome, so "Checks running (x of y)" is visible before Approve turns on.
 - No scripted check fails. The development helper `__wewebplus.failNextChecks(projectId)` (dev builds only) makes the first check of the next card fail: the card shows "A check failed: …" for 2.5 s, then goes back to the AI automatically (status line "A check failed: …. The card went back to the AI to fix it (attempt n of 2).") and a new round follows. After two automatic fixes in a stage, a failed check stays on the card and the reviewer decides.
-- The mock's open items (the accepted NFR-02 deviation in Testing, UAT-07 Not Tested in UAT) are recorded as due by Handoff and are not carried to later cards, so no scripted card is blocked by open items; the card still supports the `open_items` block.
+- The mock's open items (the accepted NFR-02 deviation in Testing, UAT-07 Not Tested in UAT) are recorded as due by Closure and are not carried to later cards, so no scripted card is blocked by open items; the card still supports the `open_items` block.
 
 ### Request revision, Reject draft and Reject
 Request revision with a reason. The AI restates it directly (no clarifying question) and posts **Intended correction** + **Correction plan** and asks *Approve correction plan* (yes/no; *No* → *Adjust correction plan* free text → new plan). On approval the stage documents get a new version (*Changed* badges). The mock cannot rewrite content: it only appends a "Revision for review round N" section recording the reviewer's feedback. Verification is re-run, and round N+1 is posted with *Changes since previous round*, which says "Revision note added (simulated): …", never that the correction was made.
 
-Reject draft (Planning card only, in place of Reject as in Slack; reason required): the AI posts "<name> rejected the draft…. The AI will draft the plan again." and, without a correction-plan question, revises the plan documents and posts a new round.
+Reject draft (Project plan card only, in place of Reject as in Slack; reason required): the AI posts "<name> rejected the draft…. The AI will draft the plan again." and, without a correction-plan question, revises the plan documents and posts a new round.
 
-Reject (every card but the Planning card; reason required, after the confirmation dialog): the adapter closes the card as *Rejected*, stops the engine, closes open questions and pending cards, sets the project to `rejected` and posts the system line "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged." The project is read-only from then on.
+Reject (every card but the Project plan card; reason required, after the confirmation dialog): the adapter closes the card as *Rejected*, stops the engine, closes open questions and pending cards, sets the project to `rejected` and posts the system line "Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged." The project is read-only from then on.
 
 ## Dev-only console helpers
 
@@ -142,12 +166,17 @@ Installed on `window.__wewebplus` only when `NODE_ENV !== "production"` (i.e. `n
 
 | Helper | Effect |
 |---|---|
-| `__wewebplus.reset()` | Replace the DB with a fresh seed (single sample project at Stage 1, GitHub disconnected) and notify all tabs |
+| `__wewebplus.reset()` | Replace the DB with a fresh seed (single sample project at Stage 1 (TOR), GitHub disconnected) and notify all tabs |
 | `__wewebplus.simulateFailure("prj_riverside")` | Exhausted-recovery failure: status `failed`, system message, questions closed, reviews superseded |
-| `__wewebplus.failNextFinalization("prj_riverside")` | Make the next handoff CI verification fail (call before approving the handoff) → Fail card + failure state |
+| `__wewebplus.failNextFinalization("prj_riverside")` | Make closing the project fail (call before approving Closure) → Fail card + failure state |
 | `__wewebplus.simulateOutage(ms)` | Connection state `unavailable` for `ms` milliseconds → blocking connection screen; most service calls throw `unavailable` meanwhile |
 | `__wewebplus.replaceCard("prj_riverside")` | As when people add commits after a card was posted (Slack GT-09): the open card becomes *Superseded* with `replacedById`, and a new card for the same step (next round, checks running again, "This card replaces an earlier one: people added commits after it.") replaces it |
+| `__wewebplus.stallRun("prj_riverside", quiet?)` | The step's run may have stopped (AR-04): "No activity for 10 minutes" with *Check now*. `quiet = true`: the agent was only quiet, so Check now reports it still running |
+| `__wewebplus.failRun("prj_riverside", error?)` | The step's run failed (AR-05): the error with *Try again* |
+| `__wewebplus.stopRunBeforeStart("prj_riverside")` | The step's run stopped before doing any work (AR-08) with *Try again* |
 | `__wewebplus.raceNextDecision("prj_riverside", kind)` | The next decision pressed on the project's open card arrives just after someone else changed it, and is refused. `"replaced"` (default): the card is replaced first → `conflict` `card_replaced` with `newestCardId`. `"decided"`: another eligible member decides it first (approves with policy `any`, otherwise requests a revision, flagged simulated) → `conflict` `card_closed` (with `newestCardId` only when another card is open). In a production build, set `engine.<projectId>.vars.raceNextDecision` in the stored DB instead |
+
+In a production build, force a run state by setting `engine.<projectId>.vars.forceRun` in the stored DB to `"may_have_stopped"`, `"quiet"`, `"failed"` (optional message in `vars.forceRunError`) or `"stopped_before_start"`; the engine applies it on its next tick.
 
 ## Decisions: closed cards and idempotency (D8)
 
