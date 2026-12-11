@@ -13,6 +13,7 @@ export const th: Dictionary = {
     home: "หน้าแรก",
     waiting: "รอคุณดำเนินการ",
     costs: "ค่าใช้จ่าย",
+    menu: "เมนู",
     primary: "เมนูหลัก",
     language: "ภาษา",
     account: "บัญชี",

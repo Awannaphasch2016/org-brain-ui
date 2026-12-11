@@ -11,6 +11,7 @@ export const en = {
     home: "Home",
     waiting: "Waiting on You",
     costs: "Costs",
+    menu: "Menu",
     primary: "Primary",
     language: "Language",
     account: "Account",

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignOutButton, useUser } from "@clerk/nextjs";
-import { Check, ChartColumn, FlaskConical, Globe, Home, Inbox, LogOut } from "lucide-react";
+import { Check, ChartColumn, FlaskConical, Globe, Home, Inbox, LogOut, Menu } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
@@ -43,11 +43,37 @@ export function TopBar() {
   ];
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-6 border-b bg-background px-4">
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 md:gap-6 md:px-4">
       <Link href="/" className="rounded-md focus-visible:outline-2" aria-label={`${t("app.name")} — ${t("nav.home")}`}>
-        <Logo />
+        <Logo compact />
       </Link>
-      <nav aria-label={t("nav.primary")} className="flex items-center gap-1">
+      {/* Phone widths (#69): the links move into a menu so language and account stay on screen. */}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          data-testid="nav-menu"
+          className="relative inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground md:hidden"
+          aria-label={pending ? `${t("nav.menu")} — ${t("home.pending", { n: pending })}` : t("nav.menu")}
+        >
+          <Menu className="size-5" aria-hidden />
+          {pending ? <span aria-hidden className="absolute right-1 top-1 size-2 rounded-full bg-primary" /> : null}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-56">
+          {links.map(({ href, label, Icon, active, count }) => (
+            <DropdownMenuItem key={href} asChild className={cn(active && "bg-accent text-accent-foreground")}>
+              <Link href={href} aria-current={active ? "page" : undefined}>
+                <Icon aria-hidden />
+                {label}
+                {count ? (
+                  <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
+                    {count}
+                  </span>
+                ) : null}
+              </Link>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <nav aria-label={t("nav.primary")} className="hidden items-center gap-1 md:flex">
         {links.map(({ href, label, Icon, active, count }) => (
           <Link
             key={href}
@@ -69,7 +95,7 @@ export function TopBar() {
           </Link>
         ))}
       </nav>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex items-center gap-1 md:gap-2">
         {services.adapter === "mock" && !(pathname.startsWith("/costs") && services.live?.includes("costs")) && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -78,7 +104,7 @@ export function TopBar() {
                 className="inline-flex h-6 items-center gap-1 rounded-full border border-dashed border-warning/40 bg-warning-soft px-2 text-[11px] font-medium text-warning"
               >
                 <FlaskConical className="size-3" aria-hidden />
-                {t("app.mockBadge")}
+                <span className="sr-only md:not-sr-only">{t("app.mockBadge")}</span>
               </span>
             </TooltipTrigger>
             <TooltipContent className="max-w-64">{t("app.mockBadgeHint")}</TooltipContent>
