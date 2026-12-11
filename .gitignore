@@ -40,8 +40,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# local tooling
-/.claude/
+# local tooling (only the shared settings file is committed)
+/.claude/*
+!/.claude/settings.json
 
 # demo recordings
 /demo-video
