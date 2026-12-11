@@ -115,6 +115,10 @@ export const th: Dictionary = {
     noPending: "ไม่มีรายการรอคุณ",
     updated: "อัปเดต {time}",
     openProject: "เปิด {name}",
+    createNotAllowed: "บทบาทของคุณเริ่มโปรเจกต์ไม่ได้ โดยค่าเริ่มต้นผู้จัดการโปรเจกต์เริ่มได้ หากต้องการ โปรดติดต่อผู้ดูแลองค์กร",
+    emptyHintNoCreate: "โปรเจกต์จะแสดงที่นี่เมื่อมีคนเพิ่มคุณเข้าโปรเจกต์",
+    createDeniedTitle: "คุณเริ่มโปรเจกต์ไม่ได้",
+    backHome: "กลับไปที่โปรเจกต์",
   },
   waiting: {
     title: "รอคุณดำเนินการ",

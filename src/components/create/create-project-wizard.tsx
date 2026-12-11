@@ -14,6 +14,7 @@ import {
   FolderUp,
   GitBranch,
   Loader2,
+  Lock,
   MoreHorizontal,
   Plus,
   Sparkles,
@@ -32,6 +33,7 @@ import { LoadingState, errorMessage } from "@/components/common/states";
 import { FileTree, folderOptions } from "@/components/files/file-tree";
 import { DeleteDialog, MoveDialog, NameDialog } from "@/components/files/file-dialogs";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/common/states";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -75,6 +77,32 @@ function repoSlug(name: string, fallback: string) {
 }
 
 export function CreateProjectWizard() {
+  const { session } = useSession();
+  // D7 (TR-X-01): someone whose role lacks project.create gets the reason, not the wizard.
+  if (!session.capabilities.includes("project.create")) return <CreateNotAllowed />;
+  return <CreateProjectWizardForm />;
+}
+
+function CreateNotAllowed() {
+  const { t } = useI18n();
+  return (
+    <main id="main" tabIndex={-1} className="flex flex-1 items-center justify-center bg-surface outline-none">
+      <EmptyState
+        icon={Lock}
+        title={t("home.createDeniedTitle")}
+        hint={t("home.createNotAllowed")}
+        className="max-w-md"
+        action={
+          <Button asChild variant="outline" data-testid="create-denied-back">
+            <Link href="/">{t("home.backHome")}</Link>
+          </Button>
+        }
+      />
+    </main>
+  );
+}
+
+function CreateProjectWizardForm() {
   const { t } = useI18n();
   const services = useServices();
   const router = useRouter();

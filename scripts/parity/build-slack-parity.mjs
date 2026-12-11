@@ -45,9 +45,9 @@ const discrepancies = [
     action: "Contract change; follows D5." },
   { id: "D7", title: "No project.create permission", ids: ["TR-SU-01", "TR-SU-03", "TR-X-01"],
     slack: "Only roles the organization allows (PM by default) may start or continue a setup.",
-    web: "Everyone sees New project.",
+    web: "CurrentSession.capabilities carries project.create (and org.manage). Without project.create, Home replaces Create project with the reason (\"Your role can't start projects. Project managers can by default; ask an organization admin if you need to.\"), the sidebar hides its + button and /projects/new shows \"You can't start a project\" with Back to projects. The server still refuses ProjectService.create with permission.",
     proposal: "An organization-level capability list on CurrentSession (project.create, org.manage) so New project is hidden or explained, with the server still refusing.",
-    action: "Small contract and UI change; can be done now in the mock." },
+    action: "Done (#25) in the mock. Org Brain's /web/session should send project.create from the organization's allowed roles (PM by default)." },
   { id: "D8", title: "Stale and closed cards", ids: ["GT-09", "GT-10", "TR-GT-09", "TR-X-16", "TR-X-17", "TR-X-08"],
     slack: "A press on a card whose pull request moved replaces the card. A press on a decided, replaced or unknown card is refused with \"This card is no longer open… Use the newest card\". A repeated decision is recorded once.",
     web: "A decision on a card that is no longer open is refused with conflict reason card_closed (decided or closed) or card_replaced (a newer card replaced it), shown as \"This card is no longer open. Use the newest card.\" with a \"Go to the newest card\" action (from newestCardId) that scrolls to the card and highlights it. A replaced card shows Superseded and \"Replaced by a newer card.\" with the same link (Review.replacedById). Every decision press sends one idempotency key (Idempotency-Key header and body); a repeated key returns the earlier result, so a double click is recorded once.",
@@ -154,6 +154,8 @@ set("SU-12", "partial", C.wizard, "Create again", "Error toast; the wizard keeps
 set("SU-13", "partial", "Project page", "—", "Redirect to the new project; stage 1 starts", "D5");
 for (const t of slack.transitions.filter((t) => t.id.startsWith("TR-SU-")))
   set(t.id, "missing", C.wizard, "—", "—", "D5", "Follows the rebuilt setup");
+set("TR-SU-01", "partial", "Create project (Home) → " + C.wizard, "Create project", "Only people with project.create see Create project and can open the wizard; the server refuses the rest", "D5", "The project.create guard is done (D7, #25); the setup steps follow the rebuilt setup (D5)");
+set("TR-SU-03", "partial", "Create project (Home) → " + C.wizard, "Create project", "Only people with project.create see Create project and can open the wizard; the server refuses the rest", "D5", "The project.create guard is done (D7, #25); the setup steps follow the rebuilt setup (D5)");
 set("TR-SU-20", "partial", C.wizard, "Enter an invalid name", "Inline name error", "D5");
 set("TR-SU-21", "partial", C.wizard, "Create", "Create disabled while creating", "D5");
 set("TR-SU-23", "partial", C.wizard, "—", "Error toast", "D5");
@@ -171,7 +173,7 @@ set("TR-HP-06", "mapped", "Home page", "—", "Home explains how to start a proj
 set("TR-TM-01", "mapped", C.composer, "Type a message, Enter", "While the agent works: sent to the running agent (\"The agent is working. A message you send now goes to it while it works.\"); while it waits, replied or stopped: sent to the agent; while a card waits: composer off with the reason", undefined, "Logging in the decision log is server-side (#60)");
 
 // Refused actions
-set("TR-X-01", "missing", "New project button", "—", "Hidden, or disabled with the reason; the server refuses", "D7");
+set("TR-X-01", "mapped", "Create project button (Home, sidebar) and /projects/new", "—", "Without project.create: Home shows \"Your role can't start projects. Project managers can by default; ask an organization admin if you need to.\" instead of the button; the sidebar hides its + button; /projects/new shows \"You can't start a project\" with Back to projects; the server refuses create with permission");
 set("TR-X-02", "server-only", "—", "—", "—", undefined, "No shared menu cards on the web: each person has their own screen");
 set("TR-X-03", "mapped", C.wizard, "Second click on Create", "Create disabled while creating; the server refuses a duplicate", undefined, "Server-side idempotency still needed");
 set("TR-X-04", "missing", C.wizard + " (Team step)", "Next", "Inline error: nobody may approve the first step", "D6");

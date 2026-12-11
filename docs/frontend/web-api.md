@@ -22,6 +22,8 @@ Conventions:
 }
 ```
 
+Without `project.create` the web hides Create project (Home shows the reason, the sidebar hides its + button, `/projects/new` explains it). Send it for the roles the organization allows to start projects (PM by default, as in Slack). `POST /web/projects` must still refuse the rest with `403` (TR-X-01).
+
 A signed-in Clerk user with no Org Brain user record gets `403` with `reason: "not_invited"`. The web shows "Ask your organization for an invitation".
 
 ## 2. Projects

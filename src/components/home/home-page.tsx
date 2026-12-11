@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FolderKanban, MessageCircleQuestion, Plus } from "lucide-react";
+import { FolderKanban, Lock, MessageCircleQuestion, Plus } from "lucide-react";
 import { STAGE_KEYS } from "@/domain/types";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
@@ -9,11 +9,15 @@ import { useLive } from "@/hooks/use-live";
 import { StatusBadge } from "@/components/common/status-badge";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/states";
 import { Button } from "@/components/ui/button";
+import { useSession } from "@/components/app/session";
 import { cn } from "@/lib/utils";
 
 export function HomePage() {
   const { t, stageName, relativeTime } = useI18n();
   const services = useServices();
+  const { session } = useSession();
+  // D7 (TR-X-01): without project.create the button is replaced by the reason; the server refuses anyway.
+  const canCreate = session.capabilities.includes("project.create");
   const { data, error, loading, reload } = useLive(
     () => services.projects.list(),
     [],
@@ -29,12 +33,19 @@ export function HomePage() {
             <h1 className="text-2xl font-semibold tracking-tight">{t("home.title")}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{t("home.subtitle")}</p>
           </div>
-          <Button asChild size="lg">
-            <Link href="/projects/new">
-              <Plus aria-hidden />
-              {t("home.create")}
-            </Link>
-          </Button>
+          {canCreate ? (
+            <Button asChild size="lg">
+              <Link href="/projects/new">
+                <Plus aria-hidden />
+                {t("home.create")}
+              </Link>
+            </Button>
+          ) : (
+            <p data-testid="create-not-allowed" className="flex max-w-sm items-start gap-2 text-sm text-muted-foreground">
+              <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {t("home.createNotAllowed")}
+            </p>
+          )}
         </div>
 
         {loading ? (
@@ -42,7 +53,7 @@ export function HomePage() {
         ) : error ? (
           <ErrorState error={error} onRetry={reload} />
         ) : projects.length === 0 ? (
-          <EmptyState icon={FolderKanban} title={t("home.empty")} hint={t("home.emptyHint")} className="rounded-xl border bg-card py-16" />
+          <EmptyState icon={FolderKanban} title={t("home.empty")} hint={t(canCreate ? "home.emptyHint" : "home.emptyHintNoCreate")} className="rounded-xl border bg-card py-16" />
         ) : (
           <ul className="grid grid-cols-2 gap-4 xl:grid-cols-3" aria-label={t("home.title")}>
             {projects.map((p) => {
