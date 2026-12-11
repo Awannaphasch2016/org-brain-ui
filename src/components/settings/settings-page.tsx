@@ -344,12 +344,12 @@ type Ticks = Record<UserId, StageKey[]>;
 
 /** D6 (#24): who approves each step, with role-locked ticks, and each step's policy. */
 function ApprovalsSection() {
-  const { project, can } = useProject();
+  const { project, can, readOnly } = useProject();
   // Keyed by the saved approvals, so a save (here or elsewhere) resets the draft; other updates keep it.
-  return <ApprovalsEditor key={JSON.stringify([project.stageApprovers, project.stagePolicies])} editable={can("project.manage")} />;
+  return <ApprovalsEditor key={JSON.stringify([project.stageApprovers, project.stagePolicies])} editable={can("project.manage")} readOnly={readOnly} />;
 }
 
-function ApprovalsEditor({ editable }: { editable: boolean }) {
+function ApprovalsEditor({ editable, readOnly }: { editable: boolean; readOnly: boolean }) {
   const { t } = useI18n();
   const { project } = useProject();
   const { userById } = useSession();
@@ -400,7 +400,7 @@ function ApprovalsEditor({ editable }: { editable: boolean }) {
 
   return (
     <Card title={t("settings.approvals")} description={t("settings.approvalsHint")}>
-      {!editable && (
+      {!editable && !readOnly && (
         <p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground" role="status">
           <Lock className="size-4" aria-hidden />
           {t("settings.approvalsReadOnly")}
