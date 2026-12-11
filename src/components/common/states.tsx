@@ -58,14 +58,31 @@ export function ErrorState({ error, onRetry, className }: { error: unknown; onRe
   const { t } = useI18n();
   const notFound = isServiceError(error, "not_found");
   const noPerm = isServiceError(error, "permission");
+  // #61: a 401 means signed out or an expired sign-in, not a missing permission: offer Sign in.
+  const signedOut = isServiceError(error, "unauthenticated");
   return (
     <div role="alert" className={cn("flex flex-col items-center justify-center gap-2 p-8 text-center", className)}>
       <AlertCircle className="size-6 text-destructive" aria-hidden />
       <p className="text-sm font-medium">
-        {notFound ? t("common.notFound") : noPerm ? t("common.noPermission") : t("common.errorTitle")}
+        {notFound
+          ? t("common.notFound")
+          : noPerm
+            ? t("common.noPermission")
+            : signedOut
+              ? t("common.signedOut")
+              : t("common.errorTitle")}
       </p>
       <p className="text-sm text-muted-foreground">{errorMessage(t, error)}</p>
-      {onRetry && !notFound && !noPerm && (
+      {signedOut && (
+        <a
+          href={`/sign-in?redirect_url=${encodeURIComponent(typeof window === "undefined" ? "/" : window.location.pathname + window.location.search)}`}
+          className="mt-2 inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          data-testid="sign-in-again"
+        >
+          {t("common.signIn")}
+        </a>
+      )}
+      {onRetry && !notFound && !noPerm && !signedOut && (
         <button type="button" onClick={onRetry} className="mt-2 text-sm font-medium text-primary underline-offset-4 hover:underline">
           {t("common.retry")}
         </button>

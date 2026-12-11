@@ -27,7 +27,7 @@ The UI says this explicitly where it matters: the production deployment starts o
 
 **Organization model.** A single, already-initialized organization. The signed-in user, the organization directory and the role list are loaded once (`MembershipService.getSession / listOrganizationUsers / listRoles`). Project access requires explicit membership.
 
-**Excluded screens.** Login / sign-up, organization administration, invitations and role management are not part of this frontend. Membership and roles are shown read-only ("managed by your organization administrator"). A 401 from the backend is mapped to a `permission` error; there is no login redirect.
+**Excluded screens.** Login / sign-up, organization administration, invitations and role management are not part of this frontend. Membership and roles are shown read-only ("managed by your organization administrator"). A 401 from the backend is mapped to an `unauthenticated` error: the page says "You're signed out" with a **Sign in** link that returns to the page (#61). A 403 stays `permission`.
 
 **ISO deliverables.** The deliverable folder tree is consumed from `DocumentService.getStructure()`. The current structure is a *representative placeholder* (grouped by the ISO/IEC 29110 Basic Profile processes PM and SI) and is flagged as such with `DeliverableStructure.representative = true`; the UI shows a notice. WeWebPlus does not claim ISO certification or external compliance assessment.
 

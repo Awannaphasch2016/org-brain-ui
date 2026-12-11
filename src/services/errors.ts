@@ -4,7 +4,8 @@
  */
 export type ServiceErrorCode =
   | "validation" // input rejected; see fieldErrors
-  | "permission" // caller lacks the capability for this operation
+  | "unauthenticated" // not signed in, or the sign-in expired (HTTP 401): sign in again
+  | "permission" // signed in, but lacks the capability for this operation (HTTP 403)
   | "not_found" // target does not exist or is not visible to the caller
   | "conflict" // e.g. duplicate file name, stale document version, locked file
   | "unavailable"; // backend unreachable

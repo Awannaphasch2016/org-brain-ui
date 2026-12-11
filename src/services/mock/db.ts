@@ -116,6 +116,8 @@ export interface MockDb {
   createKeys?: Record<string, ProjectId>;
   /** Mock helper: the next Create fails once (SU-12). */
   failNextCreate?: boolean;
+  /** Invitation links made by createLink (#50): each works once, until it expires. */
+  invites?: Record<string, { expiresAt: string; usedAt?: string }>;
   /** Backend-side authorization table. Never consulted by UI code. */
   roleCapabilities: Record<string, Capability[]>;
   projects: Record<ProjectId, Project>;

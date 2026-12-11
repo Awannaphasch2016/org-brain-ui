@@ -591,17 +591,27 @@ export function createMockServices(): WeWebPlusServices {
       async accept(token) {
         guardOnline();
         const db = getDb();
-        // MOCK: any token works except `closed-*`, which stands for a used, expired or someone else's link.
-        if (token.startsWith("closed-")) {
+        // #50: a link made by createLink works once, until it expires; any other token is refused.
+        // MOCK: `demo-*` tokens always work, for demos without an admin.
+        const invite = db.invites?.[token];
+        const open = token.startsWith("demo-") || (invite && !invite.usedAt && Date.parse(invite.expiresAt) > Date.now());
+        if (!open) {
           throw new ServiceError("conflict", "This invitation has been used, has expired, or is for someone else", { reason: "invitation_closed" });
+        }
+        if (invite) {
+          invite.usedAt = nowIso();
+          persist();
         }
         return latency({ organizationId: db.organization.id, userId: me(db) }, 300);
       },
       async createLink(orgId) {
         const db = getDb();
         requireOrgAdmin(db, orgId);
-        const url = `${window.location.origin}/invite/mock-${Math.random().toString(36).slice(2, 12)}`;
-        return latency({ url, expiresAt: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString() }, 300);
+        const token = `mock-${Math.random().toString(36).slice(2, 12)}`;
+        const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
+        db.invites = { ...db.invites, [token]: { expiresAt } };
+        persist();
+        return latency({ url: `${window.location.origin}/invite/${token}`, expiresAt }, 300);
       },
       async sendSlackSignInLinks(orgId) {
         const db = getDb();
