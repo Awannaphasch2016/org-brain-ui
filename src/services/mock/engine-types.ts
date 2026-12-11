@@ -37,7 +37,9 @@ export type Step =
 
 export type Wait =
   | { type: "questions"; questionIds: string[]; then?: HandlerName; graceUntil?: number }
-  | { type: "review"; reviewId: string };
+  | { type: "review"; reviewId: string }
+  /** D11: the approval is being recorded; `blocked` stops here for good (no retry, as in Slack). */
+  | { type: "recording"; until: number; blocked?: string; reported?: boolean };
 
 export interface EngineState {
   stage: StageKey;

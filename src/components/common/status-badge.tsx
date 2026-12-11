@@ -9,6 +9,7 @@ const STYLES: Record<ProjectStatus, { cls: string; Icon: typeof CircleDot; spin?
   running: { cls: "bg-info-soft text-accent-foreground border-primary/15", Icon: Loader2, spin: true },
   waiting_for_human: { cls: "bg-warning-soft text-warning border-warning/20", Icon: MessageCircleQuestion },
   in_review: { cls: "bg-warning-soft text-warning border-warning/20", Icon: Clock },
+  recording: { cls: "bg-info-soft text-accent-foreground border-primary/15", Icon: Loader2, spin: true },
   finalizing: { cls: "bg-info-soft text-accent-foreground border-primary/15", Icon: Loader2, spin: true },
   completed: { cls: "bg-success-soft text-success border-success/20", Icon: CheckCircle2 },
   failed: { cls: "bg-danger-soft text-destructive border-destructive/20", Icon: AlertTriangle },

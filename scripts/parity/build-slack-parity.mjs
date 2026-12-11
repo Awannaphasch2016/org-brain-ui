@@ -65,9 +65,9 @@ const discrepancies = [
     action: "Done (#28)." },
   { id: "D11", title: "No recording step after Approve", ids: ["ST-*-05", "ST-*-06", "TR-*-08"],
     slack: "After Approve, Org Brain merges the step's pull request, then a recording pull request marks the step approved in project.yaml. The next step starts only when that merges. If its check fails within 5 minutes, the step shows \"recording blocked\" and nothing starts.",
-    web: "Approve moves straight to the next stage. There is no \"approved, recording\" or \"recording blocked\" state.",
+    web: "After Approve the step stays active while the approval is recorded: the approved card says \"Recording the approval… <next step> starts when it is recorded.\" (Closure: \"The project closes when it is recorded.\") and the project's status is \"Recording the approval\". The next step starts only when recording finishes. If recording is blocked, the card says \"Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here.\", a status line says the same, and nothing starts. From Org Brain's project view: step state recording / recording_blocked with blockedReason (StageState.recording).",
     proposal: "A stage substate recording | recording_blocked on StageView, shown on the approved card (\"Recording the baseline…\" / \"Recording blocked: CI <state>\"), with the stage tracker advancing only when recording completes.",
-    action: "Contract and UI change once the API is agreed in #16." },
+    action: "Done (#29)." },
   { id: "D12", title: "No defect-fix loop from Testing back to Build", ids: ["TR-L0-13", "ST-TST-09", "TR-TST-12", "TR-TST-13", "ST-BLD-09", "TR-BLD-11"],
     slack: "Approving Testing while the report has open major or critical code defects records Build and Testing as needs-review and starts a defect-fix build; Testing runs again after it.",
     web: "Stages only move forward. A completed stage never becomes active again.",
@@ -207,8 +207,8 @@ const core = {
   "02": ["mapped", `${C.status} and ${C.composer}`, "Reply in the composer with what is missing", "The agent's reply explaining why no card was opened; the composer is on"],
   "03": ["partial", C.review, "Approve, Request revision, Reject", "Review card with the deliverable and verification", "D2"],
   "04": ["partial", C.review, "—", "Card shows the reason; a new round follows", "D1"],
-  "05": ["partial", C.review, "—", "Card Approved; the stage tracker moves on at once", "D11"],
-  "06": ["missing", C.review, "—", "\"Recording blocked\" on the approved card", "D11"],
+  "05": ["mapped", C.review, "—", "Card Approved with \"Recording the approval… <next> starts when it is recorded.\"; the step stays active"],
+  "06": ["mapped", C.review, "—", "\"Recording blocked: <reason>. Nothing starts until the approval is recorded; there is no retry from here.\" on the approved card, and a status line"],
   "07": ["mapped", C.review, "—", "Card Rejected; \"Rejected by <name>: “<reason>”. The pull request was closed; nothing was merged.\"; the project stops"],
 };
 for (const s of slack.states) {
@@ -247,12 +247,12 @@ for (const t of slack.transitions) {
     "03>04": ["partial", C.review, "Request revision with a reason", "Card closed with the reason", "D1"],
     "04>03": ["mapped", C.review, "review.updated event", "A new round card, with changes since the last round highlighted"],
     "03>05": ["mapped", C.review, "Approve", "Card Approved"],
-    "05>06": ["missing", C.review, "stage.updated event", "\"Recording blocked\" on the card", "D11"],
+    "05>06": ["mapped", C.review, "stage.updated event", "\"Recording blocked: <reason>\" on the card; nothing starts"],
     "03>07": ["mapped", "Reject confirmation dialog", "Reject with a reason, after confirming", "Project stops; nothing merged"],
   }[k];
   if (map) set(t.id, map[0], `${W} → ${map[1]}`, map[2], map[3], map[4], STEPS[code].note);
   else if ((a && a[2] === "05") || /^(SU-13|ST-ISS-08)$/.test(t.from))
-    set(t.id, "partial", `${W} → stage tracker`, "stage.updated event", "The stage becomes active and its run starts", "D11");
+    set(t.id, "mapped", `${W} → stage tracker`, "stage.updated event", "Once the approval is recorded, the stage becomes active and its run starts");
 }
 set("TR-TOR-10", "missing", C.run, "—", "\"The first step did not start\" with Try again", "D3");
 set("TR-TOR-11", "missing", C.run, "Try again", "The run starts", "D3");

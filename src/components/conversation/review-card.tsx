@@ -28,6 +28,7 @@ import { newIdempotencyKey } from "@/services/idempotency";
 import { useProjectLive } from "@/hooks/use-live";
 import { useSession } from "@/components/app/session";
 import { useWorkspace } from "@/components/workspace/workspace-context";
+import { useProject } from "@/components/project/project-context";
 import { UserAvatar } from "@/components/common/user-avatar";
 import { errorMessage } from "@/components/common/states";
 import { Button } from "@/components/ui/button";
@@ -117,6 +118,7 @@ export function ReviewCard({ review: r }: { review: Review }) {
   const [busy, setBusy] = useState(false);
   const keys = useDecisionKeys();
   const goToCard = useGoToCard();
+  const { stages } = useProject();
 
   const { data } = useProjectLive<{ ctx: ReviewerContext; docs: DocumentSummary[] }>(
     ws.projectId,
@@ -135,6 +137,9 @@ export function ReviewCard({ review: r }: { review: Review }) {
   const approveNote = isClosure ? t("review.closureNote") : r.stage === "iss" ? t("review.issNote") : r.stage === "rel" ? t("review.releaseNote") : null;
   const block = r.approveBlockedBy;
   const stageIdx = STAGE_KEYS.indexOf(r.stage);
+  // D11: after Approve, the approval is recorded before the next step starts.
+  const recording = r.status === "approved" ? stages.find((s) => s.key === r.stage)?.recording : undefined;
+  const nextStage = STAGE_KEYS[stageIdx + 1];
   const dueItems = r.openItems.filter((i) => STAGE_KEYS.indexOf(i.dueBy) <= stageIdx);
 
   const nameList = (ids: string[]) => ids.map((u) => userById(u)?.name ?? u).join(", ");
@@ -369,6 +374,19 @@ export function ReviewCard({ review: r }: { review: Review }) {
         ))}
 
         {r.status === "rejected" && <p className="text-sm font-medium text-destructive">{t("review.rejectedNote")}</p>}
+
+        {recording?.state === "recording" && (
+          <p className="flex items-center gap-1.5 text-sm text-muted-foreground" role="status">
+            <Loader2 className="size-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />
+            {nextStage ? t("review.recording", { next: stageName(nextStage) }) : t("review.recordingLast")}
+          </p>
+        )}
+        {recording?.state === "blocked" && (
+          <p className="flex items-start gap-1.5 rounded-md border border-destructive/20 bg-danger-soft px-3 py-2 text-sm text-destructive" role="alert">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {t("review.recordingBlocked", { reason: recording.reason ?? "" })}
+          </p>
+        )}
 
         {r.status === "superseded" && r.replacedById && (
           <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">

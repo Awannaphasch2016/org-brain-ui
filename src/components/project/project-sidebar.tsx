@@ -17,6 +17,7 @@ const DOT: Record<ProjectStatus, string> = {
   running: "bg-primary",
   waiting_for_human: "bg-amber-500",
   in_review: "bg-amber-500",
+  recording: "bg-primary",
   finalizing: "bg-primary",
   completed: "bg-emerald-600",
   failed: "bg-destructive",

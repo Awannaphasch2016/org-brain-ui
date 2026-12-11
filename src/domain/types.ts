@@ -127,6 +127,8 @@ export type ProjectStatus =
   | "running"
   | "waiting_for_human"
   | "in_review"
+  /** A step was approved; Org Brain is recording the approval (D11). The next step starts when it is recorded. */
+  | "recording"
   | "finalizing"
   | "completed"
   | "failed"
@@ -143,6 +145,19 @@ export interface StageState {
   status: StageStatus;
   startedAt?: ISODateString;
   completedAt?: ISODateString;
+  /**
+   * D11: after Approve, Org Brain records the approval (a recording pull request sets the step's
+   * baseline in project.yaml). The step stays active until it is recorded; the next step starts then.
+   * "blocked": the recording's check did not pass; nothing starts, and there is no retry (as in Slack).
+   */
+  recording?: StageRecording;
+}
+
+export interface StageRecording {
+  state: "recording" | "blocked";
+  since: ISODateString;
+  /** Why recording is blocked, as Org Brain reports it (blockedReason). */
+  reason?: string;
 }
 
 export type WorkspaceTab = "preview" | "code" | "deliverables";
