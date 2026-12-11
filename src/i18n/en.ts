@@ -562,6 +562,7 @@ export const en = {
       execution: "By step",
       budget: "Budget",
     },
+    organization: "Organization",
     range: {
       label: "Time range",
       d7: "Last 7 days",

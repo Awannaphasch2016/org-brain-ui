@@ -258,6 +258,8 @@ export interface CostScope {
   organizationName: string;
   /** The org.manage capability: only admins may see costs. */
   canView: boolean;
+  /** Every organization the user belongs to, for choosing which one's costs to see. */
+  organizations: { id: OrganizationId; name: string }[];
 }
 
 export interface CostService {
@@ -267,7 +269,7 @@ export interface CostService {
    * (NEXT_PUBLIC_WEWEBPLUS_HTTP_SERVICES=costs): the mock session's organization does
    * not exist in Org Brain, so the page asks Org Brain which organization it is for.
    */
-  scope?(): Promise<CostScope>;
+  scope?(organizationId?: OrganizationId): Promise<CostScope>;
 }
 
 export interface SystemService {
