@@ -74,7 +74,18 @@ function project(db: MockDb, pid: ProjectId): Project {
 }
 
 function orgCapabilities(db: MockDb): OrganizationCapability[] {
-  return (db.orgAdmins ?? ["u_nida"]).includes(me(db)) ? ["project.create", "org.manage"] : ["project.create"];
+  const caps: OrganizationCapability[] = [];
+  if (!db.projectCreators || db.projectCreators.includes(me(db))) caps.push("project.create");
+  if ((db.orgAdmins ?? ["u_nida"]).includes(me(db))) caps.push("org.manage");
+  return caps;
+}
+
+/** Turns the current user's `project.create` on or off (mock test helper, D7). Reload the page to see it. */
+export function setProjectCreate(allowed: boolean) {
+  const db = getDb();
+  const list = db.projectCreators ?? db.users.map((u) => u.id);
+  db.projectCreators = allowed ? Array.from(new Set([...list, me(db)])) : list.filter((id) => id !== me(db));
+  flush();
 }
 
 function requireOrgAdmin(db: MockDb, orgId: string) {
@@ -382,6 +393,8 @@ export function createMockServices(): WeWebPlusServices {
       async create(input) {
         guardOnline();
         const db = getDb();
+        // TR-X-01: the server refuses whoever lacks project.create, whatever the UI shows.
+        if (!orgCapabilities(db).includes("project.create")) throw new ServiceError("permission", "Your role can't start projects");
         const fieldErrors: Record<string, string> = {};
         if (!input.name.trim()) fieldErrors.name = "required";
         if (!input.members.length) fieldErrors.members = "min_one";

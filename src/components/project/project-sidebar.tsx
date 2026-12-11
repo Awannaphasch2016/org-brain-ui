@@ -10,6 +10,7 @@ import { useLive } from "@/hooks/use-live";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useSession } from "@/components/app/session";
 
 const COLLAPSE_KEY = "wewebplus.sidebar.collapsed";
 
@@ -27,6 +28,9 @@ const DOT: Record<ProjectStatus, string> = {
 
 export function ProjectSidebar({ activeProjectId }: { activeProjectId: string }) {
   const { t } = useI18n();
+  const { session } = useSession();
+  // D7: hidden without project.create (Home explains why).
+  const canCreate = session.capabilities.includes("project.create");
   const services = useServices();
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState(() => {
@@ -64,6 +68,7 @@ export function ProjectSidebar({ activeProjectId }: { activeProjectId: string })
       <div className={cn("flex items-center gap-2 p-2", collapsed ? "flex-col" : "justify-between")}>
         {!collapsed && <h2 className="px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("sidebar.label")}</h2>}
         <div className={cn("flex items-center gap-1", collapsed && "flex-col")}>
+          {canCreate && (
           <SidebarTip label={t("home.create")} show={collapsed}>
             <Link
               href="/projects/new"
@@ -73,6 +78,7 @@ export function ProjectSidebar({ activeProjectId }: { activeProjectId: string })
               <Plus className="size-4" aria-hidden />
             </Link>
           </SidebarTip>
+          )}
           <SidebarTip label={collapsed ? t("sidebar.expand") : t("sidebar.collapse")} show>
             <button
               type="button"

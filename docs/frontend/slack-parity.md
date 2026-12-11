@@ -8,9 +8,9 @@ Generated, with `slack-parity.json` beside it, by `node scripts/parity/build-sla
 
 | Status | Meaning | States | Transitions |
 |---|---|---|---|
-| mapped | Org Brain UI has an element with the same logic today (mock). | 111 | 169 |
-| partial | An element exists but the logic or feedback differs; see its discrepancy. | 9 | 8 |
-| missing | Nothing on the web yet; the reason says why. | 9 | 25 |
+| mapped | Org Brain UI has an element with the same logic today (mock). | 111 | 170 |
+| partial | An element exists but the logic or feedback differs; see its discrepancy. | 9 | 10 |
+| missing | Nothing on the web yet; the reason says why. | 9 | 22 |
 | server-only | Enforced inside Org Brain; nothing for the web to show. | 0 | 1 |
 
 Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org Brain's ten ISO steps as its stages (ISO-1, #27). The web's stages are the ten ISO steps, keyed as the backend keys them: tor (TOR), plan (Project plan), srs (Requirements (SRS)), arc (Architecture), iss (Feature-issue plan), bld (Build), tst (Testing), uat (User acceptance (UAT)), rel (Release) and cls (Closure).
@@ -68,9 +68,9 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 ### D7. No project.create permission
 
 - **Slack:** Only roles the organization allows (PM by default) may start or continue a setup.
-- **Org Brain UI today:** Everyone sees New project.
+- **Org Brain UI today:** CurrentSession.capabilities carries project.create (and org.manage). Without project.create, Home replaces Create project with the reason ("Your role can't start projects. Project managers can by default; ask an organization admin if you need to."), the sidebar hides its + button and /projects/new shows "You can't start a project" with Back to projects. The server still refuses ProjectService.create with permission.
 - **Proposal:** An organization-level capability list on CurrentSession (project.create, org.manage) so New project is hidden or explained, with the server still refusing.
-- **Next:** Small contract and UI change; can be done now in the mock.
+- **Next:** Done (#25) in the mock. Org Brain's /web/session should send project.create from the organization's allowed roles (PM by default).
 - **IDs:** `TR-SU-01`, `TR-SU-03`, `TR-X-01`
 
 ### D8. Stale and closed cards
@@ -230,9 +230,9 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-SU-01` | PH-0 → SU-01 | valid | — | — | missing (D5): Follows the rebuilt setup |
+| `TR-SU-01` | PH-0 → SU-01 | valid | Create project | Only people with project.create see Create project and can open the wizard; the server refuses the rest | partial (D5): The project.create guard is done (D7, #25); the setup steps follow the rebuilt setup (D5) |
 | `TR-SU-02` | PH-0 → SU-00 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-03` | SU-00 → SU-01 | valid | — | — | missing (D5): Follows the rebuilt setup |
+| `TR-SU-03` | SU-00 → SU-01 | valid | Create project | Only people with project.create see Create project and can open the wizard; the server refuses the rest | partial (D5): The project.create guard is done (D7, #25); the setup steps follow the rebuilt setup (D5) |
 | `TR-SU-04` | SU-01 → SU-03 | valid | — | — | missing (D5): Follows the rebuilt setup |
 | `TR-SU-05` | SU-01 → SU-02 | failure | — | — | missing (D5): Follows the rebuilt setup |
 | `TR-SU-06` | SU-02 → SU-01 | valid | — | — | missing (D5): Follows the rebuilt setup |
@@ -603,7 +603,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-X-01` | SU-03 → SU-03 | prohibited | — | Hidden, or disabled with the reason; the server refuses | missing (D7) |
+| `TR-X-01` | SU-03 → SU-03 | prohibited | — | Without project.create: Home shows "Your role can't start projects. Project managers can by default; ask an organization admin if you need to." instead of the button; the sidebar hides its + button; /projects/new shows "You can't start a project" with Back to projects; the server refuses create with permission | mapped |
 | `TR-X-02` | SU-00 → SU-00 | prohibited | — | — | server-only: No shared menu cards on the web: each person has their own screen |
 | `TR-X-03` | SU-11 → SU-11 | prohibited | Second click on Create | Create disabled while creating; the server refuses a duplicate | mapped: Server-side idempotency still needed |
 | `TR-X-04` | SU-07 → SU-07 | prohibited | Next | Inline error: nobody may approve the first step | missing (D6) |

@@ -108,6 +108,8 @@ export interface MockDb {
   roles: Role[];
   /** Users with the organization-level `org.manage` capability. Absent in older stored data: u_nida. */
   orgAdmins?: string[];
+  /** Users whose role may start a project (`project.create`; PM by default in Slack). Absent in older stored data: everyone. */
+  projectCreators?: string[];
   /** Backend-side authorization table. Never consulted by UI code. */
   roleCapabilities: Record<string, Capability[]>;
   projects: Record<ProjectId, Project>;

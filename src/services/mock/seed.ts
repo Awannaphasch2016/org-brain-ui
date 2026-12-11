@@ -98,6 +98,7 @@ export function createSeed(): MockDb {
     organization: { id: "org_main", name: "Siam Digital Studio", hasSlack: true },
     currentUserId: "u_nida",
     orgAdmins: ["u_nida"],
+    projectCreators: ["u_nida"],
     users: [
       { id: "u_nida", name: "Nida Srisuk", email: "nida@siamdigital.example", initials: "NS" },
       { id: "u_arthit", name: "Arthit Wongsa", email: "arthit@siamdigital.example", initials: "AW" },
