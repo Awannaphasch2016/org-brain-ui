@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Info } from "lucide-react";
 import type { InfraCostReport } from "@/domain/types";
 import { useI18n } from "@/i18n";
@@ -128,10 +128,13 @@ function DayBars({ days }: { days: InfraCostReport["days"] }) {
   // Drawn at the container's real width, so labels keep their size instead of scaling with a viewBox.
   const box = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(720);
-  useEffect(() => {
+  // Measured before the first paint, so a narrow screen never sees the 720px default overflow.
+  useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const observer = new ResizeObserver(([entry]) => setW(Math.max(320, Math.round(entry.contentRect.width))));
+    const fit = (width: number) => setW(Math.max(240, Math.round(width)));
+    fit(el.clientWidth);
+    const observer = new ResizeObserver(([entry]) => fit(entry.contentRect.width));
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
