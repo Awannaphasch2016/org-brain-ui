@@ -442,15 +442,22 @@ function ApprovalsEditor({ editable }: { editable: boolean }) {
                   const allowed = canApproveStep(u?.jobRole, k);
                   const reason = allowed ? undefined : k === "cls" ? t("create.onlyPm") : t("create.notDev");
                   return (
-                    <td key={m.userId} className="px-2 py-2 text-center" title={reason}>
+                    <td key={m.userId} className="px-2 py-2 text-center">
                       <Checkbox
                         checked={ticks[m.userId]?.includes(k) ?? false}
                         disabled={!editable || !allowed || saving}
                         onCheckedChange={(v) => toggle(m.userId, k, v === true)}
-                        aria-label={t("settings.approvalsTick", { name: u?.name ?? "", step: t(`stages.${k}`) })}
+                        aria-label={
+                          t("settings.approvalsTick", { name: u?.name ?? "", step: t(`stages.${k}`) }) + (reason ? ` (${reason})` : "")
+                        }
                         data-testid={`tick-${k}-${m.userId}`}
                       />
-                      {reason && <span className="sr-only">{reason}</span>}
+                      {/* A locked tick says why, on every screen size (#24 tester note). */}
+                      {reason && (
+                        <span className="mx-auto mt-0.5 block max-w-16 text-[10px] leading-tight text-muted-foreground" aria-hidden>
+                          {reason}
+                        </span>
+                      )}
                     </td>
                   );
                 })}
