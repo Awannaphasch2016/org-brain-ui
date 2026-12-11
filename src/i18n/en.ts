@@ -113,6 +113,10 @@ export const en = {
     noPending: "Nothing waiting on you",
     updated: "Updated {time}",
     openProject: "Open {name}",
+    createNotAllowed: "Your role can't start projects. Project managers can by default; ask an organization admin if you need to.",
+    emptyHintNoCreate: "You'll see projects here once someone adds you to one.",
+    createDeniedTitle: "You can't start a project",
+    backHome: "Back to projects",
   },
   waiting: {
     title: "Waiting on You",

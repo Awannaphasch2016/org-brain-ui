@@ -202,3 +202,7 @@ All simulated factory output — AI messages, questions and options, review summ
 ## Demo recording
 
 `run-demo.cmd` / `scripts/demo/run-demo.mjs` (Playwright) plays the whole workflow as the signed-in user, with a visible cursor and captions. See `DEMO.md`.
+
+### Starting projects (D7)
+
+Only users in `projectCreators` have `project.create` (the seed: Nida). Older stored data without the list lets everyone. `__wewebplus.setProjectCreate(false)` takes it from the current user, then reload: Home shows "Your role can't start projects…" instead of Create project, the sidebar hides its + button, `/projects/new` shows "You can't start a project", and `projects.create` is refused with `permission`. `setProjectCreate(true)` gives it back.

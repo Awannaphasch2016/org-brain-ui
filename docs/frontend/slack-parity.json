@@ -16,9 +16,9 @@
         "missing": 9
       },
       "transitions": {
-        "partial": 8,
-        "mapped": 169,
-        "missing": 25,
+        "partial": 10,
+        "mapped": 170,
+        "missing": 22,
         "server-only": 1
       }
     }
@@ -145,9 +145,9 @@
         "TR-X-01"
       ],
       "slack": "Only roles the organization allows (PM by default) may start or continue a setup.",
-      "web": "Everyone sees New project.",
+      "web": "CurrentSession.capabilities carries project.create (and org.manage). Without project.create, Home replaces Create project with the reason (\"Your role can't start projects. Project managers can by default; ask an organization admin if you need to.\"), the sidebar hides its + button and /projects/new shows \"You can't start a project\" with Back to projects. The server still refuses ProjectService.create with permission.",
       "proposal": "An organization-level capability list on CurrentSession (project.create, org.manage) so New project is hidden or explained, with the server still refusing.",
-      "action": "Small contract and UI change; can be done now in the mock."
+      "action": "Done (#25) in the mock. Org Brain's /web/session should send project.create from the organization's allowed roles (PM by default)."
     },
     {
       "id": "D8",
@@ -1946,12 +1946,12 @@
       "effects": "Project message posted at top level; project_setups row created (status open, step connections, request_ts, workflow proposed uiux); Pointer posted under the request: \"This request became a project…\"; Connections checked (Slack, GitHub org, knowledge)",
       "fail": "SU-00",
       "web": {
-        "status": "missing",
-        "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
+        "status": "partial",
+        "element": "Create project (Home) → New project wizard (create-project-wizard.tsx)",
+        "interaction": "Create project",
+        "feedback": "Only people with project.create see Create project and can open the wizard; the server refuses the rest",
         "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "reason": "The project.create guard is done (D7, #25); the setup steps follow the rebuilt setup (D5)"
       }
     },
     {
@@ -1982,12 +1982,12 @@
       "effects": "Menu message becomes the project message; setup row opened; Connections checked",
       "fail": "SU-00",
       "web": {
-        "status": "missing",
-        "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
+        "status": "partial",
+        "element": "Create project (Home) → New project wizard (create-project-wizard.tsx)",
+        "interaction": "Create project",
+        "feedback": "Only people with project.create see Create project and can open the wizard; the server refuses the rest",
         "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "reason": "The project.create guard is done (D7, #25); the setup steps follow the rebuilt setup (D5)"
       }
     },
     {
@@ -2742,11 +2742,10 @@
       "actor": "Member without project.create",
       "effects": "Refused privately; nothing changes",
       "web": {
-        "status": "missing",
-        "element": "New project button",
+        "status": "mapped",
+        "element": "Create project button (Home, sidebar) and /projects/new",
         "interaction": "—",
-        "feedback": "Hidden, or disabled with the reason; the server refuses",
-        "discrepancy": "D7"
+        "feedback": "Without project.create: Home shows \"Your role can't start projects. Project managers can by default; ask an organization admin if you need to.\" instead of the button; the sidebar hides its + button; /projects/new shows \"You can't start a project\" with Back to projects; the server refuses create with permission"
       }
     },
     {
