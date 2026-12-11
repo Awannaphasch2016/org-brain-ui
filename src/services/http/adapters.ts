@@ -7,7 +7,7 @@
  * components never import this file directly; select it with
  * NEXT_PUBLIC_WEWEBPLUS_ADAPTER=http.
  */
-import type { AgentRun, AgentRunStatus, ConnectionState, ConversationEvent, ProjectId, Review, ReviewId, RunId, StageKey } from "@/domain/types";
+import type { AgentRun, AgentRunStatus, ConnectionState, ConversationEvent, ProjectAccess, ProjectId, Review, ReviewId, RunId, StageKey } from "@/domain/types";
 import type { DecisionOptions, Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError, type ServiceErrorCode } from "../errors";
 import { newIdempotencyKey } from "../idempotency";
@@ -187,6 +187,21 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
 
   const enc = encodeURIComponent;
 
+  /**
+   * The signed-in person's active organization, from GET /web/me, read once. Org Brain's
+   * project and setup routes need it as `?org=<id>` (web-api.md §2, §6).
+   */
+  let activeOrg: Promise<{ organizationId: string; userId: string }> | null = null;
+  const session = () =>
+    (activeOrg ??= call<{ activeOrganizationId: string; user?: { id: string } }>("GET", "/web/me").then(
+      (me) => ({ organizationId: me.activeOrganizationId, userId: me.user?.id ?? "" }),
+      (e) => {
+        activeOrg = null;
+        throw e;
+      },
+    ));
+  const withOrg = async (path: string) => `${path}${path.includes("?") ? "&" : "?"}org=${enc((await session()).organizationId)}`;
+
   /** Review (card) id → project id, learned from reads; decisions are posted under the project. */
   const reviewProjects = new Map<ReviewId, ProjectId>();
   const remember = <T extends Review | Review[]>(value: T): T => {
@@ -209,7 +224,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     const path = `/web/projects/${enc(projectId)}/cards/${enc(rid)}/decision`;
     for (let attempt = 1; ; attempt++) {
       try {
-        await call("POST", path, body, { "Idempotency-Key": idempotencyKey });
+        await call("POST", await withOrg(path), body, { "Idempotency-Key": idempotencyKey });
         break;
       } catch (e) {
         if (attempt >= 2 || !(e instanceof ServiceError) || e.code !== "unavailable") throw e;
@@ -223,7 +238,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
   const runPath = (runId: RunId, action: "check" | "retry") => {
     const projectId = runProjects.get(runId);
     if (!projectId) throw new ServiceError("not_found", "Run not found");
-    return `/web/projects/${enc(projectId)}/runs/${action}`;
+    return withOrg(`/web/projects/${enc(projectId)}/runs/${action}`);
   };
 
   return {
@@ -233,7 +248,8 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       get: (id) => call("GET", `/projects/${enc(id)}`),
       create: (input) => call("POST", "/web/projects", input),
       cancel: (id) => call("POST", `/projects/${enc(id)}/cancel`),
-      updateApprovals: (id, input) => call("PUT", `/web/projects/${enc(id)}/approvals`, input),
+      // PUT /web/projects/:id/approvals?org= (org-brain #492, B9 #84). Org Brain keeps "all" only for a step with two or more approvers.
+      updateApprovals: async (id, input) => call("PUT", await withOrg(`/web/projects/${enc(id)}/approvals`), input),
       recordAccess: (id) => call("POST", `/projects/${enc(id)}/access`),
       subscribeList: (listener) => sse("/events/projects", () => listener()),
     },
@@ -245,7 +261,12 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       listOrganizationUsers: () => call("GET", "/organization/users"),
       listRoles: () => call("GET", "/organization/roles"),
       listMembers: (id) => call("GET", `/projects/${enc(id)}/members`),
-      getAccess: (id) => call("GET", `/projects/${enc(id)}/access`),
+      // Org Brain has no /access route and no per-project role: the project view's `capabilities`
+      // say what the person may do, with "project.manage" when they may edit approvals (org-brain #492).
+      getAccess: async (id) => {
+        const [view, me] = await Promise.all([call<{ capabilities?: ProjectAccess["capabilities"] }>("GET", await withOrg(`/web/projects/${enc(id)}`)), session()]);
+        return { projectId: id, userId: me.userId, roleId: "", capabilities: view.capabilities ?? [] };
+      },
     },
     invitations: {
       accept: (token, name) => call("POST", "/web/invitations/accept", name ? { token, name } : { token }),
@@ -284,7 +305,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     runs: {
       // GET /web/projects/:id carries the latest agent run (web-api.md §2); null when there is none.
       getCurrent: async (id) => {
-        const view = await call<{ run?: WireRun | null }>("GET", `/web/projects/${enc(id)}`);
+        const view = await call<{ run?: WireRun | null }>("GET", await withOrg(`/web/projects/${enc(id)}`));
         if (!view.run) return null;
         const run = toAgentRun(id, view.run);
         runProjects.set(run.id, id);
@@ -292,12 +313,12 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       },
       // POST /web/projects/:id/runs/check → 200 { checked: true, message } (web-api.md §4).
       checkNow: async (runId) => {
-        const res = await call<{ checked: boolean; message: string }>("POST", runPath(runId, "check"));
+        const res = await call<{ checked: boolean; message: string }>("POST", await runPath(runId, "check"));
         return { message: res.message };
       },
       // POST /web/projects/:id/runs/retry → 202 { started: true }; 409 not_started + message.
       retry: async (runId) => {
-        await call("POST", runPath(runId, "retry"));
+        await call("POST", await runPath(runId, "retry"));
       },
     },
     replies: {
@@ -308,7 +329,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       send: async (id, input) => {
         const body = { text: input.text, ...(input.files.length && { files: input.files.map((f) => ({ name: f.name, text: f.text })) }) };
         try {
-          await call("POST", `/web/projects/${enc(id)}/replies`, body);
+          await call("POST", await withOrg(`/web/projects/${enc(id)}/replies`), body);
         } catch (e) {
           if (!(e instanceof ServiceError)) throw e;
           const reason = REPLY_REASONS[e.details?.reason ?? ""] ?? e.details?.reason ?? e.details?.files?.[0]?.reason;

@@ -467,6 +467,7 @@ export const en = {
     approvalsPolicy: "Needs",
     approvalsPolicyAll: "All",
     approvalsPolicyAny: "Any one",
+    approvalsPolicySingle: "All needs two or more approvers",
     approvalsDone: "Done",
     approvalsTick: "{name} approves {step}",
     approvalsSave: "Save approvals",

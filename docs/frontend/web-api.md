@@ -270,19 +270,23 @@ Refusals:
 
 Each step's eligible reviewers come from `approverFor` (D6): a review card's `eligibleReviewerIds` lists the members whose `approverFor` includes that step.
 
-### Approvers per step: `PUT /web/projects/:id/approvals` (D6, #24)
+### Approvers per step: `PUT /web/projects/:id/approvals?org=<id>` (D6, #24; built: org-brain #492, B9 #84)
 
-Settings → Approvals edits who approves each step and each step's policy. It needs the project capability `project.manage` (Project Lead by default); `GET /web/projects/:id/access` should list it for those members.
+Settings → Approvals edits who approves each step and each step's policy. It needs `project.manage`. Org Brain has no per-project role and no `/access` route: the project view's `capabilities` include `"project.manage"` when the person may edit approvals (Org Brain's `project.manage_access`: an organization admin, or a role that holds it, the PM by default). The web's "Project Lead" means exactly that capability.
 
-`GET /web/projects/:id` adds two fields:
+`GET /web/projects/:id?org=<id>` adds:
 
 ```jsonc
 {
-  "approvalPolicy": "all",                         // the default, for steps without their own
-  "stagePolicies": { "uat": "any" },               // each step's own policy, where set
-  "stageApprovers": { "tor": ["u_nida", "u_arthit"], "plan": ["u_nida"], ... } // who approves each step now
+  "members": [{ "userId": "u_nida", "name": "Nida Srisuk", "jobRole": "pm", "approverFor": ["tor", "plan", "cls"] }],
+  "approvalPolicy": "any",                         // the default, for steps without their own
+  "stagePolicies": { "tor": "all" },               // only the steps whose rule is "all"
+  "stageApprovers": { "tor": ["u_nida", "u_arthit"], "plan": ["u_nida"], ... }, // who approves each step now
+  "capabilities": ["project.manage", ...]
 }
 ```
+
+`"all"` is kept only for a step with two or more approvers; with fewer it is saved as `"any"`, as in Slack. The page shows such a step's rule as "Any one", locked ("All needs two or more approvers").
 
 `stageApprovers` is what the server uses: the members' `approverFor` ticks, else the role rule for older projects.
 
@@ -299,8 +303,8 @@ Every member is listed; a member left out approves nothing. The response is the 
 
 Refusals:
 - `403` without `project.manage`, or on a finished project.
-- `400` with `fieldErrors.approvers: "approver_not_allowed"` (and `userId`) when a tick breaks the job-role rule (TR-X-05).
-- `400` with `fieldErrors.approvers: "unknown_member"`, or `fieldErrors.policies: "invalid"`.
+- `400` with `fieldErrors.approvers: "approver_not_allowed"` (with `userId` and `step`) when a tick breaks the job-role rule (TR-X-05).
+- `400` with `fieldErrors.approvers: "unknown_member"` or `"unknown_step"`, or `fieldErrors.policies: "invalid"`.
 - `400` with `reason: "no_approver"` and `stages` when a step that isn't completed would have nobody to approve it (TR-X-04). The page also checks this before sending.
 
 A card already waiting follows the change, as Slack's card does (`refreshGateCard`):
