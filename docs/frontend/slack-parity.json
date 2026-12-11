@@ -15,10 +15,9 @@
         "partial": 3
       },
       "transitions": {
-        "mapped": 196,
-        "partial": 4,
-        "server-only": 1,
-        "missing": 2
+        "mapped": 200,
+        "partial": 2,
+        "server-only": 1
       }
     }
   },
@@ -128,9 +127,9 @@
         "TR-X-14"
       ],
       "slack": "Each step has named approvers. The organization limits roles per step (Closure: PM only; Requirements (SRS): not Dev). Setup refuses Done while nobody may approve the first step.",
-      "web": "Setup ticks the steps each member approves (#23), limited by job role, and those ticks decide each step's eligible reviewers. Settings can't change them yet, and the approval policy (all or any) is still per project.",
+      "web": "Setup ticks the steps each member approves (#23), limited by job role, and those ticks decide each step's eligible reviewers. Settings → Approvals (#24) shows a steps × members grid with the same role-locked ticks and each step's policy (All or Any one); the Project Lead (project.manage) saves it, and a step that isn't done can't be left with nobody. A waiting card keeps its reviewers; changes apply from the next card.",
       "proposal": "Review.eligibleReviewerIds and ReviewerContext.canDecide already let the server decide per step, so the card needs no change. Setup and Settings need a per-step approvers editor with role-locked ticks, and the policy moves per step.",
-      "action": "Setup's part is done (#23): ProjectMember.approverFor decides each step's eligible reviewers. Next (#24): Settings edits the approvers, and the policy moves per step."
+      "action": "Done (#23, #24) in the mock: ProjectMember.approverFor decides each step's eligible reviewers; Project.stagePolicies holds each step's policy; PUT /web/projects/:id/approvals edits both (web-api.md §6)."
     },
     {
       "id": "D7",
@@ -2715,11 +2714,10 @@
       "actor": "Member",
       "effects": "Refused privately: \"Nobody is allowed to approve TOR, the first step. Allow it for someone on the team first: without it the project stops at its first approval.\"",
       "web": {
-        "status": "missing",
-        "element": "New project wizard (create-project-wizard.tsx) (Team step)",
-        "interaction": "Next",
-        "feedback": "Inline error: nobody may approve the first step",
-        "discrepancy": "D6"
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx) (Team step) and Settings → Approvals",
+        "interaction": "Done / Save approvals",
+        "feedback": "\"Someone must approve the first step (TOR)…\" in setup; in Settings \"Nobody approves {steps}…\" and Save off; the server refuses (no_first_step_approver / no_approver)"
       }
     },
     {
@@ -2731,11 +2729,10 @@
       "actor": "Member",
       "effects": "No tick offered (🔒 PM only); stored stages refused",
       "web": {
-        "status": "missing",
-        "element": "New project wizard (create-project-wizard.tsx) (Team step)",
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx) (Team step) and Settings → Approvals",
         "interaction": "—",
-        "feedback": "Locked tick with \"PM only\"",
-        "discrepancy": "D6"
+        "feedback": "Locked tick with \"PM only\" (Closure) or \"Not for developers\" (SRS); the server refuses (approver_not_allowed)"
       }
     },
     {
@@ -2762,12 +2759,10 @@
       "actor": "Member not named for the step",
       "effects": "Refused privately; nothing recorded",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Decision buttons not shown (canDecide false); the server refuses",
-        "discrepancy": "D6",
-        "reason": "Matches once D6 is implemented"
+        "feedback": "Decision buttons not shown (canDecide false); the server refuses"
       }
     },
     {
@@ -2794,12 +2789,10 @@
       "actor": "SA, AE or Dev",
       "effects": "Refused privately",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Conversation timeline → review card (src/components/conversation/review-card.tsx)",
         "interaction": "—",
-        "feedback": "Decision buttons not shown for non-PMs (canDecide false)",
-        "discrepancy": "D6",
-        "reason": "Matches once D6 is implemented"
+        "feedback": "Decision buttons not shown for non-PMs (canDecide false)"
       }
     },
     {

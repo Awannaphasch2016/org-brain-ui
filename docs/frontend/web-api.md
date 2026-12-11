@@ -270,6 +270,41 @@ Refusals:
 
 Each step's eligible reviewers come from `approverFor` (D6): a review card's `eligibleReviewerIds` lists the members whose `approverFor` includes that step.
 
+### Approvers per step: `PUT /web/projects/:id/approvals` (D6, #24)
+
+Settings → Approvals edits who approves each step and each step's policy. It needs the project capability `project.manage` (Project Lead by default); `GET /web/projects/:id/access` should list it for those members.
+
+`GET /web/projects/:id` adds two fields:
+
+```jsonc
+{
+  "approvalPolicy": "all",                         // the default, for steps without their own
+  "stagePolicies": { "uat": "any" },               // each step's own policy, where set
+  "stageApprovers": { "tor": ["u_nida", "u_arthit"], "plan": ["u_nida"], ... } // who approves each step now
+}
+```
+
+`stageApprovers` is what the server uses: the members' `approverFor` ticks, else the role rule for older projects.
+
+Request:
+
+```jsonc
+{
+  "approvers": [{ "userId": "u_nida", "approverFor": ["tor", "plan", "cls"] }, { "userId": "u_ploy", "approverFor": ["bld"] }],
+  "policies": { "tor": "all", "uat": "any" }
+}
+```
+
+Every member is listed; a member left out approves nothing. The response is the project, as from `GET`.
+
+Refusals:
+- `403` without `project.manage`, or on a finished project.
+- `400` with `fieldErrors.approvers: "approver_not_allowed"` (and `userId`) when a tick breaks the job-role rule (TR-X-05).
+- `400` with `fieldErrors.approvers: "unknown_member"`, or `fieldErrors.policies: "invalid"`.
+- `400` with `reason: "no_approver"` and `stages` when a step that isn't completed would have nobody to approve it (TR-X-04). The page also checks this before sending.
+
+A card already waiting keeps its `eligibleReviewerIds` and `policy`; the change applies from the next card for each step. A new card's `policy` is `stagePolicies[step]`, else `approvalPolicy`.
+
 ## 7. Invitations (org-brain, issue #44)
 
 Org Brain sends invitation and sign-in links that point to `https://org-brain-ui.vercel.app/invite/<token>`. The page (`/invite/[token]`) is reachable signed out; accepting needs a Clerk session and one explicit click (a link preview must not use the link up).

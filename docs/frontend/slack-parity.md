@@ -8,9 +8,9 @@ Generated, with `slack-parity.json` beside it, by `node scripts/parity/build-sla
 
 | Status | Meaning | States | Transitions |
 |---|---|---|---|
-| mapped | Org Brain UI has an element with the same logic today (mock). | 126 | 196 |
-| partial | An element exists but the logic or feedback differs; see its discrepancy. | 3 | 4 |
-| missing | Nothing on the web yet; the reason says why. | 0 | 2 |
+| mapped | Org Brain UI has an element with the same logic today (mock). | 126 | 200 |
+| partial | An element exists but the logic or feedback differs; see its discrepancy. | 3 | 2 |
+| missing | Nothing on the web yet; the reason says why. | 0 | 0 |
 | server-only | Enforced inside Org Brain; nothing for the web to show. | 0 | 1 |
 
 Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org Brain's ten ISO steps as its stages (ISO-1, #27). The web's stages are the ten ISO steps, keyed as the backend keys them: tor (TOR), plan (Project plan), srs (Requirements (SRS)), arc (Architecture), iss (Feature-issue plan), bld (Build), tst (Testing), uat (User acceptance (UAT)), rel (Release) and cls (Closure).
@@ -60,9 +60,9 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 ### D6. Approvers are per project, not per step
 
 - **Slack:** Each step has named approvers. The organization limits roles per step (Closure: PM only; Requirements (SRS): not Dev). Setup refuses Done while nobody may approve the first step.
-- **Org Brain UI today:** Setup ticks the steps each member approves (#23), limited by job role, and those ticks decide each step's eligible reviewers. Settings can't change them yet, and the approval policy (all or any) is still per project.
+- **Org Brain UI today:** Setup ticks the steps each member approves (#23), limited by job role, and those ticks decide each step's eligible reviewers. Settings → Approvals (#24) shows a steps × members grid with the same role-locked ticks and each step's policy (All or Any one); the Project Lead (project.manage) saves it, and a step that isn't done can't be left with nobody. A waiting card keeps its reviewers; changes apply from the next card.
 - **Proposal:** Review.eligibleReviewerIds and ReviewerContext.canDecide already let the server decide per step, so the card needs no change. Setup and Settings need a per-step approvers editor with role-locked ticks, and the policy moves per step.
-- **Next:** Setup's part is done (#23): ProjectMember.approverFor decides each step's eligible reviewers. Next (#24): Settings edits the approvers, and the policy moves per step.
+- **Next:** Done (#23, #24) in the mock: ProjectMember.approverFor decides each step's eligible reviewers; Project.stagePolicies holds each step's policy; PUT /web/projects/:id/approvals edits both (web-api.md §6).
 - **IDs:** `TR-X-04`, `TR-X-05`, `TR-X-07`, `TR-X-14`
 
 ### D7. No project.create permission
@@ -606,12 +606,12 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 | `TR-X-01` | SU-03 → SU-03 | prohibited | — | Without project.create: Home shows "Your role can't start projects. Project managers can by default; ask an organization admin if you need to." instead of the button; the sidebar hides its + button; /projects/new shows "You can't start a project" with Back to projects; the server refuses create with permission | mapped |
 | `TR-X-02` | SU-00 → SU-00 | prohibited | — | — | server-only: No shared menu cards on the web: each person has their own screen |
 | `TR-X-03` | SU-11 → SU-11 | prohibited | Second click on Create | Create disabled while creating; the server refuses a duplicate | mapped: Server-side idempotency still needed |
-| `TR-X-04` | SU-07 → SU-07 | prohibited | Next | Inline error: nobody may approve the first step | missing (D6) |
-| `TR-X-05` | SU-08 → SU-08 | prohibited | — | Locked tick with "PM only" | missing (D6) |
+| `TR-X-04` | SU-07 → SU-07 | prohibited | Done / Save approvals | "Someone must approve the first step (TOR)…" in setup; in Settings "Nobody approves {steps}…" and Save off; the server refuses (no_first_step_approver / no_approver) | mapped |
+| `TR-X-05` | SU-08 → SU-08 | prohibited | — | Locked tick with "PM only" (Closure) or "Not for developers" (SRS); the server refuses (approver_not_allowed) | mapped |
 | `TR-X-06` | GT-02 → GT-02 | prohibited | — | Approve disabled while checks run and hidden when one failed; the server refuses (not_ready) | mapped |
-| `TR-X-07` | GT-02 → GT-02 | prohibited | — | Decision buttons not shown (canDecide false); the server refuses | partial (D6): Matches once D6 is implemented |
+| `TR-X-07` | GT-02 → GT-02 | prohibited | — | Decision buttons not shown (canDecide false); the server refuses | mapped |
 | `TR-X-08` | GT-02 → GT-02 | prohibited | Double-click a decision | Buttons disabled while sending; both presses send the same idempotency key, so the decision is recorded once | mapped |
-| `TR-X-14` | ST-CLS-03 → ST-CLS-03 | prohibited | — | Decision buttons not shown for non-PMs (canDecide false) | partial (D6): Matches once D6 is implemented |
+| `TR-X-14` | ST-CLS-03 → ST-CLS-03 | prohibited | — | Decision buttons not shown for non-PMs (canDecide false) | mapped |
 | `TR-X-16` | GT-06 → GT-10 | prohibited | Decision on a decided or replaced card | Refused (card_closed / card_replaced): "This card is no longer open. Use the newest card." with "Go to the newest card"; nothing recorded | mapped |
 | `TR-X-17` | GT-02 → GT-10 | prohibited | Decision on a card with no Org Brain record | Refused (card_closed): "This card is no longer open. Use the newest card."; nothing recorded | mapped: Cards from before 9 Dec exist only in Slack; the web shows the same refusal if one is reached |
 | `TR-X-18` | GT-02 → GT-02 | prohibited | — | Composer off while a card waits: "This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card." The server's backstop is conflict reply_blocked_by_card (409 card_waiting) | mapped |

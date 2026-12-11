@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Copy, GitBranch, Link2, Loader2, Lock, Send, Users, Settings2 } from "lucide-react";
+import { ArrowLeft, Copy, GitBranch, Link2, ListChecks, Loader2, Lock, Send, Users, Settings2 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useProject } from "@/components/project/project-context";
@@ -27,12 +27,24 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ServiceError } from "@/services/errors";
-import { JOB_ROLES, type InvitationLink, type JobRole, type SlackSignInLinksResult } from "@/domain/types";
+import { Checkbox } from "@/components/ui/checkbox";
+import { canApproveStep } from "@/domain/setup";
+import {
+  JOB_ROLES,
+  STAGE_KEYS,
+  type ApprovalPolicy,
+  type InvitationLink,
+  type JobRole,
+  type SlackSignInLinksResult,
+  type StageKey,
+  type UserId,
+} from "@/domain/types";
 import { cn } from "@/lib/utils";
 
 const SECTIONS = [
   { id: "general", Icon: Settings2 },
   { id: "members", Icon: Users },
+  { id: "approvals", Icon: ListChecks },
   { id: "repositories", Icon: GitBranch },
 ] as const;
 type Section = (typeof SECTIONS)[number]["id"];
@@ -48,11 +60,11 @@ export function SettingsPage() {
 
   return (
     <>
-      <header className="flex shrink-0 items-center gap-3 border-b bg-background px-5 py-3">
+      <header className="flex shrink-0 items-center gap-2 border-b bg-background px-3 py-3 md:gap-3 md:px-5">
         <Button variant="ghost" size="sm" asChild>
           <Link href={`/projects/${project.id}/stages/${project.currentStage}`}>
             <ArrowLeft aria-hidden />
-            {t("viewer.backToWorkspace")}
+            <span className="max-md:sr-only">{t("viewer.backToWorkspace")}</span>
           </Link>
         </Button>
         <div className="h-6 w-px bg-border" aria-hidden />
@@ -62,9 +74,9 @@ export function SettingsPage() {
         </div>
         <StatusBadge status={project.status} />
       </header>
-      <div className="flex min-h-0 flex-1">
-        <nav aria-label={t("settings.title")} className="w-56 shrink-0 border-r bg-surface p-3">
-          <ul className="space-y-0.5">
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <nav aria-label={t("settings.title")} className="shrink-0 border-b bg-surface p-2 md:w-56 md:border-r md:border-b-0 md:p-3">
+          <ul className="flex gap-1 overflow-x-auto md:block md:space-y-0.5">
             {SECTIONS.map(({ id, Icon }) => (
               <li key={id}>
                 <button
@@ -72,7 +84,7 @@ export function SettingsPage() {
                   aria-current={section === id ? "page" : undefined}
                   onClick={() => router.replace(`${pathname}?section=${id}`, { scroll: false })}
                   className={cn(
-                    "flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground",
+                    "flex w-full items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground",
                     section === id && "bg-accent font-medium text-accent-foreground hover:bg-accent",
                   )}
                 >
@@ -84,7 +96,7 @@ export function SettingsPage() {
           </ul>
         </nav>
         <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto bg-surface outline-none">
-          <div className="mx-auto max-w-3xl px-8 py-8">
+          <div className="mx-auto max-w-3xl px-3 py-4 md:px-8 md:py-8">
             {readOnly && (
               <p className="mb-6 flex items-center gap-2 rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground" role="status">
                 <Lock className="size-4" aria-hidden />
@@ -93,6 +105,7 @@ export function SettingsPage() {
             )}
             {section === "general" && <GeneralSection />}
             {section === "members" && <MembersSection />}
+            {section === "approvals" && <ApprovalsSection />}
             {section === "repositories" && <RepositoriesSection />}
           </div>
         </main>
@@ -103,7 +116,7 @@ export function SettingsPage() {
 
 function Card({ title, description, children, tone }: { title: string; description?: string; children: React.ReactNode; tone?: "danger" }) {
   return (
-    <section className={cn("rounded-xl border bg-background p-6", tone === "danger" && "border-destructive/30")}>
+    <section className={cn("min-w-0 rounded-xl border bg-background p-4 md:p-6", tone === "danger" && "border-destructive/30")}>
       <h2 className={cn("text-base font-semibold", tone === "danger" && "text-destructive")}>{title}</h2>
       {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       <div className="mt-4">{children}</div>
@@ -124,15 +137,14 @@ function GeneralSection() {
   return (
     <div className="space-y-6">
       <Card title={t("settings.general")}>
-        <dl className="grid grid-cols-[180px_1fr] gap-y-3 text-sm">
+        <dl className="grid gap-y-1 text-sm sm:grid-cols-[180px_1fr] sm:gap-y-3">
           <dt className="text-muted-foreground">{t("settings.projectName")}</dt>
           <dd className="font-medium">{project.name}</dd>
           <dt className="text-muted-foreground">{t("settings.description")}</dt>
           <dd>{project.description || "—"}</dd>
           <dt className="text-muted-foreground">{t("settings.approvalPolicy")}</dt>
           <dd>
-            {project.approvalPolicy === "all" ? t("settings.policyAll") : t("settings.policyAny")}
-            <span className="block text-xs text-muted-foreground">{t("settings.policyHint")}</span>
+            {t("settings.policyPerStep")}
           </dd>
         </dl>
       </Card>
@@ -322,6 +334,169 @@ function InviteCard() {
               )}
             </div>
           )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+type Ticks = Record<UserId, StageKey[]>;
+
+/** D6 (#24): who approves each step, with role-locked ticks, and each step's policy. */
+function ApprovalsSection() {
+  const { project, can } = useProject();
+  // Keyed by the saved approvals, so a save (here or elsewhere) resets the draft; other updates keep it.
+  return <ApprovalsEditor key={JSON.stringify([project.stageApprovers, project.stagePolicies])} editable={can("project.manage")} />;
+}
+
+function ApprovalsEditor({ editable }: { editable: boolean }) {
+  const { t } = useI18n();
+  const { project } = useProject();
+  const { userById } = useSession();
+  const services = useServices();
+  const initialTicks = (): Ticks =>
+    Object.fromEntries(
+      project.members.map((m) => [m.userId, STAGE_KEYS.filter((k) => (project.stageApprovers?.[k] ?? []).includes(m.userId))]),
+    );
+  const initialPolicies = (): Record<StageKey, ApprovalPolicy> =>
+    Object.fromEntries(STAGE_KEYS.map((k) => [k, project.stagePolicies?.[k] ?? project.approvalPolicy])) as Record<StageKey, ApprovalPolicy>;
+  const [ticks, setTicks] = useState<Ticks>(initialTicks);
+  const [policies, setPolicies] = useState(initialPolicies);
+  const [saving, setSaving] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const done = new Set(project.stages.filter((s) => s.status === "completed").map((s) => s.key));
+  const uncovered = STAGE_KEYS.filter((k) => !done.has(k) && !project.members.some((m) => ticks[m.userId]?.includes(k)));
+  const dirty =
+    JSON.stringify(ticks) !== JSON.stringify(initialTicks()) || JSON.stringify(policies) !== JSON.stringify(initialPolicies());
+  const stepName = (k: StageKey) => `${STAGE_KEYS.indexOf(k) + 1}. ${t(`stages.${k}`)}`;
+
+  function toggle(userId: UserId, k: StageKey, on: boolean) {
+    setServerError(null);
+    setTicks((prev) => {
+      const steps = prev[userId] ?? [];
+      return { ...prev, [userId]: STAGE_KEYS.filter((s) => (s === k ? on : steps.includes(s))) };
+    });
+  }
+
+  async function save() {
+    setSaving(true);
+    setServerError(null);
+    try {
+      await services.projects.updateApprovals(project.id, {
+        approvers: project.members.map((m) => ({ userId: m.userId, approverFor: ticks[m.userId] ?? [] })),
+        policies,
+      });
+      toast.success(t("settings.approvalsSaved"));
+    } catch (err) {
+      const stages = err instanceof ServiceError ? (err.details?.stages as StageKey[] | undefined) : undefined;
+      setServerError(stages?.length ? t("settings.approvalsNoApprover", { steps: stages.map(stepName).join(", ") }) : errorMessage(t, err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const problem = uncovered.length ? t("settings.approvalsNoApprover", { steps: uncovered.map(stepName).join(", ") }) : serverError;
+
+  return (
+    <Card title={t("settings.approvals")} description={t("settings.approvalsHint")}>
+      {!editable && (
+        <p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground" role="status">
+          <Lock className="size-4" aria-hidden />
+          {t("settings.approvalsReadOnly")}
+        </p>
+      )}
+      <div className="overflow-x-auto rounded-md border" data-testid="approvals-table">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/50 text-xs text-muted-foreground">
+            <tr>
+              <th scope="col" className="px-3 py-2 text-left font-medium">
+                {t("settings.approvalsStep")}
+              </th>
+              {project.members.map((m) => {
+                const u = userById(m.userId);
+                return (
+                  <th key={m.userId} scope="col" className="px-2 py-2 text-center font-medium">
+                    <div className="flex flex-col items-center gap-1">
+                      <UserAvatar user={u} size="sm" />
+                      <span className="whitespace-nowrap">{u?.name.split(" ")[0]}</span>
+                      {u?.jobRole && <span className="text-[11px]">{u.jobRole}</span>}
+                    </div>
+                  </th>
+                );
+              })}
+              <th scope="col" className="px-3 py-2 text-left font-medium">
+                {t("settings.approvalsPolicy")}
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {STAGE_KEYS.map((k) => (
+              <tr key={k} data-testid={`approvals-row-${k}`} className={cn(uncovered.includes(k) && "bg-destructive/5")}>
+                <th scope="row" className="whitespace-nowrap px-3 py-2 text-left font-normal">
+                  {stepName(k)}
+                  {done.has(k) && <span className="ml-2 text-xs text-muted-foreground">{t("settings.approvalsDone")}</span>}
+                </th>
+                {project.members.map((m) => {
+                  const u = userById(m.userId);
+                  const allowed = canApproveStep(u?.jobRole, k);
+                  const reason = allowed ? undefined : k === "cls" ? t("create.onlyPm") : t("create.notDev");
+                  return (
+                    <td key={m.userId} className="px-2 py-2 text-center" title={reason}>
+                      <Checkbox
+                        checked={ticks[m.userId]?.includes(k) ?? false}
+                        disabled={!editable || !allowed || saving}
+                        onCheckedChange={(v) => toggle(m.userId, k, v === true)}
+                        aria-label={t("settings.approvalsTick", { name: u?.name ?? "", step: t(`stages.${k}`) })}
+                        data-testid={`tick-${k}-${m.userId}`}
+                      />
+                      {reason && <span className="sr-only">{reason}</span>}
+                    </td>
+                  );
+                })}
+                <td className="px-3 py-2">
+                  <Select
+                    value={policies[k]}
+                    disabled={!editable || saving}
+                    onValueChange={(v) => setPolicies((prev) => ({ ...prev, [k]: v as ApprovalPolicy }))}
+                  >
+                    <SelectTrigger className="h-8 w-28" aria-label={`${t("settings.approvalsPolicy")}: ${stepName(k)}`} data-testid={`policy-${k}`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">{t("settings.approvalsPolicyAll")}</SelectItem>
+                      <SelectItem value="any">{t("settings.approvalsPolicyAny")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 text-xs text-muted-foreground">{t("settings.approvalsApplyHint")}</p>
+      {problem && (
+        <p role="alert" className="mt-3 text-sm text-destructive" data-testid="approvals-error">
+          {problem}
+        </p>
+      )}
+      {editable && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button onClick={save} disabled={!dirty || uncovered.length > 0 || saving} data-testid="approvals-save">
+            {saving && <Loader2 className="animate-spin" aria-hidden />}
+            {saving ? t("settings.approvalsSaving") : t("settings.approvalsSave")}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={!dirty || saving}
+            onClick={() => {
+              setTicks(initialTicks());
+              setPolicies(initialPolicies());
+              setServerError(null);
+            }}
+          >
+            {t("settings.approvalsReset")}
+          </Button>
         </div>
       )}
     </Card>

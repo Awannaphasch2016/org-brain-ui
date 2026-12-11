@@ -20,6 +20,7 @@ import type {
   InfraCostReport,
   ConnectionState,
   ConversationEvent,
+  ApprovalsInput,
   CreateProjectInput,
   SetupConnections,
   CurrentSession,
@@ -74,6 +75,11 @@ export interface ProjectService {
   create(input: CreateProjectInput): Promise<Project>;
   /** Permanently cancel an unfinished project. Irreversible. */
   cancel(projectId: ProjectId): Promise<Project>;
+  /**
+   * D6 (#24): set who approves each step and each step's policy. Needs project.manage. A card
+   * already waiting keeps its reviewers and policy; the change applies from the next card.
+   */
+  updateApprovals(projectId: ProjectId, input: ApprovalsInput): Promise<Project>;
   /** Records access for "most recently accessed" sidebar ordering. */
   recordAccess(projectId: ProjectId): Promise<void>;
   /** Fires when the list of projects or their summaries change. */
