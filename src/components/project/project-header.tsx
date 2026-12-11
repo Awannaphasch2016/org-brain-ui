@@ -38,7 +38,7 @@ export function ProjectHeader({ viewing }: { viewing?: StageKey }) {
             {t("common.stage", { n: stageNo })} · {stageName(project.currentStage)}
           </p>
         </div>
-        <StatusBadge status={project.status} blocked={stages.find((s) => s.key === project.currentStage)?.recording?.state === "blocked"} />
+        <StatusBadge compact status={project.status} blocked={stages.find((s) => s.key === project.currentStage)?.recording?.state === "blocked"} />
         <Popover>
           <PopoverTrigger asChild>
             <button
