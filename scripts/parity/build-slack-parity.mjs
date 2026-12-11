@@ -79,7 +79,7 @@ const discrepancies = [
     ["ISO-3", "Repositories", "One repository per project, created by Org Brain through its GitHub App.", "Two repositories chosen by the person: the application and `<app>-iso-29110-deliverables`."],
     ["ISO-4", "Input", "The terms of reference: text or one .md/.txt file.", "A folder tree of client files, organized by the AI."],
     ["ISO-5", "Credentials", "No credentials store; hosting is connected by the organization.", "No credentials store; Release uses the organization's hosting connection.", "Done (#32)."],
-    ["ISO-6", "Previews", "A preview deployment per Build, used by the readiness checks and UAT.", "Previews from Build onwards; Architecture has none since #31. Not yet one per Build."],
+    ["ISO-6", "Previews", "A preview deployment per Build, used by the readiness checks and UAT.", "One preview deployment per verified Build (build-1, build-2, …). Build, Testing and UAT have a Preview tab that shows the latest verified build, with a selector for earlier builds. Testing and UAT messages cite the build they run against.", "Done (#33)."],
   ].map(([id, title, slack, web, done]) => ({ id, title, ids: [], slack, web,
     proposal: "Follow Org Brain.", action: done ?? "Owner decided (10 Dec): follow Org Brain." })),
 ];

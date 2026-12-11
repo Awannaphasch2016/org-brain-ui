@@ -105,7 +105,7 @@ const STAGE_TABS: Record<StageKey, WorkspaceTab[]> = {
   arc: ["deliverables"],
   iss: ["deliverables"],
   bld: ["preview", "code", "deliverables"],
-  tst: ["deliverables", "code"],
+  tst: ["deliverables", "preview", "code"],
   uat: ["preview", "deliverables"],
   rel: ["deliverables", "code"],
   cls: ["deliverables", "code"],
@@ -934,11 +934,13 @@ export function createMockServices(): WeWebPlusServices {
     },
 
     previews: {
-      async get(pid, target) {
+      async get(pid, target, buildId) {
         const db = getDb();
         project(db, pid);
         const pv = db.previews[pid] ?? {};
-        const build = pv.application;
+        const builds = pv.builds ?? (pv.application ? [pv.application] : []);
+        const latest = pv.application;
+        const build = (buildId && builds.find((b) => b.buildId === buildId)) || latest;
         // The mock preview runtime reads build data from storage: persist first.
         flush();
         const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -952,6 +954,8 @@ export function createMockServices(): WeWebPlusServices {
               verifiedAt: build.verifiedAt,
               screens: build.model.screens.map((s) => ({ id: s.id, name: s.name, path: s.path })),
               newerBuildInProgress: pv.applicationBuilding,
+              builds: builds.map((b) => ({ buildId: b.buildId, verifiedAt: b.verifiedAt })),
+              latestBuildId: latest?.buildId,
             }
           : { target, status: "preparing", screens: [] };
         return latency(info, 0);

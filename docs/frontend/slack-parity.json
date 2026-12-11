@@ -276,9 +276,9 @@
       "title": "Previews",
       "ids": [],
       "slack": "A preview deployment per Build, used by the readiness checks and UAT.",
-      "web": "Previews from Build onwards; Architecture has none since #31. Not yet one per Build.",
+      "web": "One preview deployment per verified Build (build-1, build-2, …). Build, Testing and UAT have a Preview tab that shows the latest verified build, with a selector for earlier builds. Testing and UAT messages cite the build they run against.",
       "proposal": "Follow Org Brain.",
-      "action": "Owner decided (10 Dec): follow Org Brain."
+      "action": "Done (#33)."
     }
   ],
   "states": [

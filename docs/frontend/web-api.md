@@ -81,7 +81,7 @@ Send `If-None-Match` with the last `ETag`; `304` means nothing changed.
     card?: { id: string; pullRequest: number; headSha: string; postedAt: string };
     approvers: { userId: string; name: string }[];   // per step (D6)
     canDecide: boolean;
-    preview?: { url: string };    // Build, Testing and UAT only, once a preview exists (ISO-6)
+    preview?: { url: string; buildId: string; builds: { buildId: string; url: string; verifiedAt: string }[] };  // Build, Testing and UAT only, once a preview exists (ISO-6)
   }[];
 }
 ```
@@ -89,6 +89,8 @@ Send `If-None-Match` with the last `ETag`; `304` means nothing changed.
 On the web, `recording` and `recording_blocked` map to `StageState.recording` (`{ state: "recording" | "blocked", since, reason }`, with `reason` = `blockedReason`). The step stays active, and its approved card shows "Recording the approval…" or "Recording blocked: <reason>". The card offers no retry. The next step becomes active only when the project view says so (D11, #29).
 
 On the web, `needs_review` maps to `StageState.needsReview` and `round` to `StageState.round` (D12, #30). When Testing is approved with an open major or critical code defect, Build becomes the current step again with `round` 2 and Testing shows `needs_review` until it runs again after the defect-fix build. The Testing card's defects come as `defects: { id, severity: "critical" | "major" | "minor", title }[]` on the card; the web labels Approve "Approve with open defects" when one is major or critical. Earlier rounds stay as earlier cards, read-only.
+
+Each verified Build has its own preview deployment (ISO-6, #33). `preview.url` and `preview.buildId` are the latest verified build, which Testing and UAT run against; `preview.builds` lists every verified build, oldest first. The web's Preview tab shows the latest by default and lets the member open an earlier build, with a note that it is not the one under test. The web asks for one build with `GET /projects/:id/previews/application?build=<buildId>` in its own service contract; a server that offers only `preview.builds` serves that from the list.
 
 There is no stored state ID. Slack's state-transition IDs (`ST-SRS-03` …) are mapped on the web from step key + state where needed (`docs/frontend/slack-parity.json`).
 

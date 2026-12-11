@@ -442,6 +442,10 @@ export const th: Dictionary = {
     frameTitle: "ตัวอย่างเว็บไซต์ที่สร้างขึ้นแบบแยกส่วน",
     verifiedBuild: "บิลด์ที่ตรวจสอบแล้ว {id}",
     newerBuilding: "กำลังตรวจสอบบิลด์ที่ใหม่กว่า",
+    build: "บิลด์",
+    latestBuild: "{id} · ล่าสุด",
+    olderBuild: "คุณกำลังดู {id} ซึ่งเป็นบิลด์ก่อนหน้า การทดสอบและ UAT ใช้บิลด์ล่าสุดที่ตรวจสอบแล้ว คือ {latest}",
+    showLatest: "แสดงบิลด์ล่าสุด",
   },
   code: {
     explorer: "ไฟล์",

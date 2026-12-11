@@ -119,7 +119,8 @@ export interface MockDb {
   deliverableFolders: Record<ProjectId, MockFolder[]>;
   inputs: Record<string, MockInputNode>;
   github: { connected: boolean; login?: string; installationId?: string; repositories: GitHubRepository[] };
-  previews: Record<ProjectId, { application?: PreviewBuild; applicationBuilding?: boolean }>;
+  /** application: the latest verified build; builds: every verified build, oldest first (one preview deployment per Build). */
+  previews: Record<ProjectId, { application?: PreviewBuild; applicationBuilding?: boolean; builds?: PreviewBuild[] }>;
   code: Record<ProjectId, Record<string, CodeFile>>;
   handoff: Record<ProjectId, HandoffRecord>;
   engine: Record<ProjectId, EngineState>;

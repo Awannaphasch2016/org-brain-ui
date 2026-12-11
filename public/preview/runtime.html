@@ -86,7 +86,8 @@
     try {
       var db = JSON.parse(localStorage.getItem("wewebplus.mock.v1"));
       var pv = db.previews[project] || {};
-      var build = pv.application;
+      var wanted = qs.get("build");
+      var build = (pv.builds || []).filter(function (b) { return b.buildId === wanted; })[0] || pv.application;
       return build ? build.model : null;
     } catch (e) { return null; }
   }

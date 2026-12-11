@@ -328,7 +328,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       proposeOrganization: (files) => call("POST", "/setup/inputs/organize", { files }),
     },
     previews: {
-      get: (id, target) => call("GET", `/projects/${enc(id)}/previews/${target}`),
+      get: (id, target, buildId) => call("GET", `/projects/${enc(id)}/previews/${target}${buildId ? `?build=${enc(buildId)}` : ""}`),
     },
     code: {
       getTree: (id) => call("GET", `/projects/${enc(id)}/code/tree`),

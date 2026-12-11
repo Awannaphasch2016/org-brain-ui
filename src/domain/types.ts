@@ -688,6 +688,10 @@ export interface PreviewInfo {
   screens: PreviewScreen[];
   /** True when a newer build is still being implemented or verified. */
   newerBuildInProgress?: boolean;
+  /** Every verified build of this project, oldest first: each Build has its own preview deployment. */
+  builds?: { buildId: PreviewBuildId; verifiedAt: ISODateString }[];
+  /** The newest verified build; buildId differs from it when an older build is shown. */
+  latestBuildId?: PreviewBuildId;
 }
 
 export interface CodeTreeNode {

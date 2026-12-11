@@ -638,6 +638,14 @@ const answerOf = (db: MockDb, id: string) => db.questions[id]?.answer?.value;
 const correctionIntent = (st: EngineState, lang: Lang) =>
   [tx(st.vars.rejectReason, lang), tx(st.vars.clarification, lang)].filter(Boolean).join(" — ");
 
+/** Each verified Build gets its own preview deployment; the newest one is the default preview. */
+function publishBuild(db: MockDb, pid: ProjectId, buildId: string) {
+  const pv = db.previews[pid];
+  const build = { buildId, verifiedAt: nowIso(), model: createDesignModel() };
+  pv.builds = [...(pv.builds ?? (pv.application ? [pv.application] : [])).filter((b) => b.buildId !== buildId), build];
+  pv.application = build;
+}
+
 const HANDLERS: Record<HandlerName, HandlerFn> = {
   "tor.afterQuestions": (db, _pid, _st, { questionIds }) => {
     const t = answerOf(db, questionIds[1]);
@@ -669,7 +677,7 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
   },
 
   "bld.firstBuild": (db, pid) => {
-    db.previews[pid].application = { buildId: "build-1", verifiedAt: nowIso(), model: createDesignModel() };
+    publishBuild(db, pid, "build-1");
     db.previews[pid].applicationBuilding = true;
     emitP({ type: "preview.updated", projectId: pid });
     return [
@@ -683,7 +691,7 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
   },
 
   "bld.secondBuild": (db, pid) => {
-    db.previews[pid].application = { buildId: "build-2", verifiedAt: nowIso(), model: createDesignModel() };
+    publishBuild(db, pid, "build-2");
     db.previews[pid].applicationBuilding = false;
     emitP({ type: "preview.updated", projectId: pid });
     return [{ t: "say", kind: "status", text: L("บิลด์ 2 ผ่านการตรวจสอบ — อัปเดตตัวอย่างแล้ว", "Build 2 verified — preview updated") }];
@@ -772,7 +780,7 @@ const HANDLERS: Record<HandlerName, HandlerFn> = {
   },
 
   "bld.defectFix": (db, pid, st) => {
-    db.previews[pid].application = { buildId: "build-3", verifiedAt: nowIso(), model: createDesignModel() };
+    publishBuild(db, pid, "build-3");
     db.previews[pid].applicationBuilding = false;
     emitP({ type: "preview.updated", projectId: pid });
     const round = db.projects[pid].stages.find((s) => s.key === "bld")?.round;

@@ -221,7 +221,8 @@ export interface ProjectInputService {
 }
 
 export interface PreviewService {
-  get(projectId: ProjectId, target: PreviewTarget): Promise<PreviewInfo>;
+  /** buildId: a specific verified build; omitted, the newest one. */
+  get(projectId: ProjectId, target: PreviewTarget, buildId?: string): Promise<PreviewInfo>;
 }
 
 export interface CodeService {
