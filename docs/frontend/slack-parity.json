@@ -11,15 +11,14 @@
     },
     "counts": {
       "states": {
-        "mapped": 111,
-        "partial": 9,
-        "missing": 9
+        "mapped": 126,
+        "partial": 3
       },
       "transitions": {
-        "partial": 10,
-        "mapped": 170,
-        "missing": 22,
-        "server-only": 1
+        "mapped": 196,
+        "partial": 4,
+        "server-only": 1,
+        "missing": 2
       }
     }
   },
@@ -115,26 +114,23 @@
         "SU-13"
       ],
       "slack": "Five persisted, shared steps: connections check, workflow choice, brief (text or one .md/.txt file of at most 1 MB), team with per-step approvers limited by role, then name and Create. Org Brain creates one repository. Anyone with project.create can continue someone else's setup.",
-      "web": "A five-step wizard that only exists in one browser until Create: details, members with a role, two repositories chosen by the person (application and ISO deliverables), an input file tree, then AI organization of the files. No connections check, no workflow choice, no per-step approvers.",
+      "web": "Org Brain's five steps (#23): connections (GitHub and hosting, with Check again), the ISO workflow, one TOR (pasted, or one .md/.txt file of at most 1 MB), the team with per-step approval ticks limited by job role, then the name (from the TOR's title) and Create. The server makes one repository; Try again reuses the setup's idempotency key. The setup lives in one browser until Create, so nobody else continues it (TR-SU-27).",
       "proposal": "Rebuild the web wizard on Slack's steps once the owner decides the model: Connections (read-only check), Workflow, Brief, Team and approvals, Create. Keep it client-side until Create unless the owner wants a setup that several people continue (TR-SU-27). In that case setups need the persisted project_setups row through the API.",
-      "action": "Owner decided (10 Dec): follow Org Brain's setup, with one repository (ISO-3) and one TOR (ISO-4)."
+      "action": "Done (#23) in the mock: SetupService.checkConnections (GET /web/setup/connections) and POST /web/projects { name, workflow, tor, team[].approverFor, idempotencyKey } (web-api.md §6). Next: the project's Inputs become the TOR view (ISO-4)."
     },
     {
       "id": "D6",
       "title": "Approvers are per project, not per step",
       "ids": [
-        "SU-07",
-        "SU-08",
-        "TR-SU-15",
         "TR-X-04",
         "TR-X-05",
         "TR-X-07",
         "TR-X-14"
       ],
       "slack": "Each step has named approvers. The organization limits roles per step (Closure: PM only; Requirements (SRS): not Dev). Setup refuses Done while nobody may approve the first step.",
-      "web": "One approval policy (all or any) per project, and a project-wide stage.review capability.",
+      "web": "Setup ticks the steps each member approves (#23), limited by job role, and those ticks decide each step's eligible reviewers. Settings can't change them yet, and the approval policy (all or any) is still per project.",
       "proposal": "Review.eligibleReviewerIds and ReviewerContext.canDecide already let the server decide per step, so the card needs no change. Setup and Settings need a per-step approvers editor with role-locked ticks, and the policy moves per step.",
-      "action": "Contract change; follows D5."
+      "action": "Setup's part is done (#23): ProjectMember.approverFor decides each step's eligible reviewers. Next (#24): Settings edits the approvers, and the policy moves per step."
     },
     {
       "id": "D7",
@@ -296,11 +292,10 @@
       "id": "PH-1",
       "name": "Setup",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
         "interaction": "—",
-        "feedback": "The wizard's steps",
-        "discrepancy": "D5"
+        "feedback": "Setup's five steps: connections, workflow, TOR, team and approvals, name and create"
       }
     },
     {
@@ -427,163 +422,140 @@
       "id": "SU-00",
       "name": "Menu shown",
       "web": {
-        "status": "missing",
-        "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "The web wizard has different steps; rebuild after the model decision"
+        "status": "mapped",
+        "element": "Home page",
+        "interaction": "Create project",
+        "feedback": "Home's Create project starts a setup (the web has no menu card)"
       }
     },
     {
       "id": "SU-01",
       "name": "Checking connections",
       "web": {
-        "status": "missing",
-        "element": "New project wizard (create-project-wizard.tsx)",
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx) → Connections",
         "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "The web wizard has different steps; rebuild after the model decision"
+        "feedback": "\"Checking the connections…\" while GET /web/setup/connections runs"
       }
     },
     {
       "id": "SU-02",
       "name": "Connections blocked",
       "web": {
-        "status": "missing",
-        "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "The web wizard has different steps; rebuild after the model decision"
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx) → Connections",
+        "interaction": "Check again",
+        "feedback": "The connection that is not ready is marked \"Not connected\"; \"Setup can't continue until both are connected…\"; Next is off"
       }
     },
     {
       "id": "SU-03",
       "name": "Choosing the workflow",
       "web": {
-        "status": "missing",
-        "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "The web wizard has different steps; rebuild after the model decision"
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx) → Workflow",
+        "interaction": "Choose ISO/IEC 29110 workflow",
+        "feedback": "One workflow card; Next is off until it is chosen"
       }
     },
     {
       "id": "SU-04",
       "name": "Waiting for the terms of reference",
       "web": {
-        "status": "missing",
-        "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "The web wizard has different steps; rebuild after the model decision"
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx) → Terms of reference",
+        "interaction": "Paste the TOR, or Upload a file",
+        "feedback": "Text box and file button (one .md or .txt of at most 1 MB)"
       }
     },
     {
       "id": "SU-05",
       "name": "Terms of reference received",
       "web": {
-        "status": "missing",
-        "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "The web wizard has different steps; rebuild after the model decision"
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx) → Terms of reference",
+        "interaction": "Clear and give another, or Next",
+        "feedback": "The TOR's title, source (file name or pasted text), size and first lines"
       }
     },
     {
       "id": "SU-06",
       "name": "Terms of reference refused",
       "web": {
-        "status": "missing",
-        "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "The web wizard has different steps; rebuild after the model decision"
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx) → Terms of reference",
+        "interaction": "Give another",
+        "feedback": "The reason: \"Only a .md or .txt file can be used.\", \"Upload one file only.\" or \"The TOR is over 1 MB.\""
       }
     },
     {
       "id": "SU-07",
       "name": "Team and approvals",
       "web": {
-        "status": "missing",
-        "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "The web wizard has different steps; rebuild after the model decision"
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx) → Team and approvals",
+        "interaction": "Add member, Approvals, Done",
+        "feedback": "Each member with their job role, project role and \"Approves n of 10 steps\"; the starter can't be removed"
       }
     },
     {
       "id": "SU-08",
       "name": "One member's approvals",
       "web": {
-        "status": "missing",
-        "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "The web wizard has different steps; rebuild after the model decision"
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx) → Approvals dialog",
+        "interaction": "Tick the steps; Save or Cancel",
+        "feedback": "Ten ticks; those the job role doesn't allow are off with the reason (\"PM only\", \"Not for developers\")"
       }
     },
     {
       "id": "SU-09",
       "name": "Ready to create",
       "web": {
-        "status": "partial",
-        "element": "New project wizard (create-project-wizard.tsx) → Details step",
-        "interaction": "Name field",
-        "feedback": "Inline name errors (required, format, duplicate)",
-        "discrepancy": "D5"
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx) → Name and create",
+        "interaction": "Create project, Change name",
+        "feedback": "Workflow, TOR and team summary; the name suggested from the TOR's title"
       }
     },
     {
       "id": "SU-10",
       "name": "Changing the name",
       "web": {
-        "status": "partial",
-        "element": "New project wizard (create-project-wizard.tsx) → Details step",
-        "interaction": "Edit the name",
-        "feedback": "Inline name error",
-        "discrepancy": "D5"
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx) → Name and create",
+        "interaction": "Save the name, or Cancel",
+        "feedback": "Name field with its problem (required, over 80 characters, taken)"
       }
     },
     {
       "id": "SU-11",
       "name": "Creating the project",
       "web": {
-        "status": "partial",
-        "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "Create (button disabled while creating)",
-        "feedback": "Spinner on Create",
-        "discrepancy": "D5"
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx) → Name and create",
+        "interaction": "—",
+        "feedback": "\"Creating the project and its repository…\""
       }
     },
     {
       "id": "SU-12",
       "name": "Creation failed",
       "web": {
-        "status": "partial",
-        "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "Create again",
-        "feedback": "Error toast; the wizard keeps its data",
-        "discrepancy": "D5"
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx) → Name and create",
+        "interaction": "Try again",
+        "feedback": "\"The project couldn't be created. Nothing was made; try again.\""
       }
     },
     {
       "id": "SU-13",
       "name": "Project created",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "Project page",
         "interaction": "—",
-        "feedback": "Redirect to the new project; stage 1 starts",
-        "discrepancy": "D5"
+        "feedback": "\"<name> created\"; the project opens at its TOR step, which starts"
       }
     },
     {
@@ -1620,11 +1592,10 @@
       "trigger": "A person asks for a project (a top-level mention that asks for one, or Start a project on the menu)",
       "actor": "Member with project.create",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "New project",
-        "feedback": "Wizard opens",
-        "discrepancy": "D5"
+        "interaction": "Create project",
+        "feedback": "Setup opens"
       }
     },
     {
@@ -1946,12 +1917,10 @@
       "effects": "Project message posted at top level; project_setups row created (status open, step connections, request_ts, workflow proposed uiux); Pointer posted under the request: \"This request became a project…\"; Connections checked (Slack, GitHub org, knowledge)",
       "fail": "SU-00",
       "web": {
-        "status": "partial",
-        "element": "Create project (Home) → New project wizard (create-project-wizard.tsx)",
-        "interaction": "Create project",
-        "feedback": "Only people with project.create see Create project and can open the wizard; the server refuses the rest",
-        "discrepancy": "D5",
-        "reason": "The project.create guard is done (D7, #25); the setup steps follow the rebuilt setup (D5)"
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Create project (Home)",
+        "feedback": "Setup opens and checks the connections. Only people with project.create see Create project; the server refuses the rest (D7)"
       }
     },
     {
@@ -1963,12 +1932,10 @@
       "actor": "Member",
       "effects": "Menu card posted (only the asker may use it)",
       "web": {
-        "status": "missing",
-        "element": "New project wizard (create-project-wizard.tsx)",
+        "status": "mapped",
+        "element": "Home page",
         "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "feedback": "Home shows Create project (the web's menu)"
       }
     },
     {
@@ -1982,12 +1949,10 @@
       "effects": "Menu message becomes the project message; setup row opened; Connections checked",
       "fail": "SU-00",
       "web": {
-        "status": "partial",
-        "element": "Create project (Home) → New project wizard (create-project-wizard.tsx)",
-        "interaction": "Create project",
-        "feedback": "Only people with project.create see Create project and can open the wizard; the server refuses the rest",
-        "discrepancy": "D5",
-        "reason": "The project.create guard is done (D7, #25); the setup steps follow the rebuilt setup (D5)"
+        "status": "mapped",
+        "element": "New project wizard (create-project-wizard.tsx)",
+        "interaction": "Create project (Home)",
+        "feedback": "Setup opens and checks the connections (project.create required, D7)"
       }
     },
     {
@@ -1999,12 +1964,10 @@
       "actor": "System",
       "effects": "Step 1 record, then the workflow card; step = workflow",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Next",
+        "feedback": "Both connected: Next goes to Workflow"
       }
     },
     {
@@ -2016,12 +1979,11 @@
       "actor": "System",
       "effects": "Connections card names the failure and the fix; Root line waits for an admin",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
         "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "feedback": "GitHub or hosting not connected: the blocked note with Check again",
+        "reason": "Slack also checks Slack and the knowledge connection; the web checks what web setup needs (GitHub and hosting)"
       }
     },
     {
@@ -2033,12 +1995,10 @@
       "actor": "Member with project.create",
       "effects": "Connections checked again",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Check again",
+        "feedback": "Connections checked again"
       }
     },
     {
@@ -2050,12 +2010,10 @@
       "actor": "Member with project.create",
       "effects": "Card redrawn with the selection",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Choose the workflow",
+        "feedback": "The card shows the choice"
       }
     },
     {
@@ -2068,12 +2026,10 @@
       "guards": "ISO offered; setup open",
       "effects": "Card closed: \"Step 2 · Workflow: *ISO*, chosen by @X. It has 10 approval steps.\"; the step-3 terms-of-reference card follows",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Next with ISO chosen",
+        "feedback": "\"Workflow: ISO. It has 10 approval steps.\"; the TOR step follows"
       }
     },
     {
@@ -2085,12 +2041,10 @@
       "actor": "Starter, or member with project.create",
       "effects": "Terms of reference card redrawn: \"Received from…\"",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Use this text, or upload one .md/.txt file",
+        "feedback": "TOR received: title, source and first lines"
       }
     },
     {
@@ -2102,12 +2056,10 @@
       "actor": "Member",
       "effects": "Card shows the problem, no Use button",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Upload a refused file (not .md/.txt, several, over 1 MB)",
+        "feedback": "The reason; nothing is kept"
       }
     },
     {
@@ -2119,12 +2071,10 @@
       "actor": "Member with project.create",
       "effects": "tor_after = latest message ts; Card back to waiting",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Clear and give another",
+        "feedback": "Back to the empty TOR step"
       }
     },
     {
@@ -2136,12 +2086,10 @@
       "actor": "Member with project.create",
       "effects": "Terms of reference read again (file downloaded if any); step = team, project_title from the terms of reference; Step 3 record and the team card",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Next",
+        "feedback": "The TOR is used; the name will come from its title"
       }
     },
     {
@@ -2153,12 +2101,10 @@
       "actor": "Member with project.create",
       "effects": "Member card with role-limited ticks",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Approvals on a member",
+        "feedback": "The member's approvals dialog with role-limited ticks"
       }
     },
     {
@@ -2170,12 +2116,10 @@
       "actor": "Member with project.create",
       "effects": "Card redrawn (nothing stored yet)",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Tick or untick a step",
+        "feedback": "Dialog redrawn (nothing kept until Save)"
       }
     },
     {
@@ -2188,12 +2132,10 @@
       "guards": "Role eligibility per step (Closure PM only)",
       "effects": "team JSON written with the ticked stages; Team card lists the person and what they approve",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Save, or Add member",
+        "feedback": "The member listed with \"Approves n of 10 steps\"; the ticks go to Create as team[].approverFor"
       }
     },
     {
@@ -2206,12 +2148,10 @@
       "guards": "The starter cannot be removed",
       "effects": "team JSON without the person",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Remove, or Cancel",
+        "feedback": "The member removed (not the starter), or the ticks unchanged"
       }
     },
     {
@@ -2224,12 +2164,10 @@
       "guards": "setupBlocker: someone may approve TOR",
       "effects": "Name suggested (taken names get a number); step = create; Step 4 record and the Create card",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Done",
+        "feedback": "Without anyone ticked for TOR: \"Someone must approve the first step (TOR)…\"; otherwise the name is suggested from the TOR (a taken name gets a number)"
       }
     },
     {
@@ -2241,12 +2179,10 @@
       "actor": "Member with project.create",
       "effects": "Rename card",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Change name",
+        "feedback": "Name field"
       }
     },
     {
@@ -2258,12 +2194,10 @@
       "actor": "Member with project.create",
       "effects": "project_name stored; Create card with the name",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Save a valid name, or Cancel",
+        "feedback": "The name shown"
       }
     },
     {
@@ -2275,11 +2209,10 @@
       "actor": "Member",
       "effects": "Rename card with the problem",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
         "interaction": "Enter an invalid name",
-        "feedback": "Inline name error",
-        "discrepancy": "D5"
+        "feedback": "The problem under the field; Save is off"
       }
     },
     {
@@ -2292,11 +2225,10 @@
       "guards": "setupBlocker; the name is still free; atomic move create → creating",
       "effects": "Setup moved to creating (once); Create card becomes the step 5 record; channel line: being created",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "Create",
-        "feedback": "Create disabled while creating",
-        "discrepancy": "D5"
+        "interaction": "Create project",
+        "feedback": "Creating; POST /web/projects with one idempotency key for the setup"
       }
     },
     {
@@ -2309,12 +2241,10 @@
       "effects": "Repository made; project.yaml (workflowDefinition iso), intake/tor-source.md (the TOR unchanged) and the open-items register seeded with the company defaults committed; project recorded; team and approvers applied; setup closed",
       "fail": "SU-12",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
         "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "feedback": "One private repository made; project.yaml, intake/tor-source.md and the register committed; the project opens at TOR"
       }
     },
     {
@@ -2326,11 +2256,10 @@
       "actor": "System",
       "effects": "step = failed (status stays creating); Failed card with Try again",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
         "interaction": "—",
-        "feedback": "Error toast",
-        "discrepancy": "D5"
+        "feedback": "The failure note; Create becomes Try again"
       }
     },
     {
@@ -2343,12 +2272,10 @@
       "guards": "Atomic move failed → creating; same name",
       "effects": "Same creation, idempotent (existing project.yaml kept)",
       "web": {
-        "status": "missing",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "—",
-        "feedback": "—",
-        "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "interaction": "Try again",
+        "feedback": "Same key, so the server returns the same project, never a second"
       }
     },
     {
@@ -2363,8 +2290,8 @@
       "web": {
         "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "Cancel / leave the wizard",
-        "feedback": "Nothing is created"
+        "interaction": "Cancel setup (every step)",
+        "feedback": "\"Setup cancelled. Nothing was created.\"; Home"
       }
     },
     {
@@ -2376,11 +2303,10 @@
       "actor": "Member",
       "effects": "Card redrawn with a new name; nothing created",
       "web": {
-        "status": "partial",
+        "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "Create with a taken name",
-        "feedback": "Inline \"duplicate\" name error (Slack suggests a new name instead)",
-        "discrepancy": "D5"
+        "interaction": "Create project with a name taken meanwhile",
+        "feedback": "\"… was taken while you were setting up, so nothing was created. It is now …\"; the server's free name is used"
       }
     },
     {
@@ -2392,12 +2318,12 @@
       "actor": "Member with project.create who did not start the setup",
       "effects": "The setup's team and approvers are applied to the project; Setup claimed (status done)",
       "web": {
-        "status": "missing",
+        "status": "partial",
         "element": "New project wizard (create-project-wizard.tsx)",
         "interaction": "—",
         "feedback": "—",
         "discrepancy": "D5",
-        "reason": "Follows the rebuilt setup"
+        "reason": "A web setup lives in one browser until Create, so someone else can't continue it"
       }
     },
     {
@@ -2887,8 +2813,8 @@
       "web": {
         "status": "mapped",
         "element": "New project wizard (create-project-wizard.tsx)",
-        "interaction": "Cancel / leave the wizard",
-        "feedback": "Nothing is created (the wizard stores nothing before Create)"
+        "interaction": "Cancel setup (every step)",
+        "feedback": "\"Setup cancelled. Nothing was created.\"; Home"
       }
     },
     {

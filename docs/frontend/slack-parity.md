@@ -8,9 +8,9 @@ Generated, with `slack-parity.json` beside it, by `node scripts/parity/build-sla
 
 | Status | Meaning | States | Transitions |
 |---|---|---|---|
-| mapped | Org Brain UI has an element with the same logic today (mock). | 111 | 170 |
-| partial | An element exists but the logic or feedback differs; see its discrepancy. | 9 | 10 |
-| missing | Nothing on the web yet; the reason says why. | 9 | 22 |
+| mapped | Org Brain UI has an element with the same logic today (mock). | 126 | 196 |
+| partial | An element exists but the logic or feedback differs; see its discrepancy. | 3 | 4 |
+| missing | Nothing on the web yet; the reason says why. | 0 | 2 |
 | server-only | Enforced inside Org Brain; nothing for the web to show. | 0 | 1 |
 
 Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org Brain's ten ISO steps as its stages (ISO-1, #27). The web's stages are the ten ISO steps, keyed as the backend keys them: tor (TOR), plan (Project plan), srs (Requirements (SRS)), arc (Architecture), iss (Feature-issue plan), bld (Build), tst (Testing), uat (User acceptance (UAT)), rel (Release) and cls (Closure).
@@ -52,18 +52,18 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 ### D5. Setup is a different process
 
 - **Slack:** Five persisted, shared steps: connections check, workflow choice, brief (text or one .md/.txt file of at most 1 MB), team with per-step approvers limited by role, then name and Create. Org Brain creates one repository. Anyone with project.create can continue someone else's setup.
-- **Org Brain UI today:** A five-step wizard that only exists in one browser until Create: details, members with a role, two repositories chosen by the person (application and ISO deliverables), an input file tree, then AI organization of the files. No connections check, no workflow choice, no per-step approvers.
+- **Org Brain UI today:** Org Brain's five steps (#23): connections (GitHub and hosting, with Check again), the ISO workflow, one TOR (pasted, or one .md/.txt file of at most 1 MB), the team with per-step approval ticks limited by job role, then the name (from the TOR's title) and Create. The server makes one repository; Try again reuses the setup's idempotency key. The setup lives in one browser until Create, so nobody else continues it (TR-SU-27).
 - **Proposal:** Rebuild the web wizard on Slack's steps once the owner decides the model: Connections (read-only check), Workflow, Brief, Team and approvals, Create. Keep it client-side until Create unless the owner wants a setup that several people continue (TR-SU-27). In that case setups need the persisted project_setups row through the API.
-- **Next:** Owner decided (10 Dec): follow Org Brain's setup, with one repository (ISO-3) and one TOR (ISO-4).
+- **Next:** Done (#23) in the mock: SetupService.checkConnections (GET /web/setup/connections) and POST /web/projects { name, workflow, tor, team[].approverFor, idempotencyKey } (web-api.md §6). Next: the project's Inputs become the TOR view (ISO-4).
 - **IDs:** `SU-00`, `SU-01`, `SU-02`, `SU-03`, `SU-04`, `SU-05`, `SU-06`, `SU-07`, `SU-08`, `SU-09`, `SU-10`, `SU-11`, `SU-12`, `SU-13`
 
 ### D6. Approvers are per project, not per step
 
 - **Slack:** Each step has named approvers. The organization limits roles per step (Closure: PM only; Requirements (SRS): not Dev). Setup refuses Done while nobody may approve the first step.
-- **Org Brain UI today:** One approval policy (all or any) per project, and a project-wide stage.review capability.
+- **Org Brain UI today:** Setup ticks the steps each member approves (#23), limited by job role, and those ticks decide each step's eligible reviewers. Settings can't change them yet, and the approval policy (all or any) is still per project.
 - **Proposal:** Review.eligibleReviewerIds and ReviewerContext.canDecide already let the server decide per step, so the card needs no change. Setup and Settings need a per-step approvers editor with role-locked ticks, and the policy moves per step.
-- **Next:** Contract change; follows D5.
-- **IDs:** `SU-07`, `SU-08`, `TR-SU-15`, `TR-X-04`, `TR-X-05`, `TR-X-07`, `TR-X-14`
+- **Next:** Setup's part is done (#23): ProjectMember.approverFor decides each step's eligible reviewers. Next (#24): Settings edits the approvers, and the policy moves per step.
+- **IDs:** `TR-X-04`, `TR-X-05`, `TR-X-07`, `TR-X-14`
 
 ### D7. No project.create permission
 
@@ -166,7 +166,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
 | `PH-0` | No project | Home page | — | No projects yet; New project | mapped |
-| `PH-1` | Setup | New project wizard (create-project-wizard.tsx) | — | The wizard's steps | partial (D5) |
+| `PH-1` | Setup | New project wizard (create-project-wizard.tsx) | — | Setup's five steps: connections, workflow, TOR, team and approvals, name and create | mapped |
 | `PH-TOR` | TOR | Stage tracker → TOR | — | Active stage highlighted | mapped |
 | `PH-PLN` | Project plan | Stage tracker → Project plan | — | Active stage highlighted | mapped |
 | `PH-SRS` | Requirements (SRS) | Stage tracker → Requirements (SRS) | — | Active stage highlighted | mapped |
@@ -183,7 +183,7 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-L0-01` | PH-0 → PH-1 | valid | New project | Wizard opens | partial (D5) |
+| `TR-L0-01` | PH-0 → PH-1 | valid | Create project | Setup opens | mapped |
 | `TR-L0-02` | PH-1 → PH-TOR | valid | Approve on the card | The next stage becomes active | mapped |
 | `TR-L0-03` | PH-TOR → PH-PLN | valid | Approve on the card | The next stage becomes active | mapped |
 | `TR-L0-04` | PH-PLN → PH-SRS | valid | Approve on the card | The next stage becomes active | mapped |
@@ -211,53 +211,53 @@ Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org 
 
 | State | Slack meaning | Org Brain UI element | Web action | What the person sees | Status |
 |---|---|---|---|---|---|
-| `SU-00` | Menu shown | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
-| `SU-01` | Checking connections | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
-| `SU-02` | Connections blocked | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
-| `SU-03` | Choosing the workflow | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
-| `SU-04` | Waiting for the terms of reference | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
-| `SU-05` | Terms of reference received | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
-| `SU-06` | Terms of reference refused | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
-| `SU-07` | Team and approvals | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
-| `SU-08` | One member's approvals | New project wizard (create-project-wizard.tsx) | — | — | missing (D5): The web wizard has different steps; rebuild after the model decision |
-| `SU-09` | Ready to create | New project wizard (create-project-wizard.tsx) → Details step | Name field | Inline name errors (required, format, duplicate) | partial (D5) |
-| `SU-10` | Changing the name | New project wizard (create-project-wizard.tsx) → Details step | Edit the name | Inline name error | partial (D5) |
-| `SU-11` | Creating the project | New project wizard (create-project-wizard.tsx) | Create (button disabled while creating) | Spinner on Create | partial (D5) |
-| `SU-12` | Creation failed | New project wizard (create-project-wizard.tsx) | Create again | Error toast; the wizard keeps its data | partial (D5) |
-| `SU-13` | Project created | Project page | — | Redirect to the new project; stage 1 starts | partial (D5) |
+| `SU-00` | Menu shown | Home page | Create project | Home's Create project starts a setup (the web has no menu card) | mapped |
+| `SU-01` | Checking connections | New project wizard (create-project-wizard.tsx) → Connections | — | "Checking the connections…" while GET /web/setup/connections runs | mapped |
+| `SU-02` | Connections blocked | New project wizard (create-project-wizard.tsx) → Connections | Check again | The connection that is not ready is marked "Not connected"; "Setup can't continue until both are connected…"; Next is off | mapped |
+| `SU-03` | Choosing the workflow | New project wizard (create-project-wizard.tsx) → Workflow | Choose ISO/IEC 29110 workflow | One workflow card; Next is off until it is chosen | mapped |
+| `SU-04` | Waiting for the terms of reference | New project wizard (create-project-wizard.tsx) → Terms of reference | Paste the TOR, or Upload a file | Text box and file button (one .md or .txt of at most 1 MB) | mapped |
+| `SU-05` | Terms of reference received | New project wizard (create-project-wizard.tsx) → Terms of reference | Clear and give another, or Next | The TOR's title, source (file name or pasted text), size and first lines | mapped |
+| `SU-06` | Terms of reference refused | New project wizard (create-project-wizard.tsx) → Terms of reference | Give another | The reason: "Only a .md or .txt file can be used.", "Upload one file only." or "The TOR is over 1 MB." | mapped |
+| `SU-07` | Team and approvals | New project wizard (create-project-wizard.tsx) → Team and approvals | Add member, Approvals, Done | Each member with their job role, project role and "Approves n of 10 steps"; the starter can't be removed | mapped |
+| `SU-08` | One member's approvals | New project wizard (create-project-wizard.tsx) → Approvals dialog | Tick the steps; Save or Cancel | Ten ticks; those the job role doesn't allow are off with the reason ("PM only", "Not for developers") | mapped |
+| `SU-09` | Ready to create | New project wizard (create-project-wizard.tsx) → Name and create | Create project, Change name | Workflow, TOR and team summary; the name suggested from the TOR's title | mapped |
+| `SU-10` | Changing the name | New project wizard (create-project-wizard.tsx) → Name and create | Save the name, or Cancel | Name field with its problem (required, over 80 characters, taken) | mapped |
+| `SU-11` | Creating the project | New project wizard (create-project-wizard.tsx) → Name and create | — | "Creating the project and its repository…" | mapped |
+| `SU-12` | Creation failed | New project wizard (create-project-wizard.tsx) → Name and create | Try again | "The project couldn't be created. Nothing was made; try again." | mapped |
+| `SU-13` | Project created | Project page | — | "<name> created"; the project opens at its TOR step, which starts | mapped |
 | `PH-0` | No project | Home page | — | No projects yet; New project | mapped |
 | `PH-X` | Setup cancelled | New project wizard (create-project-wizard.tsx) | Cancel / leave | Nothing is created | mapped |
 
 | Transition | From → to | Kind | Web trigger | Outcome shown | Status |
 |---|---|---|---|---|---|
-| `TR-SU-01` | PH-0 → SU-01 | valid | Create project | Only people with project.create see Create project and can open the wizard; the server refuses the rest | partial (D5): The project.create guard is done (D7, #25); the setup steps follow the rebuilt setup (D5) |
-| `TR-SU-02` | PH-0 → SU-00 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-03` | SU-00 → SU-01 | valid | Create project | Only people with project.create see Create project and can open the wizard; the server refuses the rest | partial (D5): The project.create guard is done (D7, #25); the setup steps follow the rebuilt setup (D5) |
-| `TR-SU-04` | SU-01 → SU-03 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-05` | SU-01 → SU-02 | failure | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-06` | SU-02 → SU-01 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-07` | SU-03 → SU-03 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-08` | SU-03 → SU-05 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-09` | SU-04 → SU-05 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-10` | SU-04 → SU-06 | failure | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-11` | SU-05 → SU-04 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-12` | SU-05 → SU-07 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-13` | SU-07 → SU-08 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-14` | SU-08 → SU-08 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-15` | SU-08 → SU-07 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-16` | SU-08 → SU-07 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-17` | SU-07 → SU-09 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-18` | SU-09 → SU-10 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-19` | SU-10 → SU-09 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-20` | SU-10 → SU-10 | failure | Enter an invalid name | Inline name error | partial (D5) |
-| `TR-SU-21` | SU-09 → SU-11 | valid | Create | Create disabled while creating | partial (D5) |
-| `TR-SU-22` | SU-11 → SU-13 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-23` | SU-11 → SU-12 | failure | — | Error toast | partial (D5) |
-| `TR-SU-24` | SU-12 → SU-11 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-25` | SU-02 → PH-X | valid | Cancel / leave the wizard | Nothing is created | mapped |
-| `TR-SU-26` | SU-09 → SU-09 | failure | Create with a taken name | Inline "duplicate" name error (Slack suggests a new name instead) | partial (D5) |
-| `TR-SU-27` | SU-11 → SU-13 | valid | — | — | missing (D5): Follows the rebuilt setup |
-| `TR-SU-28` | SU-03 → PH-X | valid | Cancel / leave the wizard | Nothing is created (the wizard stores nothing before Create) | mapped |
+| `TR-SU-01` | PH-0 → SU-01 | valid | Create project (Home) | Setup opens and checks the connections. Only people with project.create see Create project; the server refuses the rest (D7) | mapped |
+| `TR-SU-02` | PH-0 → SU-00 | valid | — | Home shows Create project (the web's menu) | mapped |
+| `TR-SU-03` | SU-00 → SU-01 | valid | Create project (Home) | Setup opens and checks the connections (project.create required, D7) | mapped |
+| `TR-SU-04` | SU-01 → SU-03 | valid | Next | Both connected: Next goes to Workflow | mapped |
+| `TR-SU-05` | SU-01 → SU-02 | failure | — | GitHub or hosting not connected: the blocked note with Check again | mapped: Slack also checks Slack and the knowledge connection; the web checks what web setup needs (GitHub and hosting) |
+| `TR-SU-06` | SU-02 → SU-01 | valid | Check again | Connections checked again | mapped |
+| `TR-SU-07` | SU-03 → SU-03 | valid | Choose the workflow | The card shows the choice | mapped |
+| `TR-SU-08` | SU-03 → SU-05 | valid | Next with ISO chosen | "Workflow: ISO. It has 10 approval steps."; the TOR step follows | mapped |
+| `TR-SU-09` | SU-04 → SU-05 | valid | Use this text, or upload one .md/.txt file | TOR received: title, source and first lines | mapped |
+| `TR-SU-10` | SU-04 → SU-06 | failure | Upload a refused file (not .md/.txt, several, over 1 MB) | The reason; nothing is kept | mapped |
+| `TR-SU-11` | SU-05 → SU-04 | valid | Clear and give another | Back to the empty TOR step | mapped |
+| `TR-SU-12` | SU-05 → SU-07 | valid | Next | The TOR is used; the name will come from its title | mapped |
+| `TR-SU-13` | SU-07 → SU-08 | valid | Approvals on a member | The member's approvals dialog with role-limited ticks | mapped |
+| `TR-SU-14` | SU-08 → SU-08 | valid | Tick or untick a step | Dialog redrawn (nothing kept until Save) | mapped |
+| `TR-SU-15` | SU-08 → SU-07 | valid | Save, or Add member | The member listed with "Approves n of 10 steps"; the ticks go to Create as team[].approverFor | mapped |
+| `TR-SU-16` | SU-08 → SU-07 | valid | Remove, or Cancel | The member removed (not the starter), or the ticks unchanged | mapped |
+| `TR-SU-17` | SU-07 → SU-09 | valid | Done | Without anyone ticked for TOR: "Someone must approve the first step (TOR)…"; otherwise the name is suggested from the TOR (a taken name gets a number) | mapped |
+| `TR-SU-18` | SU-09 → SU-10 | valid | Change name | Name field | mapped |
+| `TR-SU-19` | SU-10 → SU-09 | valid | Save a valid name, or Cancel | The name shown | mapped |
+| `TR-SU-20` | SU-10 → SU-10 | failure | Enter an invalid name | The problem under the field; Save is off | mapped |
+| `TR-SU-21` | SU-09 → SU-11 | valid | Create project | Creating; POST /web/projects with one idempotency key for the setup | mapped |
+| `TR-SU-22` | SU-11 → SU-13 | valid | — | One private repository made; project.yaml, intake/tor-source.md and the register committed; the project opens at TOR | mapped |
+| `TR-SU-23` | SU-11 → SU-12 | failure | — | The failure note; Create becomes Try again | mapped |
+| `TR-SU-24` | SU-12 → SU-11 | valid | Try again | Same key, so the server returns the same project, never a second | mapped |
+| `TR-SU-25` | SU-02 → PH-X | valid | Cancel setup (every step) | "Setup cancelled. Nothing was created."; Home | mapped |
+| `TR-SU-26` | SU-09 → SU-09 | failure | Create project with a name taken meanwhile | "… was taken while you were setting up, so nothing was created. It is now …"; the server's free name is used | mapped |
+| `TR-SU-27` | SU-11 → SU-13 | valid | — | — | partial (D5): A web setup lives in one browser until Create, so someone else can't continue it |
+| `TR-SU-28` | SU-03 → PH-X | valid | Cancel setup (every step) | "Setup cancelled. Nothing was created."; Home | mapped |
 
 ## Step: TOR
 

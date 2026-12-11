@@ -206,3 +206,12 @@ All simulated factory output — AI messages, questions and options, review summ
 ### Starting projects (D7)
 
 Only users in `projectCreators` have `project.create` (the seed: Nida). Older stored data without the list lets everyone. `__wewebplus.setProjectCreate(false)` takes it from the current user, then reload: Home shows "Your role can't start projects…" instead of Create project, the sidebar hides its + button, `/projects/new` shows "You can't start a project", and `projects.create` is refused with `permission`. `setProjectCreate(true)` gives it back.
+
+### Setup (D5, #23)
+
+- `setup.checkConnections()` returns GitHub and hosting as connected unless `__wewebplus.setSetupConnection("github" | "hosting", false)` marks one missing (SU-02). Pass `true` to connect it again, then press Check again.
+- `projects.create` checks, in order: `project.create`, a repeated idempotency key (returns the same project), the connections, the fields, the job-role rule on each tick, that someone approves TOR, and that the name is free (case-insensitive; refused with `suggestedName`, nothing made).
+- `__wewebplus.failNextCreate()` makes the next Create fail once with nothing made (SU-12); Try again then succeeds with the same key.
+- A created project gets one private repository named from the project (a number is added if taken) and an `intake` folder in its Inputs with the TOR file (`tor-source.md` for pasted text, else the uploaded file's name). Both repository slots point at it.
+- Seed job roles: Nida PM, Arthit SA, Ploy Dev, Krit AE, Mali Dev. Older stored data has none, so nobody is limited there.
+- When a project's members carry `approverFor`, each review card's eligible reviewers are the members who tick that step; older projects keep the role-based rule.
