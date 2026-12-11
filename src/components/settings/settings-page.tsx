@@ -484,6 +484,12 @@ function ApprovalsEditor({ editable, readOnly }: { editable: boolean; readOnly: 
                       <SelectItem value="any">{t("settings.approvalsPolicyAny")}</SelectItem>
                     </SelectContent>
                   </Select>
+                  {/* A locked menu says why on screen, as the locked ticks do (#88): no hover on a phone. */}
+                  {single(k) && (
+                    <span className="mt-0.5 block w-28 text-[10px] leading-tight text-muted-foreground" aria-hidden data-testid={`policy-reason-${k}`}>
+                      {t("settings.approvalsPolicySingleShort")}
+                    </span>
+                  )}
                 </td>
               </tr>
             ))}

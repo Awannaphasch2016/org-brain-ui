@@ -855,7 +855,7 @@
       "phase": "PH-TST",
       "name": "Testing refused (no card)",
       "kind": "op",
-      "sees": "The agent's reply says why no pull request was opened: \"Refusing to open the test pull request: … (an open Critical defect, an uncovered requirement, failing tests)\". Status: \"✅ Testing: done. The reply is below.\"",
+      "sees": "The agent's reply says why no pull request was opened: \"Refusing to open the test pull request: … (an uncovered requirement, a system test that did not run or failed, failing tests)\". Status: \"✅ Testing: done. The reply is below.\"",
       "actions": "Reply in the thread with what is missing"
     },
     {
@@ -1688,7 +1688,7 @@
       "kind": "failure",
       "trigger": "The agent's turn fails",
       "actor": "Agent",
-      "effects": "Status: stopped with an error"
+      "effects": "Status: stopped with an error, with Try again. If the turn posted its approval card before the error (#435), the status instead says the card is waiting and the error came after it, offers no Try again, and the channel line says waiting for approval"
     },
     {
       "id": "TR-AR-08",

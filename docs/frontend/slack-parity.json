@@ -2417,7 +2417,7 @@
       "kind": "failure",
       "trigger": "The agent's turn fails",
       "actor": "Agent",
-      "effects": "Status: stopped with an error",
+      "effects": "Status: stopped with an error, with Try again. If the turn posted its approval card before the error (#435), the status instead says the card is waiting and the error came after it, offers no Try again, and the channel line says waiting for approval",
       "web": {
         "status": "mapped",
         "element": "Conversation timeline → agent-run status line (run-status-line.tsx)",
