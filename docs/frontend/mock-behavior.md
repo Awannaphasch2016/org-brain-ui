@@ -207,6 +207,10 @@ All simulated factory output — AI messages, questions and options, review summ
 
 Only users in `projectCreators` have `project.create` (the seed: Nida). Older stored data without the list lets everyone. `__wewebplus.setProjectCreate(false)` takes it from the current user, then reload: Home shows "Your role can't start projects…" instead of Create project, the sidebar hides its + button, `/projects/new` shows "You can't start a project", and `projects.create` is refused with `permission`. `setProjectCreate(true)` gives it back.
 
+### Invitation links (#50)
+
+`invitations.createLink` stores the token it makes. Accepting it works once, until it expires (7 days); a second accept, an unknown token or an expired one is refused with `conflict` / `invitation_closed` ("This invitation has been used, has expired, or is for someone else…"). The page can't tell a bad token before Accept: the contract has no lookup, so the refusal comes on Accept. Tokens starting `demo-` are always accepted, for demos without an admin.
+
 ### Setup (D5, #23)
 
 - `setup.checkConnections()` returns GitHub and hosting as connected unless `__wewebplus.setSetupConnection("github" | "hosting", false)` marks one missing (SU-02). Pass `true` to connect it again, then press Check again.

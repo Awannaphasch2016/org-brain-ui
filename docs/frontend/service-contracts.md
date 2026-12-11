@@ -13,7 +13,7 @@ This is the integration specification for a backend implementer. The UI depends 
 ## 2. Errors
 
 ```ts
-type ServiceErrorCode = "validation" | "permission" | "not_found" | "conflict" | "unavailable";
+type ServiceErrorCode = "validation" | "unauthenticated" | "permission" | "not_found" | "conflict" | "unavailable";
 class ServiceError extends Error {
   code: ServiceErrorCode;
   details?: { fieldErrors?: Record<string, string>; conflictId?: string; reason?: string;
@@ -26,7 +26,8 @@ class ServiceError extends Error {
 | Code | Meaning | UI handling |
 |---|---|---|
 | `validation` | Input rejected. `fieldErrors` maps field → reason token | Inline message (field or card); some cards show `message` verbatim |
-| `permission` | Caller lacks the capability / not a member | "You don't have access…" state, no retry; or toast |
+| `unauthenticated` | HTTP 401: not signed in, or the sign-in expired (#61) | "You're signed out" state with "Your sign-in has expired or wasn't recognised. Sign in again." and a **Sign in** link back to the page; or toast |
+| `permission` | HTTP 403: signed in, but lacks the capability / not a member | "You don't have access…" state, no retry; or toast |
 | `not_found` | Target missing or not visible | "Not found" / "File no longer available" |
 | `conflict` | Duplicate name (`conflictId` = existing entity), stale document version, AI lock, question already locked | Duplicate dialog, conflict notice, toast |
 | `unavailable` | Backend unreachable | Toast for a single call; connection gate for a sustained outage |
@@ -90,8 +91,8 @@ Notation: `→` return type. HTTP column is the mapping implemented in `src/serv
 
 | Method | → | HTTP | Semantics |
 |---|---|---|---|
-| `accept(token, name?)` | `{ organizationId, userId }` | `POST /web/invitations/accept` | `conflict` with `reason: "invitation_closed"` when used, expired or for someone else. Mock: any token except `closed-*` |
-| `createLink(orgId, jobRole?)` | `{ url, expiresAt }` | `POST /web/orgs/:orgId/invitations` | `org.manage` only. Mock: `<origin>/invite/mock-<random>`, 7 days |
+| `accept(token, name?)` | `{ organizationId, userId }` | `POST /web/invitations/accept` | `conflict` with `reason: "invitation_closed"` when used, expired, unknown or for someone else. Mock: a link from `createLink` works once, until it expires; any other token is refused, except `demo-*` (always accepted, for demos) |
+| `createLink(orgId, jobRole?)` | `{ url, expiresAt }` | `POST /web/orgs/:orgId/invitations` | `org.manage` only. Mock: `<origin>/invite/mock-<random>`, 7 days, stored so it works once |
 | `sendSlackSignInLinks(orgId)` | `{ sent: slackId[], skipped: { slackId, why }[] }` | `POST /web/orgs/:orgId/sign-in-links` | `org.manage` only. Mock: every mock user sent, none skipped |
 
 ### StageService

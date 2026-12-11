@@ -15,7 +15,7 @@ import { newIdempotencyKey } from "../idempotency";
 const STATUS_TO_CODE: Record<number, ServiceErrorCode> = {
   400: "validation",
   422: "validation",
-  401: "permission",
+  401: "unauthenticated",
   403: "permission",
   404: "not_found",
   409: "conflict",

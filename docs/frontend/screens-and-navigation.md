@@ -93,6 +93,7 @@ Discard buttons in the editors also confirm when there are unsaved changes.
 | Situation | What the user sees |
 |---|---|
 | Not a member / no access to project | `ErrorState` "You don't have access to this." (no Retry) — from `ServiceError("permission")` |
+| Signed out / expired sign-in (HTTP 401) | `ErrorState` "You're signed out", "Your sign-in has expired or wasn't recognised. Sign in again." and **Sign in** → `/sign-in?redirect_url=<this page>` — from `ServiceError("unauthenticated")` (#61) |
 | Unknown project | `ErrorState` "Not found" (no Retry) |
 | Invalid stage key in URL | Header + "Not found" empty state |
 | Locked stage URL | "This stage has not started yet." + *Go to current stage* |

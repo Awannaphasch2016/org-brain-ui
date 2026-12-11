@@ -56,6 +56,8 @@ export const en = {
     errorTitle: "Something went wrong",
     notFound: "Not found",
     noPermission: "You don't have access to this.",
+    signedOut: "You're signed out",
+    signIn: "Sign in",
     unsavedChanges: "You have unsaved changes. Leave without saving?",
     showMore: "Show details",
     showLess: "Hide details",
@@ -802,6 +804,7 @@ export const en = {
   },
   errors: {
     validation: "Please check the highlighted fields.",
+    unauthenticated: "Your sign-in has expired or wasn't recognised. Sign in again.",
     permission: "You don't have permission to do that.",
     not_found: "This item is no longer available.",
     conflict: "This conflicts with the current state. Refresh and try again.",
