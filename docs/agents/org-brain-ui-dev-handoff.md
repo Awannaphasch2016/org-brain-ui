@@ -5,7 +5,7 @@ Paste the section **Prompt** into a new Claude Code cloud session on this reposi
 the agent needs is in this file and in the repository; it does not depend on any earlier
 session's memory.
 
-Figma tool calls, and the Neon tools listed in `.claude/settings.json` (listing projects,
+Figma and ElevenLabs tool calls, and the Neon tools listed in `.claude/settings.json` (listing projects,
 reading schemas, running SQL), run without permission prompts because that file is committed
 on `master`. Neon's destructive tools (deleting projects, branches, databases or roles) still ask,
 on purpose. A session reads that file only when it has this one
