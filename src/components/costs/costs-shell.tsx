@@ -23,6 +23,15 @@ interface CostsValue {
 
 const CostsContext = createContext<CostsValue | null>(null);
 
+/** The organization and range every tab shares; tabs with their own data (Infrastructure) need only this. */
+const ScopeContext = createContext<{ organizationId: string; range: RangeKey } | null>(null);
+
+export function useCostsScope() {
+  const value = useContext(ScopeContext);
+  if (!value) throw new Error("useCostsScope must be used inside CostsShell");
+  return value;
+}
+
 export function useCosts() {
   const value = useContext(CostsContext);
   if (!value) throw new Error("useCosts must be used inside CostsShell");
@@ -136,7 +145,12 @@ function CostsData({ organizationId, organizationName, organizations, onOrganiza
   const pathname = usePathname();
   const [range, setRange] = useState<RangeKey>("all");
   const since = useMemo(() => sinceOf(range), [range]);
-  const { data, error, loading, reload } = useLive(() => services.costs.get(organizationId, since ? { since } : {}), [organizationId, since]);
+  // Tabs with their own data (Infrastructure) don't need the model-cost report: don't ask for it there.
+  const ownData = OWN_NOTE.includes(pathname);
+  const { data, error, loading, reload } = useLive(
+    () => (ownData ? Promise.resolve(undefined) : services.costs.get(organizationId, since ? { since } : {})),
+    [organizationId, since, ownData],
+  );
   // Defence in depth: never show a report that is not for the organization asked about.
   const foreign = data !== undefined && data.organization.id !== organizationId;
 
@@ -153,7 +167,11 @@ function CostsData({ organizationId, organizationName, organizations, onOrganiza
         </div>
       </div>
       <Tabs />
-      {foreign ? (
+      {ownData ? (
+        <ScopeContext.Provider value={{ organizationId, range }}>
+          <div className="mt-6 space-y-6">{children}</div>
+        </ScopeContext.Provider>
+      ) : foreign ? (
         <ErrorState error={new Error(t("costs.mismatch"))} onRetry={reload} className="mt-6 rounded-xl border bg-card" />
       ) : loading && !data ? (
         <LoadingState />

@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Info } from "lucide-react";
 import type { InfraCostReport } from "@/domain/types";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
 import { ErrorState, LoadingState } from "@/components/common/states";
-import { Card, Empty, Kpi, Td, Th, useCosts } from "./costs-shell";
+import { Card, Empty, Kpi, Td, Th, useCostsScope } from "./costs-shell";
 import { dollars, sinceOf } from "./format";
 
 /**
@@ -18,8 +18,7 @@ import { dollars, sinceOf } from "./format";
 export function InfrastructureCosts() {
   const { t } = useI18n();
   const services = useServices();
-  const { report, range } = useCosts();
-  const organizationId = report.organization.id;
+  const { organizationId, range } = useCostsScope();
   const since = sinceOf(range);
   const infra = services.costs.infra;
   const { data, error, loading, reload } = useLive(
@@ -119,7 +118,6 @@ function InfraReport({ report }: { report: InfraCostReport }) {
   );
 }
 
-const W = 720;
 const H = 200;
 const PAD = { top: 12, right: 8, bottom: 24, left: 48 };
 
@@ -127,6 +125,16 @@ const PAD = { top: 12, right: 8, bottom: 24, left: 48 };
 function DayBars({ days }: { days: InfraCostReport["days"] }) {
   const { t, formatDateTime } = useI18n();
   const [hover, setHover] = useState<number | null>(null);
+  // Drawn at the container's real width, so labels keep their size instead of scaling with a viewBox.
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(720);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setW(Math.max(320, Math.round(entry.contentRect.width))));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const max = Math.max(...days.map((d) => d.usd), 0.01);
   const step = niceStep(max / 3);
   const top = Math.ceil(max / step) * step;
@@ -141,8 +149,8 @@ function DayBars({ days }: { days: InfraCostReport["days"] }) {
   const active = hover === null ? null : days[hover];
 
   return (
-    <div className="relative">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={t("costs.infra.daysTitle")} onMouseLeave={() => setHover(null)}>
+    <div ref={box} className="relative">
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block" role="img" aria-label={t("costs.infra.daysTitle")} onMouseLeave={() => setHover(null)}>
         {ticks.map((v) => (
           <g key={v}>
             <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} className="stroke-border" strokeWidth={1} />
