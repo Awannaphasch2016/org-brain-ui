@@ -1,8 +1,8 @@
 /**
  * WeWebPlus demo recording script (Playwright).
  *
- * Plays the full Software Factory workflow in a visible browser window, from
- * creating a new project to Completed, with a visible cursor and short
+ * Plays the full workflow in a visible browser window, from creating a new
+ * project through Org Brain's ten ISO steps to Closure, with a visible cursor and short
  * captions so a screen recording is easy to follow.
  *
  *   node scripts/demo/run-demo.mjs        → Thai (default)
@@ -238,7 +238,7 @@ async function waitForChecks(approve, quick) {
   for (let i = 0; i < 600 && !(await approve.isEnabled()); i++) await new Promise((r) => setTimeout(r, 100));
 }
 
-async function reviewAndApprove({ handoff = false, quick = false, intro } = {}) {
+async function reviewAndApprove({ closure = false, quick = false, intro } = {}) {
   const card = reviewCard();
   await card.waitFor();
   await card.scrollIntoViewIfNeeded();
@@ -246,11 +246,11 @@ async function reviewAndApprove({ handoff = false, quick = false, intro } = {}) 
   await caption(intro ?? T("AI ส่งผลงานของขั้นนี้ให้ตรวจทาน", "The AI submits this stage for review"), 2200);
   await snap("review");
   if (!quick) await openDeliverable();
-  const approve = reviewCard().getByRole("button", { name: handoff ? D.review.approveHandoff : D.review.approve, exact: true });
+  const approve = reviewCard().getByRole("button", { name: closure ? D.review.approveClosure : D.review.approve, exact: true });
   await approve.waitFor();
   await waitForChecks(approve, quick);
   await click(approve);
-  if (handoff) return;
+  if (closure) return;
   await caption(T("คุณอนุมัติแล้ว — ขั้นนี้ยังรอ Arthit (ผู้ตรวจทาน) อนุมัติ", "You approved — the stage still waits for Arthit, the other reviewer"), 1300);
   await snap("waiting-for-reviewer");
   const goCurrent = link(D.workspace.goToCurrent);
@@ -308,19 +308,19 @@ try {
   await snap("organized");
   await click(button(D.create.approveBegin));
 
-  // Stage 1 ---------------------------------------------------------------------
-  await page.waitForURL(/\/stages\/intake/);
-  await stageTitle(1, D.stages.intake);
+  // Step 1 — TOR -----------------------------------------------------------------
+  await page.waitForURL(/\/stages\/tor/);
+  await stageTitle(1, D.stages.tor);
   await answerQuestions(T("AI อ่านเอกสารแล้วและถามเฉพาะสิ่งที่ยังไม่ชัดเจน — ใช้คำตอบที่ AI แนะนำ", "The AI read the inputs and asks only what is unclear — we use its suggestions"));
   await reviewAndApprove();
 
-  // Stage 2 ---------------------------------------------------------------------
-  await stageTitle(2, D.stages.planning);
+  // Step 2 — Project plan ----------------------------------------------------------
+  await stageTitle(2, D.stages.plan);
   await answerQuestions(T("การตัดสินใจด้านการวางแผน", "Planning decisions"));
   await reviewAndApprove();
 
-  // Stage 3 — rejection and revision -------------------------------------------
-  await stageTitle(3, D.stages.requirements);
+  // Step 3 — Requirements (SRS): revision ------------------------------------------
+  await stageTitle(3, D.stages.srs);
   await answerQuestions();
   const card3 = reviewCard();
   await card3.waitFor();
@@ -334,17 +334,27 @@ try {
   await caption(T("AI แก้ไขเอกสารและส่งตรวจทานรอบที่ 2 พร้อมไฮไลต์สิ่งที่เปลี่ยน", "The AI revises the documents and resubmits round 2 with the changes highlighted"), 1500);
   await reviewAndApprove({ quick: true, intro: T("รอบที่ 2: เห็นการเปลี่ยนแปลงจากรอบก่อนชัดเจน", "Round 2: the changes since the last round are highlighted") });
 
-  // Stage 4 — architecture and design document ----------------------------------
-  await stageTitle(4, D.stages.design);
+  // Step 4 — Architecture ----------------------------------------------------------
+  await stageTitle(4, D.stages.arc);
   await reviewAndApprove({
     intro: T(
-      "ขั้นออกแบบเป็นเอกสารสถาปัตยกรรมและการออกแบบ ตรวจทานบนการ์ด — ต้องการเปลี่ยนอะไรให้กด ขอแก้ไข",
-      "Design is an architecture and design document reviewed on its card — use Request revision to ask for changes",
+      "สถาปัตยกรรมเป็นเอกสารที่ตรวจทานบนการ์ด — ต้องการเปลี่ยนอะไรให้กด ขอแก้ไข",
+      "Architecture is a document reviewed on its card — use Request revision to ask for changes",
     ),
   });
 
-  // Stage 5 — implementation ----------------------------------------------------
-  await stageTitle(5, D.stages.implementation);
+  // Step 5 — Feature-issue plan ----------------------------------------------------
+  await stageTitle(5, D.stages.iss);
+  await reviewAndApprove({
+    quick: true,
+    intro: T(
+      "แผนอิสชู: หนึ่งอิสชูต่อหนึ่งองค์ประกอบ — เมื่ออนุมัติจะสร้างอิสชูใน GitHub แล้วตั้งค่าโฮสติ้งและฐานข้อมูล (จำลอง)",
+      "Feature-issue plan: one issue per component — approving creates the GitHub issues, then sets up hosting and the database (simulated)",
+    ),
+  });
+
+  // Step 6 — Build -----------------------------------------------------------------
+  await stageTitle(6, D.stages.bld);
   await reviewCard().waitFor();
   await click(page.getByRole("tab", { name: D.workspace.code }));
   await caption(T("โค้ดที่ AI สร้างขึ้น — ดูได้แบบอ่านอย่างเดียว", "The generated code — read-only"), 2200);
@@ -354,33 +364,35 @@ try {
   await snap("app-preview");
   await reviewAndApprove({ quick: true });
 
-  // Stage 6 — testing -----------------------------------------------------------
-  await stageTitle(6, D.stages.testing);
+  // Step 7 — Testing ---------------------------------------------------------------
+  await stageTitle(7, D.stages.tst);
   await answerQuestions(T("ผลประสิทธิภาพต่ำกว่าเป้าหมาย — ให้ AI ปรับปรุงและทดสอบซ้ำ", "A performance result missed its target — let the AI optimize and re-test"));
   await reviewAndApprove({ quick: true });
 
-  // Stage 7 — UAT ---------------------------------------------------------------
-  await stageTitle(7, D.stages.uat);
+  // Step 8 — UAT -------------------------------------------------------------------
+  await stageTitle(8, D.stages.uat);
   await answerQuestions(T("สถานการณ์ที่ทดสอบไม่ได้ต้องให้คนตัดสินใจ — ไม่นับเป็นผ่าน", "A scenario that cannot be tested needs a human decision — it never counts as passed"));
   await reviewAndApprove({ quick: true, intro: T("ผลการตรวจรับ: ทุกสถานการณ์ที่ผ่านมีหลักฐานประกอบ", "Acceptance results: every passed scenario has evidence") });
 
-  // Stage 8 — CI/CD ------------------------------------------------------------
-  await stageTitle(8, D.stages.cicd);
-  await caption(T("ไม่ต้องเพิ่มข้อมูลลับ — Release ใช้การเชื่อมต่อโฮสต์ขององค์กร", "No secrets to add — Release uses the organization's hosting connection"), 2200);
-  await reviewAndApprove({ quick: true });
-
-  // Stage 9 — handoff -----------------------------------------------------------
-  await stageTitle(9, D.stages.handoff);
+  // Step 9 — Release ---------------------------------------------------------------
+  await stageTitle(9, D.stages.rel);
   await reviewAndApprove({
-    handoff: true,
     quick: true,
-    intro: T("อนุมัติการส่งมอบ: เผยแพร่ทั้งสองรีโพสิทอรีและตรวจสอบ CI (จำลอง)", "Approve the handoff: publish both repositories and verify CI (simulated)"),
+    intro: T("บันทึกการออกรุ่น — เมื่ออนุมัติจะนำบิลด์ที่อนุมัติขึ้นใช้งานจริง (จำลอง)", "Release notes — approving deploys the approved build to production (simulated)"),
   });
-  await caption(T("กำลังส่งมอบขั้นสุดท้าย…", "Finalizing handoff…"), 800);
-  await page.getByRole("heading", { name: D.finalization.completed, exact: true }).waitFor();
+
+  // Step 10 — Closure --------------------------------------------------------------
+  await stageTitle(10, D.stages.cls);
+  await reviewAndApprove({
+    closure: true,
+    quick: true,
+    intro: T("การปิดโครงการ: เฉพาะ PM เท่านั้นที่อนุมัติได้ — การอนุมัติเป็นการปิดโครงการ", "Closure: only the PM approves it — approving closes the project"),
+  });
+  await caption(T("กำลังปิดโครงการ…", "Closing the project…"), 800);
   const done = page.getByRole("heading", { name: D.finalization.completed, exact: true });
+  await done.waitFor();
   await pointAt(done);
-  await caption(T("ส่งมอบแล้ว — สรุปสิ่งที่ทำเสร็จ สิ่งที่ส่งมอบและที่อยู่ และขั้นตอนถัดไปสำหรับผู้รับช่วงต่อ", "Handed off — what's done, what was delivered and where, and what to do next"), 5000);
+  await caption(T("ปิดโครงการแล้ว — สรุปสิ่งที่ทำเสร็จ สิ่งที่ส่งมอบและที่อยู่ และขั้นตอนถัดไป", "Project closed — what's done, what was delivered and where, and what to do next"), 5000);
   await snap("completed");
   await hideCaption();
   console.log(`Demo finished in ${Math.round((Date.now() - started) / 1000)} s`);

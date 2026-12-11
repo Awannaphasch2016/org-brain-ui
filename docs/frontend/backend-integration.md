@@ -77,7 +77,7 @@ This is a first cut. It reuses the existing contract in [`service-contracts.md`]
 |---|---|---|
 | Sign-in and session | `MembershipService.getSession` (no sign-in today) | Web sign-in for Org Brain UI users; add `capabilities` (`project.create`, `org.manage`) to `CurrentSession` (D7) |
 | Organization members | `listOrganizationUsers`, `listRoles` (read-only) | Invite a person, assign a job role, deactivate: needed because Org Brain UI users are not Slack users |
-| Projects and runs | `ProjectService`, `StageService` | Stages come from the run's workflow definition instead of a fixed list of nine (depends on the model decision) |
+| Projects and runs | `ProjectService`, `StageService` | Stages come from the run's workflow definition instead of a fixed list (today the ten ISO steps, #27) |
 | Transitions | Per-feature methods (`approve`, `reject`, `submitAnswer`) | Each method sends `transitionId`, `expectedVersion` and an idempotency key. Refusals return `permission` or `conflict` with a reason code |
 | Approval cards | `ApprovalService` | `requestRevision` and a terminal `reject` (D1); checks status and `approveBlockedBy` (D2); `card_closed` / `card_replaced` conflicts (D8) |
 | Agent runs | none | New `AgentRun` type, `run.updated` event, `checkNow`, `retry` (D3) |
@@ -90,7 +90,7 @@ This is a first cut. It reuses the existing contract in [`service-contracts.md`]
 
 The web follows Org Brain's ISO workflow. Approved:
 
-- **Steps:** Org Brain's 10 steps replace the nine stages. CI/CD becomes Release, which deploys to production; Handoff becomes Closure, approved by the PM only; Feature-issue plan is added.
+- **Steps:** Org Brain's 10 steps replace the nine stages. CI/CD becomes Release, which deploys to production; Handoff becomes Closure, approved by the PM only; Feature-issue plan is added. Done in the web (#27).
 - **Removed from the web:** prototype design instructions; the preview in the Design (Architecture) stage, since previews start at Build; the two-repository step, since Org Brain creates one repository; folder upload and AI organizing, since the input is one TOR; the inputs file manager, which becomes a TOR view; the credentials store and the stage that asks for credentials; the "open every document before Approve" rule.
 - **Kept, and needed from Org Brain:** attaching files when answering the agent. The owner requires that every reply can carry files, on every channel.
 

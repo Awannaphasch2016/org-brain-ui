@@ -179,7 +179,7 @@ export function CreateProjectWizard() {
       });
       await releaseGuard();
       setDone(true);
-      router.push(`/projects/${project.id}/stages/intake`);
+      router.push(`/projects/${project.id}/stages/tor`);
     } catch (e) {
       toast.error(errorMessage(t, e));
       setCreating(false);

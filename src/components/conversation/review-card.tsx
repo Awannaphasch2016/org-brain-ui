@@ -130,7 +130,9 @@ export function ReviewCard({ review: r }: { review: Review }) {
   const ctx = data?.ctx;
   const docTitle = (id: string) => data?.docs.find((d) => d.id === id)?.title ?? id;
   const canDecide = Boolean(ctx?.canDecide) && !ws.historical;
-  const isHandoff = r.kind === "handoff";
+  const isClosure = r.kind === "closure";
+  // What Approve does next, on the steps where it does more than start the next step.
+  const approveNote = isClosure ? t("review.closureNote") : r.stage === "iss" ? t("review.issNote") : r.stage === "rel" ? t("review.releaseNote") : null;
   const block = r.approveBlockedBy;
   const stageIdx = STAGE_KEYS.indexOf(r.stage);
   const dueItems = r.openItems.filter((i) => STAGE_KEYS.indexOf(i.dueBy) <= stageIdx);
@@ -164,9 +166,9 @@ export function ReviewCard({ review: r }: { review: Review }) {
       )}
     >
       <header className="flex items-center gap-2 border-b px-4 py-3">
-        {isHandoff ? <PackageCheck className="size-4 text-primary" aria-hidden /> : <ClipboardCheck className="size-4 text-primary" aria-hidden />}
+        {isClosure ? <PackageCheck className="size-4 text-primary" aria-hidden /> : <ClipboardCheck className="size-4 text-primary" aria-hidden />}
         <h3 id={`${uid}-title`} className="text-sm font-semibold">
-          {isHandoff ? t("review.handoffTitle") : t("review.title")}
+          {isClosure ? t("review.closureTitle") : t("review.title")}
         </h3>
         <span className="text-xs text-muted-foreground">{t("review.round", { n: r.round })}</span>
         <span className={cn("ml-auto rounded-full px-2 py-0.5 text-[11px] font-medium", STATUS_CLS[r.status])}>{t(`review.${r.status}`)}</span>
@@ -202,6 +204,53 @@ export function ReviewCard({ review: r }: { review: Review }) {
             ))}
           </ul>
         </div>
+
+        {r.facts && r.facts.length > 0 && (
+          <div>
+            <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("review.facts")}</h4>
+            <dl className="grid grid-cols-[minmax(0,auto)_1fr] gap-x-4 gap-y-1.5 rounded-md border px-3 py-2 text-sm">
+              {r.facts.map((f) => (
+                <div key={f.label} className="contents">
+                  <dt className="text-muted-foreground">{f.label}</dt>
+                  <dd className="min-w-0 break-words">
+                    {f.url ? (
+                      <a href={f.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+                        {f.value}
+                        <ExternalLink className="size-3" aria-hidden />
+                      </a>
+                    ) : (
+                      f.value
+                    )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+
+        {r.featureIssues && (
+          <div>
+            <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("review.featureIssues")}</h4>
+            <table className="w-full overflow-hidden rounded-md border text-sm">
+              <caption className="sr-only">{t("review.featureIssues")}</caption>
+              <tbody className="divide-y">
+                {r.featureIssues.map((i) => (
+                  <tr key={i.id} className="align-top">
+                    <th scope="row" className="w-20 px-3 py-2 text-left font-mono text-xs font-medium">
+                      {i.id}
+                    </th>
+                    <td className="px-2 py-2">
+                      <div>{i.title}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {i.component} · {i.requirementIds.join(", ")}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {r.uatScenarios && (
           <div>
@@ -349,7 +398,7 @@ export function ReviewCard({ review: r }: { review: Review }) {
 
         {canDecide && (
           <div className="space-y-2">
-            {isHandoff && <p className="text-xs text-muted-foreground">{t("review.handoffNote")}</p>}
+            {approveNote && <p className="text-xs text-muted-foreground">{approveNote}</p>}
             {block?.reason === "checks_running" && (
               <p id={`${uid}-hint`} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
                 <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
@@ -375,7 +424,7 @@ export function ReviewCard({ review: r }: { review: Review }) {
               {block?.reason !== "checks_failed" && (
                 <Button onClick={approve} disabled={!r.canApprove || busy} aria-describedby={block ? `${uid}-hint` : undefined}>
                   {busy ? <Loader2 className="animate-spin" aria-hidden /> : <CheckCircle2 aria-hidden />}
-                  {isHandoff ? t("review.approveHandoff") : t("review.approve")}
+                  {isClosure ? t("review.approveClosure") : t("review.approve")}
                 </Button>
               )}
               <Button variant="outline" onClick={() => setDialog("revision")} disabled={busy}>

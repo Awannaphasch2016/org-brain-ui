@@ -35,7 +35,7 @@ export const DELIVERABLE_FOLDERS: FolderSpec[] = [
   { id: "si-acceptance", parentId: "si", name: L("การตรวจรับ", "Acceptance") },
   { id: "si-evidence", parentId: "si-acceptance", name: L("หลักฐาน", "Evidence") },
   { id: "si-delivery", parentId: "si", name: L("การกำหนดค่าและการส่งมอบ", "Configuration & Delivery") },
-  { id: "handoff", parentId: null, name: L("การส่งมอบ", "Handoff") },
+  { id: "closure", parentId: null, name: L("การปิดโครงการ", "Closure") },
 ];
 
 export interface DocSpec {
@@ -54,7 +54,7 @@ const NOTE_EN =
 export const DOCUMENTS: Record<string, DocSpec> = {
   "sow-interpretation": {
     title: L("การตีความขอบเขตงาน (Statement of Work)", "Statement of Work Interpretation"),
-    stage: "intake",
+    stage: "tor",
     folder: "pm",
     content: L(
       `# การตีความขอบเขตงาน (Statement of Work) — {project}
@@ -74,7 +74,7 @@ ${NOTE_TH}## 1. วัตถุประสงค์
 ## 4. นอกขอบเขต (ตามการตีความ)
 - การประมวลผลการชำระเงินออนไลน์และการจัดการจำนวนตั๋ว
 - การเชื่อมต่อกับระบบจัดการคลังวัตถุสะสม
-- การดูแลระบบโฮสติ้งในสภาพแวดล้อมจริงภายหลังการส่งมอบ
+- การดูแลระบบโฮสติ้งในสภาพแวดล้อมจริงภายหลังการปิดโครงการ
 
 ## 5. ประเด็นที่ได้ข้อยุติร่วมกับผู้ว่าจ้าง
 ได้ข้อยุติผ่านคำถามในขั้นตอนที่ 1 ซึ่งบันทึกไว้ในการสนทนาของโครงการ (ภาษา ขอบเขตการจำหน่ายตั๋ว และปริมาณเนื้อหา)
@@ -96,7 +96,7 @@ A public bilingual website for the museum, with a content management system (CMS
 ## 4. Out of scope (interpreted)
 - Online payment processing and ticket inventory.
 - Collection management system integration.
-- Production hosting operations after handoff.
+- Production hosting operations after the project is closed.
 
 ## 5. Open points resolved with the client
 Resolved through the Stage 1 questions recorded in the project conversation (languages, ticketing scope, content volume).
@@ -105,7 +105,7 @@ Resolved through the Stage 1 questions recorded in the project conversation (lan
   },
   "scope-summary": {
     title: L("สรุปขอบเขตเบื้องต้น", "Initial Scope Summary"),
-    stage: "intake",
+    stage: "tor",
     folder: "pm",
     content: L(
       `# สรุปขอบเขตเบื้องต้น — {project}
@@ -114,13 +114,13 @@ ${NOTE_TH}| ด้าน | รวมในขอบเขต | หมายเ�
 |---|---|---|
 | เว็บไซต์สาธารณะ | ใช่ | หน้าแรก นิทรรศการ รายละเอียดนิทรรศการ การเยี่ยมชมและตั๋ว |
 | CMS | ใช่ | เครื่องมือแก้ไขนิทรรศการ การอัปโหลดสื่อ ขั้นตอนการเผยแพร่ |
-| ภาษา | ไทยและอังกฤษ | ยืนยันแล้วในขั้นตอนรับข้อมูล |
+| ภาษา | ไทยและอังกฤษ | ยืนยันแล้วในขั้น TOR |
 | การจำหน่ายตั๋ว | ไม่ใช่ | ลิงก์ไปยังผู้ให้บริการรายเดิม |
 | การย้ายเนื้อหา | บางส่วน | หน้านิทรรศการประมาณ 120 หน้า ข่าว 40 รายการ |
 
 ## สมมติฐาน
 - ผู้ว่าจ้างจัดเตรียมข้อความและภาพฉบับสมบูรณ์สำหรับเนื้อหาที่ใช้ในการเปิดตัว
-- ทีมของผู้ว่าจ้างเป็นผู้นำแอปพลิเคชันที่ส่งมอบขึ้นใช้งานภายหลังการส่งมอบ
+- แอปพลิเคชันนำขึ้นใช้งานจริงในขั้นออกรุ่น ผ่านการเชื่อมต่อโฮสติ้งขององค์กร
 `,
       `# Initial Scope Summary — {project}
 
@@ -128,19 +128,19 @@ ${NOTE_EN}| Area | Included | Notes |
 |---|---|---|
 | Public website | Yes | Home, Exhibitions, Exhibition detail, Visit & Tickets |
 | CMS | Yes | Exhibition editor, media upload, publishing workflow |
-| Languages | Thai & English | Confirmed during intake |
+| Languages | Thai & English | Confirmed during TOR |
 | Ticket sales | No | Link out to the existing provider |
 | Content migration | Partial | Approx. 120 exhibition pages, 40 news items |
 
 ## Assumptions
 - The client provides final copy and images for launch content.
-- The delivered application is deployed by the client team after handoff.
+- The application is deployed to production at Release, through the organization's hosting connection.
 `,
     ),
   },
   "project-plan": {
     title: L("แผนโครงการ", "Project Plan"),
-    stage: "planning",
+    stage: "plan",
     folder: "pm",
     content: L(
       `# แผนโครงการ — {project}
@@ -149,19 +149,19 @@ ${NOTE_TH}## 1. ขอบเขต
 ตามที่บันทึกไว้ในสรุปขอบเขตเบื้องต้น
 
 ## 2. วงจรการดำเนินงาน
-โรงงานซอฟต์แวร์ดำเนินงานเก้าขั้นตอน ได้แก่ การรับข้อมูล การวางแผน ความต้องการ สถาปัตยกรรม / การออกแบบ การพัฒนา การทดสอบ / QA การทดสอบการยอมรับโดยผู้ใช้ (UAT) การตั้งค่าและตรวจสอบ CI/CD และการส่งมอบให้นักพัฒนา
+โครงการดำเนินงานสิบขั้นตอนตาม ISO แต่ละขั้นจบด้วยการอนุมัติ ได้แก่ TOR แผนโครงการ ความต้องการ (SRS) สถาปัตยกรรม แผนอิสชูของฟีเจอร์ การพัฒนา (Build) การทดสอบ การทดสอบการยอมรับ (UAT) การออกรุ่น และการปิดโครงการ
 
 ## 3. หมุดหมายสำคัญ
 | หมุดหมาย | เป้าหมาย | จุดตรวจของผู้ว่าจ้าง |
 |---|---|---|
 | อนุมัติความต้องการ | สัปดาห์ที่ 2 | ใช่ |
-| อนุมัติการออกแบบ | สัปดาห์ที่ 4 | ใช่ |
-| ตรวจสอบการพัฒนาแล้ว | สัปดาห์ที่ 7 | ไม่ใช่ |
+| อนุมัติสถาปัตยกรรม | สัปดาห์ที่ 4 | ใช่ |
+| ตรวจสอบบิลด์แล้ว | สัปดาห์ที่ 7 | ไม่ใช่ |
 | ตรวจรับ UAT | สัปดาห์ที่ 9 | ใช่ |
-| ส่งมอบให้นักพัฒนา | สัปดาห์ที่ 10 | ใช่ |
+| ออกรุ่นขึ้นใช้งานจริง | สัปดาห์ที่ 10 | ใช่ |
 
 ## 4. บทบาท
-- **หัวหน้าโครงการ** — รับผิดชอบการตัดสินใจและการอนุมัติการส่งมอบขั้นสุดท้าย
+- **หัวหน้าโครงการ (PM)** — รับผิดชอบการตัดสินใจ และเป็นผู้อนุมัติการปิดโครงการเพียงผู้เดียว
 - **ผู้ตรวจทาน** — ตรวจทานผลงานส่งมอบของแต่ละขั้นตอน
 - **ผู้มีส่วนร่วม** — จัดหาข้อมูลนำเข้าและตอบคำถาม
 
@@ -172,7 +172,7 @@ ${NOTE_TH}## 1. ขอบเขต
 | ผู้ให้บริการจำหน่ายตั๋วเปลี่ยนรูปแบบ URL | กำหนดลิงก์ไว้ในการตั้งค่า CMS |
 
 ## 6. เทคโนโลยีการส่งมอบ (ค่าเริ่มต้น)
-AWS · Amazon ECS on Fargate · Amazon ECR · Terraform · GitHub Actions · ECS rolling deployment
+Vercel · Neon Postgres · Vercel Blob · GitHub Actions
 `,
       `# Project Plan — {project}
 
@@ -180,19 +180,19 @@ ${NOTE_EN}## 1. Scope
 As recorded in the Initial Scope Summary.
 
 ## 2. Lifecycle
-The Software Factory executes nine stages: Intake, Planning, Requirements, Architecture / Design, Implementation, Testing / QA, UAT, CI/CD Setup & Verification and Developer Handoff.
+The project follows the ten ISO steps, each ending in an approval: TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing, User acceptance (UAT), Release and Closure.
 
 ## 3. Milestones
 | Milestone | Target | Client checkpoint |
 |---|---|---|
 | Requirements approved | Week 2 | Yes |
-| Design approved | Week 4 | Yes |
-| Implementation verified | Week 7 | No |
+| Architecture approved | Week 4 | Yes |
+| Build verified | Week 7 | No |
 | UAT accepted | Week 9 | Yes |
-| Developer handoff | Week 10 | Yes |
+| Released to production | Week 10 | Yes |
 
 ## 4. Roles
-- **Project Lead** — owns decisions and final handoff approval.
+- **Project Lead (PM)** — owns decisions and is the only approver of Closure.
 - **Reviewer** — reviews stage deliverables.
 - **Contributor** — provides inputs and answers questions.
 
@@ -203,34 +203,34 @@ The Software Factory executes nine stages: Intake, Planning, Requirements, Archi
 | Ticketing provider changes URL scheme | Link configured in CMS settings |
 
 ## 6. Delivery technology (defaults)
-AWS · Amazon ECS on Fargate · Amazon ECR · Terraform · GitHub Actions · ECS rolling deployment.
+Vercel · Neon Postgres · Vercel Blob · GitHub Actions.
 `,
     ),
   },
   "progress-status": {
     title: L("บันทึกสถานะความคืบหน้า", "Progress Status Record"),
-    stage: "planning",
+    stage: "plan",
     folder: "pm",
     content: L(
       `# บันทึกสถานะความคืบหน้า — {project}
 
 ${NOTE_TH}| วันที่ | ขั้นตอน | สถานะ | หมายเหตุ |
 |---|---|---|---|
-| สัปดาห์ที่ 1 | การรับข้อมูล | เสร็จสิ้น | ตีความและอนุมัติขอบเขตแล้ว |
-| สัปดาห์ที่ 1 | การวางแผน | อยู่ระหว่างตรวจทาน | จัดทำแผนและหมุดหมายแล้ว |
+| สัปดาห์ที่ 1 | TOR | เสร็จสิ้น | ตีความและอนุมัติขอบเขตแล้ว |
+| สัปดาห์ที่ 1 | แผนโครงการ | อยู่ระหว่างตรวจทาน | จัดทำแผนและหมุดหมายแล้ว |
 `,
       `# Progress Status Record — {project}
 
 ${NOTE_EN}| Date | Stage | Status | Notes |
 |---|---|---|---|
-| Week 1 | Intake | Completed | Scope interpreted and approved |
-| Week 1 | Planning | In review | Plan and milestones prepared |
+| Week 1 | TOR | Completed | Scope interpreted and approved |
+| Week 1 | Project plan | In review | Plan and milestones prepared |
 `,
     ),
   },
   "requirements-spec": {
     title: L("ข้อกำหนดความต้องการ", "Requirements Specification"),
-    stage: "requirements",
+    stage: "srs",
     folder: "si-req",
     content: L(
       `# ข้อกำหนดความต้องการ — {project}
@@ -259,7 +259,7 @@ ${NOTE_TH}## ความต้องการเชิงหน้าที่
 
 **NFR-02 ประสิทธิภาพ** ค่า Largest Contentful Paint (LCP) ต่ำกว่า 2.5 วินาที บนอุปกรณ์มือถือระดับกลางผ่านเครือข่าย 4G
 
-**NFR-03 การโฮสต์** แอปพลิเคชันทำงานในรูปแบบคอนเทนเนอร์บน AWS (ECS on Fargate)
+**NFR-03 การโฮสต์** แอปพลิเคชันทำงานบน Vercel โดยใช้ฐานข้อมูล Neon Postgres
 `,
       `# Requirements Specification — {project}
 
@@ -287,13 +287,13 @@ ${NOTE_EN}## Functional requirements
 
 **NFR-02 Performance.** Largest Contentful Paint under 2.5 s on a mid-range mobile device over 4G.
 
-**NFR-03 Hosting.** The application runs as a container on AWS (ECS on Fargate).
+**NFR-03 Hosting.** The application runs on Vercel, with a Neon Postgres database.
 `,
     ),
   },
   traceability: {
     title: L("บันทึกการตรวจสอบย้อนกลับ", "Traceability Record"),
-    stage: "requirements",
+    stage: "srs",
     folder: "si-req",
     content: L(
       `# บันทึกการตรวจสอบย้อนกลับ — {project}
@@ -326,15 +326,15 @@ ${NOTE_EN}| Requirement | Design element | Implementation | Test | Acceptance |
   },
   "software-design": {
     title: L("การออกแบบซอฟต์แวร์", "Software Design"),
-    stage: "design",
+    stage: "arc",
     folder: "si-design",
     content: L(
       `# การออกแบบซอฟต์แวร์ — {project}
 
 ${NOTE_TH}## 1. สถาปัตยกรรม
 - แอปพลิเคชัน Next.js ให้บริการหน้าสาธารณะและ CMS
-- ฐานข้อมูล PostgreSQL สำหรับเนื้อหา และ S3 สำหรับสื่อ
-- อิมเมจคอนเทนเนอร์นำขึ้นใช้งานบน Amazon ECS on Fargate
+- ฐานข้อมูล Neon Postgres สำหรับเนื้อหา และ Vercel Blob สำหรับสื่อ
+- โฮสต์บน Vercel: preview deployment สำหรับ UAT และ production สำหรับการออกรุ่น
 
 ## 2. หน้าจอ
 | หน้าจอ | เส้นทาง | องค์ประกอบหลัก |
@@ -352,8 +352,8 @@ ${NOTE_TH}## 1. สถาปัตยกรรม
 
 ${NOTE_EN}## 1. Architecture
 - Next.js application serving public pages and the CMS.
-- PostgreSQL database for content; S3 for media.
-- Container image deployed to Amazon ECS on Fargate.
+- Neon Postgres database for content; Vercel Blob for media.
+- Hosted on Vercel: preview deployments for UAT, production for the release.
 
 ## 2. Screens
 | Screen | Path | Key components |
@@ -369,9 +369,58 @@ ${NOTE_EN}## 1. Architecture
 `,
     ),
   },
+  "feature-issues": {
+    title: L("แผนอิสชูของฟีเจอร์", "Feature-Issue Plan"),
+    stage: "iss",
+    folder: "si-construction",
+    content: L(
+      `# แผนอิสชูของฟีเจอร์ — {project}
+
+${NOTE_TH}แต่ละอิสชูสร้างองค์ประกอบหนึ่งของสถาปัตยกรรมที่อนุมัติแล้ว เมื่อแผนนี้ได้รับการอนุมัติ จะสร้างอิสชูใน GitHub หนึ่งรายการต่อหนึ่งอิสชูใน **{appRepo}** จากนั้นตั้งค่าโฮสติ้งและฐานข้อมูล
+
+| อิสชู | ชื่อ | องค์ประกอบ | ความต้องการ |
+|---|---|---|---|
+| ISS-001 | โครงเว็บไซต์และการกำหนดเส้นทางสองภาษา | i18n | FR-08 |
+| ISS-002 | หน้าแรกและรายการนิทรรศการพร้อมตัวกรองวันที่ | หน้าเว็บไซต์ | FR-01, FR-02 |
+| ISS-003 | หน้ารายละเอียดนิทรรศการ | หน้าเว็บไซต์ | FR-03 |
+| ISS-004 | หน้าการเยี่ยมชมและลิงก์จองตั๋ว | หน้าเว็บไซต์ | FR-04, FR-05 |
+| ISS-005 | เครื่องมือแก้ไขนิทรรศการใน CMS และการอัปโหลดภาพ | โมดูล CMS, บริการสื่อ | FR-06 |
+| ISS-006 | ขั้นตอนการเผยแพร่และการตั้งเวลาเผยแพร่ | โมดูล CMS | FR-07 |
+
+## ลำดับการพัฒนา
+ISS-001 → ISS-002 → ISS-003 → ISS-004 → ISS-005 → ISS-006
+
+## โฮสติ้งและฐานข้อมูล
+- UAT: Vercel (preview deployment ต่อหนึ่งบิลด์)
+- ออกรุ่น: Vercel (production)
+- ฐานข้อมูล: Neon Postgres — branch production สำหรับระบบใช้งานจริง และ branch preview สำหรับพรีวิว
+`,
+      `# Feature-Issue Plan — {project}
+
+${NOTE_EN}Each issue builds one component of the approved architecture. Once this plan is approved, one GitHub issue per feature issue is created in **{appRepo}**, then hosting and the database are set up.
+
+| Issue | Title | Component | Requirements |
+|---|---|---|---|
+| ISS-001 | Site shell and bilingual routing | i18n | FR-08 |
+| ISS-002 | Home and exhibition listing with date filter | Site pages | FR-01, FR-02 |
+| ISS-003 | Exhibition detail page | Site pages | FR-03 |
+| ISS-004 | Visit page and ticket booking link | Site pages | FR-04, FR-05 |
+| ISS-005 | CMS exhibition editor and image upload | CMS module, Media service | FR-06 |
+| ISS-006 | Publishing workflow and scheduled publishing | CMS module | FR-07 |
+
+## Build order
+ISS-001 → ISS-002 → ISS-003 → ISS-004 → ISS-005 → ISS-006
+
+## Hosting and database
+- UAT: Vercel (a preview deployment per build)
+- Release: Vercel (production)
+- Database: Neon Postgres — a production branch for production and a preview branch for the previews
+`,
+    ),
+  },
   "software-components": {
     title: L("บันทึกองค์ประกอบซอฟต์แวร์", "Software Component Record"),
-    stage: "implementation",
+    stage: "bld",
     folder: "si-construction",
     content: L(
       `# บันทึกองค์ประกอบซอฟต์แวร์ — {project}
@@ -381,7 +430,7 @@ ${NOTE_TH}| องค์ประกอบ | หน้าที่รับผ�
 | หน้าเว็บไซต์ | แสดงผลหน้าแรก นิทรรศการ และการเยี่ยมชมสำหรับสาธารณะ | FR-01–FR-05 |
 | โมดูล CMS | การแก้ไขนิทรรศการและขั้นตอนการเผยแพร่ | FR-06, FR-07 |
 | i18n | การกำหนดเส้นทางและช่องข้อมูลภาษาไทย/อังกฤษ | FR-08 |
-| บริการสื่อ | อัปโหลดและปรับขนาดภาพไปยัง S3 | FR-06 |
+| บริการสื่อ | อัปโหลดและปรับขนาดภาพไปยัง Vercel Blob | FR-06 |
 `,
       `# Software Component Record — {project}
 
@@ -390,13 +439,13 @@ ${NOTE_EN}| Component | Responsibility | Requirements |
 | Site pages | Public rendering of Home, Exhibitions, Visit | FR-01–FR-05 |
 | CMS module | Exhibition editing and publishing workflow | FR-06, FR-07 |
 | i18n | Thai/English routing and content fields | FR-08 |
-| Media service | Upload and resize images to S3 | FR-06 |
+| Media service | Upload and resize images to Vercel Blob | FR-06 |
 `,
     ),
   },
   "impl-verification": {
     title: L("ผลการตรวจสอบการพัฒนา", "Implementation Verification Results"),
-    stage: "implementation",
+    stage: "bld",
     folder: "si-construction",
     content: L(
       `# ผลการตรวจสอบการพัฒนา — {project}
@@ -423,7 +472,7 @@ ${NOTE_EN}| Check | Result |
   },
   "test-cases": {
     title: L("กรณีทดสอบและขั้นตอนการทดสอบ", "Test Cases and Test Procedures"),
-    stage: "testing",
+    stage: "tst",
     folder: "si-test",
     content: L(
       `# กรณีทดสอบและขั้นตอนการทดสอบ — {project}
@@ -460,7 +509,7 @@ ${NOTE_EN}| ID | Requirement | Procedure | Expected result |
   },
   "test-report": {
     title: L("รายงานผลการทดสอบ", "Test Report"),
-    stage: "testing",
+    stage: "tst",
     folder: "si-test",
     content: L(
       `# รายงานผลการทดสอบ — {project}
@@ -493,7 +542,7 @@ Automated scan: 0 violations. Manual keyboard walkthrough completed on all scree
   },
   "test-evidence": {
     title: L("สรุปหลักฐานการทดสอบ", "Test Evidence Summary"),
-    stage: "testing",
+    stage: "tst",
     folder: "si-test",
     content: L(
       `# สรุปหลักฐานการทดสอบ — {project}
@@ -582,95 +631,97 @@ ${NOTE_EN}| Scenario | Requirement | Result | Evidence |
     "การสลับภาษาในหน้าการเยี่ยมชมยังคงแสดงหน้าเดิมแก่ผู้เยี่ยมชม",
     "Language switch on Visit page keeps the visitor on the same page.",
   ),
-  "software-configuration": {
-    title: L("การกำหนดค่าซอฟต์แวร์ — CI/CD และโครงสร้างพื้นฐาน", "Software Configuration — CI/CD & Infrastructure"),
-    stage: "cicd",
+  "release-notes": {
+    title: L("บันทึกการออกรุ่น", "Release Notes"),
+    stage: "rel",
     folder: "si-delivery",
     content: L(
-      `# การกำหนดค่าซอฟต์แวร์ — CI/CD และโครงสร้างพื้นฐาน — {project}
+      `# บันทึกการออกรุ่น — {project} 1.0.0
+
+${NOTE_TH}## สิ่งที่อยู่ในรุ่นนี้
+- เว็บไซต์สาธารณะสองภาษา: หน้าแรก นิทรรศการ รายละเอียดนิทรรศการ และการเยี่ยมชม (FR-01–FR-04, FR-08)
+- ลิงก์ "จองตั๋ว" ไปยังผู้ให้บริการจำหน่ายตั๋วรายเดิม (FR-05)
+- CMS สำหรับแก้ไขนิทรรศการ พร้อมขั้นตอนการเผยแพร่สองขั้นและการตั้งเวลาเผยแพร่ (FR-06, FR-07)
+
+## ฐานที่อนุมัติแล้วที่ตรวจสอบ
+TOR, แผนโครงการ, ความต้องการ (SRS), สถาปัตยกรรม, แผนอิสชูของฟีเจอร์, บิลด์, การทดสอบ และ UAT — ตรงกับคอมมิตที่จะออกรุ่น
+
+## ข้อจำกัดที่ทราบแล้ว
+- UAT-07 (การซื้อตั๋วบนเว็บไซต์ของผู้ให้บริการ) ยังไม่ได้ทดสอบ: ระบบของบุคคลภายนอกไม่มีสภาพแวดล้อมทดสอบ
+
+## การนำขึ้นใช้งาน
+เมื่ออนุมัติขั้นออกรุ่นแล้ว คอมมิตที่อนุมัติจะถูกนำขึ้นใช้งานจริงบน Vercel ผ่านการเชื่อมต่อโฮสติ้งขององค์กร
+`,
+      `# Release Notes — {project} 1.0.0
+
+${NOTE_EN}## What's in this release
+- Bilingual public website: Home, Exhibitions, Exhibition detail and Visit (FR-01–FR-04, FR-08).
+- "Book tickets" link to the existing ticketing provider (FR-05).
+- CMS for exhibitions, with the two-step publishing workflow and scheduled publishing (FR-06, FR-07).
+
+## Approved baselines verified
+TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing and UAT — all match the release commit.
+
+## Known limitations
+- UAT-07 (purchase on the ticketing provider's site) is not tested: the third-party system has no test environment.
+
+## Deployment
+Once Release is approved, the approved commit is deployed to production on Vercel through the organization's hosting connection.
+`,
+    ),
+  },
+  "software-configuration": {
+    title: L("การกำหนดค่าซอฟต์แวร์ — โฮสติ้งและการออกรุ่น", "Software Configuration — Hosting & Release"),
+    stage: "rel",
+    folder: "si-delivery",
+    content: L(
+      `# การกำหนดค่าซอฟต์แวร์ — โฮสติ้งและการออกรุ่น — {project}
 
 ${NOTE_TH}## เทคโนโลยีการส่งมอบ
 | ความรับผิดชอบ | ตัวเลือก |
 |---|---|
-| คลาวด์ | AWS |
-| การโฮสต์ | Amazon ECS ร่วมกับ Fargate |
-| คลังอิมเมจคอนเทนเนอร์ | Amazon ECR |
-| การจัดเตรียมโครงสร้างพื้นฐาน | Terraform |
+| โฮสติ้ง (UAT และระบบใช้งานจริง) | Vercel |
+| ฐานข้อมูล | Neon Postgres (branch production และ preview) |
+| พื้นที่เก็บสื่อ | Vercel Blob |
 | CI | GitHub Actions |
-| จุดเริ่มต้นการออกรุ่น | GitHub Actions (เวิร์กโฟลว์ที่สั่งทำงานด้วยตนเอง) |
-| การนำขึ้นใช้งาน | ECS rolling deployment แบบเนทีฟของ AWS |
+| การนำขึ้นใช้งาน | Vercel production deployment ของคอมมิตที่อนุมัติ |
 
 ## โครงสร้างที่เก็บโค้ด (ที่เก็บโค้ดของแอปพลิเคชัน)
-- \`.github/workflows/ci.yml\` — build, lint, test และสร้างคอนเทนเนอร์
-- \`.github/workflows/release.yml\` — ออกรุ่นไปยัง ECS โดยมนุษย์เป็นผู้สั่งการ
-- \`infra/terraform/\` — VPC, ECS cluster/service, ECR, RDS, S3
+- \`.github/workflows/ci.yml\` — build, lint และ test
+- \`vercel.json\` — การตั้งค่าโปรเจกต์ Vercel
 
 ## ข้อมูลลับสำหรับการนำขึ้นใช้งาน
-องค์กรเชื่อมต่อผู้ให้บริการโฮสต์เพียงครั้งเดียว และเวิร์กโฟลว์ Release ใช้การเชื่อมต่อนั้น โรงงานซอฟต์แวร์ไม่รวบรวมข้อมูลลับรายโครงการ ค่าข้อมูลลับจะไม่ปรากฏในเอกสารนี้
+องค์กรเชื่อมต่อ Vercel และ Neon เพียงครั้งเดียว \`DATABASE_URL\` ถูกตั้งค่าบน Vercel เมื่อสร้างฐานข้อมูล โรงงานซอฟต์แวร์ไม่รวบรวมข้อมูลลับรายโครงการ ค่าข้อมูลลับจะไม่ปรากฏในเอกสารนี้
 `,
-      `# Software Configuration — CI/CD & Infrastructure — {project}
+      `# Software Configuration — Hosting & Release — {project}
 
 ${NOTE_EN}## Delivery technology
 | Responsibility | Choice |
 |---|---|
-| Cloud | AWS |
-| Hosting | Amazon ECS with Fargate |
-| Container registry | Amazon ECR |
-| Infrastructure provisioning | Terraform |
+| Hosting (UAT and production) | Vercel |
+| Database | Neon Postgres (production and preview branches) |
+| Media storage | Vercel Blob |
 | CI | GitHub Actions |
-| Release entry point | GitHub Actions (manually triggered workflow) |
-| Deployment | AWS-native ECS rolling deployment |
+| Deployment | Vercel production deployment of the approved commit |
 
 ## Repository layout (application repository)
-- \`.github/workflows/ci.yml\` — build, lint, test, container build
-- \`.github/workflows/release.yml\` — human-triggered release to ECS
-- \`infra/terraform/\` — VPC, ECS cluster/service, ECR, RDS, S3
+- \`.github/workflows/ci.yml\` — build, lint and test
+- \`vercel.json\` — Vercel project settings
 
 ## Deployment secrets
-The organization connects its hosting once, and the Release workflow uses that connection. The Software Factory does not collect project secrets. No secret values appear in this document.
-`,
-    ),
-  },
-  "infra-guide": {
-    title: L("คู่มือการจัดเตรียมโครงสร้างพื้นฐาน", "Infrastructure Provisioning Guide"),
-    stage: "cicd",
-    folder: "si-delivery",
-    content: L(
-      `# คู่มือการจัดเตรียมโครงสร้างพื้นฐาน — {project}
-
-${NOTE_TH}ทีมของผู้ว่าจ้างเป็นผู้ดำเนินการจัดเตรียมโครงสร้างพื้นฐานภายหลังการส่งมอบ
-
-1. กำหนดค่า S3 bucket และตาราง DynamoDB สำหรับเก็บสถานะของ Terraform
-2. \`cd infra/terraform && terraform init\`
-3. \`terraform plan -var-file=production.tfvars\`
-4. ตรวจทานแผน จากนั้นสั่ง \`terraform apply\`
-5. เรียกใช้เวิร์กโฟลว์ **Release** ใน GitHub Actions เพื่อ build, push ไปยัง ECR และนำขึ้นใช้งานบน ECS
-
-> โรงงานซอฟต์แวร์ได้ตรวจสอบการกำหนดค่า Terraform แล้ว (format และ validate) โดยไม่ได้สั่ง plan หรือ apply กับบัญชี AWS จริง
-`,
-      `# Infrastructure Provisioning Guide — {project}
-
-${NOTE_EN}Provisioning is performed by the client team after handoff.
-
-1. Configure an S3 bucket and DynamoDB table for Terraform state.
-2. \`cd infra/terraform && terraform init\`
-3. \`terraform plan -var-file=production.tfvars\`
-4. Review the plan, then \`terraform apply\`.
-5. Run the **Release** workflow in GitHub Actions to build, push to ECR and roll out to ECS.
-
-> The Software Factory validated the Terraform configuration (format and validate). No plan or apply was executed against a real AWS account.
+The organization connects Vercel and Neon once. \`DATABASE_URL\` was set on Vercel when the database was created. The Software Factory does not collect project secrets. No secret values appear in this document.
 `,
     ),
   },
   "dev-setup": {
     title: L("คู่มือการตั้งค่าสำหรับนักพัฒนา", "Developer Setup Guide"),
-    stage: "cicd",
+    stage: "rel",
     folder: "si-delivery",
     content: L(
       `# คู่มือการตั้งค่าสำหรับนักพัฒนา — {project}
 
 ${NOTE_TH}## สิ่งที่ต้องมีก่อน
-Node.js 22, Docker, PostgreSQL 16 (หรือ \`docker compose up db\`)
+Node.js 22 และฐานข้อมูล Postgres (branch preview ของ Neon หรือ \`docker compose up db\`)
 
 ## ขั้นตอน
 1. \`npm ci\`
@@ -684,7 +735,7 @@ Node.js 22, Docker, PostgreSQL 16 (หรือ \`docker compose up db\`)
       `# Developer Setup Guide — {project}
 
 ${NOTE_EN}## Prerequisites
-Node.js 22, Docker, PostgreSQL 16 (or \`docker compose up db\`).
+Node.js 22 and a Postgres database (a Neon preview branch, or \`docker compose up db\`).
 
 ## Steps
 1. \`npm ci\`
@@ -697,87 +748,52 @@ Node.js 22, Docker, PostgreSQL 16 (or \`docker compose up db\`).
 `,
     ),
   },
-  "release-prep": {
-    title: L("การเตรียมรุ่นและความพร้อมในการนำขึ้นใช้งาน", "Release Preparation & Deployment Readiness"),
-    stage: "cicd",
-    folder: "si-delivery",
+  "closure-report": {
+    title: L("รายงานการปิดโครงการ", "Project Closure Report"),
+    stage: "cls",
+    folder: "closure",
     content: L(
-      `# การเตรียมรุ่นและความพร้อมในการนำขึ้นใช้งาน — {project}
+      `# รายงานการปิดโครงการ — {project}
 
-${NOTE_TH}| รายการ | สถานะ |
+${NOTE_TH}## 1. ฐานที่อนุมัติแล้ว
+ตรวจสอบฐานที่อนุมัติแล้วทั้ง 9 ขั้นตอน ตั้งแต่ TOR จนถึงการออกรุ่น ตรงกับที่บันทึกไว้
+
+## 2. ระบบใช้งานจริง
+ออกรุ่น 1.0.0 ขึ้นใช้งานจริงบน Vercel แล้ว
+
+## 3. รายการที่ส่งต่อ (แต่ละรายการมีผู้รับผิดชอบ)
+| รายการ | ผู้รับผิดชอบ |
 |---|---|
-| ตรวจสอบเวิร์กโฟลว์ CI ในสภาพแวดล้อมของโรงงานซอฟต์แวร์แล้ว | พร้อม |
-| สร้างอิมเมจคอนเทนเนอร์ได้ผลลัพธ์ซ้ำเดิม | พร้อม |
-| Terraform format/validate | พร้อม |
-| Terraform plan กับบัญชีของผู้ว่าจ้าง | รอดำเนินการ — ผู้ว่าจ้างดำเนินการภายหลังการส่งมอบ |
-| การนำขึ้นใช้งานจริง | ยังไม่ดำเนินการ — อยู่ในความรับผิดชอบของผู้ว่าจ้างภายหลังการส่งมอบ |
+| ซอร์สโค้ดและเวิร์กโฟลว์ GitHub Actions ใน **{appRepo}** | หัวหน้าโครงการ |
+| เอกสาร ISO/IEC 29110 ที่อนุมัติแล้วใน **{isoRepo}** | หัวหน้าโครงการ |
+| เนื้อหาเว็บไซต์และการเผยแพร่ใน CMS | ผู้มีส่วนร่วม (เนื้อหา) |
+| UAT-07 ทดสอบการซื้อตั๋วกับผู้ให้บริการ | หัวหน้าโครงการ |
+
+## 4. บทเรียนที่ได้รับ (อ้างอิงข้อค้นพบ)
+- รูปแบบวันที่ภาษาไทยต้องทดสอบตั้งแต่ขั้นพัฒนา (UAT-05 ไม่ผ่านในรอบแรก)
+- ระบบของบุคคลภายนอกต้องมีสภาพแวดล้อมทดสอบระบุไว้ใน TOR (UAT-07)
+- เป้าหมายประสิทธิภาพของหน้าที่มีภาพจำนวนมากควรวัดตั้งแต่บิลด์แรก (NFR-02)
 `,
-      `# Release Preparation & Deployment Readiness — {project}
+      `# Project Closure Report — {project}
 
-${NOTE_EN}| Item | Status |
+${NOTE_EN}## 1. Approved baselines
+All 9 approved baselines, from TOR to Release, were verified against the register.
+
+## 2. Production
+Release 1.0.0 is live in production on Vercel.
+
+## 3. Handed-over items (each with an owner)
+| Item | Owner |
 |---|---|
-| CI workflow verified in factory environment | Ready |
-| Container image builds reproducibly | Ready |
-| Terraform format/validate | Ready |
-| Terraform plan against client account | Pending — performed by client after handoff |
-| Production deployment | Not performed — client responsibility after handoff |
-`,
-    ),
-  },
-  "handoff-record": {
-    title: L("บันทึกการส่งมอบให้นักพัฒนา (README)", "Developer Handoff Record (README)"),
-    stage: "handoff",
-    folder: "handoff",
-    content: L(
-      `# บันทึกการส่งมอบ — {project}
+| Source code and GitHub Actions workflows in **{appRepo}** | Project Lead |
+| Approved ISO/IEC 29110 work products in **{isoRepo}** | Project Lead |
+| Website content and CMS publishing | Contributor (content) |
+| UAT-07: test ticket purchase with the provider | Project Lead |
 
-${NOTE_TH}เอกสารนี้สรุปการส่งมอบจากโรงงานซอฟต์แวร์สำหรับผู้รับช่วงต่อ การส่งมอบนี้เป็นเพียงหนึ่งขั้นตอน ยังไม่ใช่การนำเว็บไซต์ขึ้นใช้งานจริง
-
-## 1. สิ่งที่ทำเสร็จแล้ว
-- ดำเนินการครบทั้ง 9 ขั้นตอนของโรงงานซอฟต์แวร์ และทุกขั้นได้รับการอนุมัติจากผู้ตรวจทาน
-- ผ่านการทดสอบทางเทคนิคและการตรวจรับ (UAT) ตามบันทึกการตรวจรับผลิตภัณฑ์
-- เตรียมการกำหนดค่า CI/CD และนิยามโครงสร้างพื้นฐาน และตรวจสอบเท่าที่ทำได้โดยไม่ต้องมีระบบจริง
-- **ยังไม่ได้**จัดเตรียมโครงสร้างพื้นฐานจริงและยังไม่ได้นำขึ้นใช้งาน
-
-## 2. สิ่งที่ส่งมอบและที่อยู่
-| รายการ | ที่อยู่ |
-|---|---|
-| ซอร์สโค้ด ชุดทดสอบ Terraform และเวิร์กโฟลว์ GitHub Actions | **{appRepo}** |
-| เอกสาร ISO/IEC 29110 ที่อนุมัติแล้ว (PDF และ DOCX) และหลักฐานประกอบ | **{isoRepo}** |
-| คอมมิตที่ส่งมอบ | บันทึก ณ เวลาที่เผยแพร่ (ดูในการ์ดสรุปการส่งมอบ) |
-| คู่มือการตั้งค่าสำหรับนักพัฒนา | รีโพสิทอรีเอกสาร ISO → การกำหนดค่าและการส่งมอบ |
-| คู่มือการจัดเตรียมโครงสร้างพื้นฐาน | รีโพสิทอรีเอกสาร ISO → การกำหนดค่าและการส่งมอบ |
-
-## 3. ขั้นตอนถัดไปสำหรับผู้รับช่วงต่อ
-1. **รันโปรเจกต์บนเครื่อง** — ทำตามคู่มือการตั้งค่าสำหรับนักพัฒนา (\`npm ci\`, \`npm run dev\`)
-2. **จัดเตรียมโครงสร้างพื้นฐาน (หากจะนำขึ้นใช้งาน)** — ทำตามคู่มือการจัดเตรียมโครงสร้างพื้นฐาน (\`terraform plan\` / \`apply\` บนบัญชี AWS ของคุณ)
-3. **นำขึ้นใช้งาน** — สั่งเวิร์กโฟลว์ Release ใน GitHub Actions เมื่อพร้อม
-4. **พัฒนาต่อ** — เปิดงานใหม่ในรีโพสิทอรีแอปพลิเคชัน เอกสาร ISO ชุดนี้เป็นภาพ ณ วันส่งมอบ ไม่มีการซิงก์อัตโนมัติ
-`,
-      `# Handoff Record — {project}
-
-${NOTE_EN}This document summarizes the Software Factory handoff for whoever takes over. The handoff is one step — it does not mean the website is live.
-
-## 1. What's been completed
-- All 9 Software Factory stages finished, each approved by the reviewers.
-- Technical testing and user acceptance (UAT) passed, as recorded in the Product Acceptance Record.
-- CI/CD configuration and infrastructure definitions prepared and verified as far as possible without real infrastructure.
-- Infrastructure has **not** been provisioned and the website has **not** been deployed.
-
-## 2. What was delivered and where
-| Item | Location |
-|---|---|
-| Source code, tests, Terraform and GitHub Actions workflows | **{appRepo}** |
-| Approved ISO/IEC 29110 work products (PDF and DOCX) and evidence | **{isoRepo}** |
-| Handed-off commit | Recorded at publication (see the handoff summary card) |
-| Developer Setup Guide | ISO repository → Configuration & Delivery |
-| Infrastructure Provisioning Guide | ISO repository → Configuration & Delivery |
-
-## 3. Next steps for whoever takes over
-1. **Run the project locally** — follow the Developer Setup Guide (\`npm ci\`, \`npm run dev\`).
-2. **Provision the infrastructure (if deploying)** — follow the Infrastructure Provisioning Guide (\`terraform plan\` / \`apply\` in your AWS account).
-3. **Deploy** — trigger the Release workflow in GitHub Actions when ready.
-4. **Continue development** — work in the application repository. These ISO documents are a snapshot at handoff and are not synchronized automatically.
+## 4. Lessons learned (each citing a finding)
+- Test Thai date formatting during Build (UAT-05 failed on its first run).
+- Name a test environment for third-party systems in the TOR (UAT-07).
+- Measure the performance target of image-heavy pages from the first build (NFR-02).
 `,
     ),
   },
@@ -806,13 +822,14 @@ ${NOTE_EN}**Observation:** ${en}
 }
 
 export const STAGE_DOCUMENTS: Record<StageKey, string[]> = {
-  intake: ["sow-interpretation", "scope-summary"],
-  planning: ["project-plan", "progress-status"],
-  requirements: ["requirements-spec", "traceability"],
-  design: ["software-design"],
-  implementation: ["software-components", "impl-verification"],
-  testing: ["test-cases", "test-report", "test-evidence"],
+  tor: ["sow-interpretation", "scope-summary"],
+  plan: ["project-plan", "progress-status"],
+  srs: ["requirements-spec", "traceability"],
+  arc: ["software-design"],
+  iss: ["feature-issues"],
+  bld: ["software-components", "impl-verification"],
+  tst: ["test-cases", "test-report", "test-evidence"],
   uat: ["acceptance-record"],
-  cicd: ["software-configuration", "infra-guide", "dev-setup", "release-prep"],
-  handoff: ["handoff-record"],
+  rel: ["release-notes", "software-configuration", "dev-setup"],
+  cls: ["closure-report"],
 };

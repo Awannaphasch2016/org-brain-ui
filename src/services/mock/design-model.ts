@@ -5,7 +5,7 @@
  *
  * Text values are bilingual (see ./l10n.ts); the runtime renders them in the
  * language selected in WeWebPlus. The model follows the approved Software
- * Design; the Implementation stage builds it into the application preview.
+ * Architecture; the Build stage builds it into the application preview.
  */
 import { L } from "./l10n";
 

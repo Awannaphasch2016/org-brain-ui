@@ -11,6 +11,7 @@ import {
   FolderTree,
   GitBranch,
   GitCommitHorizontal,
+  Globe,
   Loader2,
   PackageCheck,
 } from "lucide-react";
@@ -22,9 +23,10 @@ import { useWorkspace } from "@/components/workspace/workspace-context";
 import { cn } from "@/lib/utils";
 
 /**
- * Stage 9 finalization inside the conversation. While publishing it is a
- * simple status; once handed off it reads like a project README for whoever
- * takes over: what's done, what was delivered and where, and what to do next.
+ * Closing the project after the Closure card is approved, inside the
+ * conversation. While it runs it is a simple status; once closed it reads like
+ * a project README for whoever takes over: what's done, what was delivered and
+ * where (including production), and what to do next.
  */
 export function FinalizationCard({ message }: { message: Message }) {
   const { t } = useI18n();
@@ -33,7 +35,7 @@ export function FinalizationCard({ message }: { message: Message }) {
   const { data: h } = useProjectLive<HandoffRecord>(ws.projectId, () => services.handoff.get(ws.projectId), [], ["handoff.updated", "message.updated"]);
   const state = message.finalization ?? "finalizing";
 
-  if (state === "completed" && h) return <HandoffReadme h={h} />;
+  if (state === "completed" && h) return <ClosureReadme h={h} />;
 
   return (
     <div
@@ -57,23 +59,22 @@ export function FinalizationCard({ message }: { message: Message }) {
   );
 }
 
-function HandoffReadme({ h }: { h: HandoffRecord }) {
+function ClosureReadme({ h }: { h: HandoffRecord }) {
   const { t } = useI18n();
   const ws = useWorkspace();
-  const guide = (kind: "setup" | "infrastructure" | "release") => h.guides?.find((g) => g.kind === kind)?.documentId;
+  const guide = (kind: "setup" | "release" | "closure") => h.guides?.find((g) => g.kind === kind)?.documentId;
   const next: { label: string; doc?: string }[] = [
     { label: t("finalization.next1"), doc: guide("setup") },
-    { label: t("finalization.next2"), doc: guide("infrastructure") },
-    { label: t("finalization.next3"), doc: guide("release") },
-    { label: t("finalization.next4") },
+    { label: t("finalization.next2"), doc: guide("release") },
+    { label: t("finalization.next3") },
   ];
 
   return (
-    <section role="status" aria-labelledby="handoff-title" className="overflow-hidden rounded-xl border border-success/30 bg-background">
+    <section role="status" aria-labelledby="closure-title" className="overflow-hidden rounded-xl border border-success/30 bg-background">
       <header className="flex items-start gap-3 border-b border-success/20 bg-success-soft px-5 py-4">
         <PackageCheck className="mt-0.5 size-6 shrink-0 text-success" aria-hidden />
         <div>
-          <h3 id="handoff-title" className="text-base font-semibold">
+          <h3 id="closure-title" className="text-base font-semibold">
             {t("finalization.completed")}
           </h3>
           <p className="mt-0.5 text-sm text-muted-foreground">{t("finalization.completedHint")}</p>
@@ -87,12 +88,14 @@ function HandoffReadme({ h }: { h: HandoffRecord }) {
           <ul className="space-y-1.5 text-sm">
             <li className="flex gap-2">
               <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
-              {t("finalization.doneStages", { n: h.approvalCount ?? 9 })}
+              {t("finalization.doneStages", { n: h.approvalCount ?? 10 })}
             </li>
-            <li className="flex gap-2">
-              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
-              {t("finalization.doneHandoff")}
-            </li>
+            {h.productionUrl && (
+              <li className="flex gap-2">
+                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+                {t("finalization.doneRelease")}
+              </li>
+            )}
           </ul>
         </div>
 
@@ -100,6 +103,18 @@ function HandoffReadme({ h }: { h: HandoffRecord }) {
         <div className="px-5 py-4">
           <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">2 · {t("finalization.producedTitle")}</h4>
           <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
+            {h.productionUrl && (
+              <>
+                <dt className="text-muted-foreground">{t("finalization.production")}</dt>
+                <dd>
+                  <a href={h.productionUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+                    <Globe className="size-3.5" aria-hidden />
+                    {h.productionUrl}
+                    <ExternalLink className="size-3" aria-hidden />
+                  </a>
+                </dd>
+              </>
+            )}
             <dt className="text-muted-foreground">{t("finalization.appRepo")}</dt>
             <dd>
               <a href={h.applicationRepository.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-primary hover:underline">

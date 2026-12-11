@@ -5,24 +5,25 @@
  * localStorage. Writes are throttled. Other tabs pick up changes through the
  * `storage` event. Nothing here is imported by UI components.
  */
-import type {
-  Capability,
-  CodeFile,
-  ConversationEvent,
-  DocumentContent,
-  GitHubRepository,
-  HandoffRecord,
-  InputNode,
-  Message,
-  Organization,
-  Project,
-  ProjectId,
-  Question,
-  QuestionDraft,
-  Review,
-  Role,
-  StageKey,
-  User,
+import {
+  STAGE_KEYS,
+  type Capability,
+  type CodeFile,
+  type ConversationEvent,
+  type DocumentContent,
+  type GitHubRepository,
+  type HandoffRecord,
+  type InputNode,
+  type Message,
+  type Organization,
+  type Project,
+  type ProjectId,
+  type Question,
+  type QuestionDraft,
+  type Review,
+  type Role,
+  type StageKey,
+  type User,
 } from "@/domain/types";
 import type { DesignModel } from "./design-model";
 import type { EngineState } from "./engine-types";
@@ -89,7 +90,7 @@ export interface PreviewBuild {
 }
 
 export interface MockDb {
-  version: 6;
+  version: 7;
   organization: Organization;
   currentUserId: string;
   users: User[];
@@ -133,7 +134,7 @@ function load(): MockDb {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as MockDb;
-        if (parsed.version === 6) return parsed;
+        if (parsed.version === 7) return parsed;
       }
     } catch {
       // Corrupt or unavailable storage: fall back to a fresh seed.
@@ -216,5 +217,5 @@ export function clone<T>(value: T): T {
 }
 
 export function stageIndex(stage: StageKey) {
-  return ["intake", "planning", "requirements", "design", "implementation", "testing", "uat", "cicd", "handoff"].indexOf(stage);
+  return STAGE_KEYS.indexOf(stage);
 }

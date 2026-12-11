@@ -15,9 +15,9 @@ export function initMockBackend(): WeWebPlusServices {
     startEngine();
     if (process.env.NODE_ENV !== "production") {
       // Development-only helpers (never rendered in the UI):
-      //   __wewebplus.reset()                      restore the single Stage 1 sample project
+      //   __wewebplus.reset()                      restore the single Stage 1 (TOR) sample project
       //   __wewebplus.simulateFailure(projectId)   exhausted recovery → Fail state
-      //   __wewebplus.failNextFinalization(id)     make handoff CI verification fail
+      //   __wewebplus.failNextFinalization(id)     make closing the project fail (after Closure is approved)
       //   __wewebplus.failNextChecks(id)           fail the first check of the next review card
       //   __wewebplus.simulateOutage(ms)           blocking connection-error screen
       //   __wewebplus.replaceCard(id)              a newer card replaces the open card (people added commits)

@@ -109,17 +109,12 @@ export interface SlackSignInLinksResult {
 // Lifecycle
 // ---------------------------------------------------------------------------
 
-export const STAGE_KEYS = [
-  "intake",
-  "planning",
-  "requirements",
-  "design",
-  "implementation",
-  "testing",
-  "uat",
-  "cicd",
-  "handoff",
-] as const;
+/**
+ * Org Brain's ten ISO steps, in order, keyed as the backend keys them
+ * (web-api.md, StepKey): TOR, Project plan, Requirements (SRS), Architecture,
+ * Feature-issue plan, Build, Testing, User acceptance (UAT), Release, Closure.
+ */
+export const STAGE_KEYS = ["tor", "plan", "srs", "arc", "iss", "bld", "tst", "uat", "rel", "cls"] as const;
 
 export type StageKey = (typeof STAGE_KEYS)[number];
 
@@ -240,7 +235,7 @@ export interface Message {
   references: Reference[];
   questionIds?: QuestionId[];
   reviewId?: ReviewId;
-  /** Stage 9 finalization outcome messages. */
+  /** Closure: outcome of closing the project after its card is approved. */
   finalization?: FinalizationState;
 }
 
@@ -297,7 +292,7 @@ export interface Question {
   id: QuestionId;
   projectId: ProjectId;
   stage: StageKey;
-  /** Groups related questions posted together (e.g. the intake clarifications). */
+  /** Groups related questions posted together (e.g. the TOR clarifications). */
   groupId?: string;
   groupTitle?: string;
   type: QuestionType;
@@ -388,11 +383,31 @@ export interface UatScenario {
   reason?: string;
 }
 
+/** A feature issue on the Feature-issue plan card; the GitHub issue is created once the plan is approved. */
+export interface FeatureIssue {
+  /** "ISS-001" … in build order. */
+  id: string;
+  title: string;
+  /** Requirement ids the issue implements. */
+  requirementIds: string[];
+  /** Architecture component the issue builds. */
+  component: string;
+}
+
+/** A labelled fact on a card, as Slack's cards list them ("Feature issues: 6"). */
+export interface ReviewFact {
+  label: string;
+  value: string;
+  /** Optional link (e.g. the production address). */
+  url?: string;
+}
+
 export interface Review {
   id: ReviewId;
   projectId: ProjectId;
   stage: StageKey;
-  kind: "stage" | "handoff";
+  /** `closure`: the Closure card. Approving it closes the project; only the PM may approve it. */
+  kind: "stage" | "closure";
   round: number;
   status: ReviewStatus;
   summary: string;
@@ -412,6 +427,10 @@ export interface Review {
   changesSinceLastRound: string[];
   changedDocumentIds: DocumentId[];
   uatScenarios?: UatScenario[];
+  /** Feature-issue plan card only: the planned feature issues, in build order. */
+  featureIssues?: FeatureIssue[];
+  /** The card's facts, as on the Slack card (Feature-issue plan, Release and Closure). */
+  facts?: ReviewFact[];
   policy: ApprovalPolicy;
   eligibleReviewerIds: UserId[];
   decisions: ReviewDecision[];
@@ -524,7 +543,7 @@ export interface UploadInputFile {
 // Preview & code
 // ---------------------------------------------------------------------------
 
-/** Previews start at Build (Implementation): only the verified application build is previewed. */
+/** Previews start at Build: only the verified application build is previewed. */
 export type PreviewTarget = "application";
 
 export interface PreviewScreen {
@@ -583,28 +602,32 @@ export interface RepositoryValidation {
 }
 
 // ---------------------------------------------------------------------------
-// Handoff
+// Closure (the service keeps its earlier name, `handoff`)
 // ---------------------------------------------------------------------------
 
 export type FinalizationState = "not_started" | "finalizing" | "completed" | "failed";
 
+/** What closing the project produced: the closure summary on a completed project. */
 export interface HandoffRecord {
   projectId: ProjectId;
   state: FinalizationState;
   applicationRepository: RepositoryRef;
   isoRepository: RepositoryRef;
+  /** The released commit. */
   commitSha?: string;
-  /** Only present when an actual production release already exists. */
+  /** Present once Release started the production deployment. */
   releaseId?: string;
+  /** The production address, recorded when Release deployed it. */
+  productionUrl?: string;
   ciVerification: VerificationResult[];
   publishedAt?: ISODateString;
   completedAt?: ISODateString;
   /** Documents included in the ISO publication (PDF + DOCX each). */
   publishedDocumentIds: DocumentId[];
-  /** Number of stage approvals recorded during the factory run. */
+  /** Number of step approvals recorded during the run. */
   approvalCount?: number;
-  /** Guides the next team needs, for the handoff summary. */
-  guides?: { kind: "setup" | "infrastructure" | "release"; documentId: DocumentId }[];
+  /** Documents the next team needs, for the closure summary. */
+  guides?: { kind: "setup" | "release" | "closure"; documentId: DocumentId }[];
 }
 
 // ---------------------------------------------------------------------------

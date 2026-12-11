@@ -4,7 +4,7 @@
  * (Thai / English, see ../l10n.ts) and may use {project}, {appRepo},
  * {isoRepo} placeholders.
  */
-import type { AnswerValue, QuestionOption, QuestionType, Reference, StageKey, VerificationResult } from "@/domain/types";
+import type { AnswerValue, FeatureIssue, QuestionOption, QuestionType, Reference, ReviewFact, StageKey, VerificationResult } from "@/domain/types";
 import type { Step } from "../engine-types";
 import { L } from "../l10n";
 
@@ -31,18 +31,18 @@ const opt = (id: string, th: string, en: string, dth?: string, den?: string): Qu
 });
 
 export const QUESTIONS: Record<string, QuestionSpec> = {
-  "intake.languages": {
+  "tor.languages": {
     type: "single_choice",
     title: L("ภาษาของเว็บไซต์สาธารณะ", "Public website languages"),
     prompt: L("เว็บไซต์สาธารณะต้องรองรับภาษาใดบ้างเมื่อเปิดใช้งาน", "Which languages must the public website support at launch?"),
     explanation: L(
       "เอกสารรับโครงการระบุกลุ่มผู้เยี่ยมชมทั้งชาวไทยและชาวต่างชาติ แต่ไม่ได้ระบุภาษาที่ต้องรองรับเมื่อเปิดใช้งาน ซึ่งมีผลต่อช่องข้อมูลใน CMS และโครงสร้าง URL",
-      "The intake material describes both local and international visitors but does not state the launch languages. This affects content fields in the CMS and URL structure.",
+      "The TOR describes both local and international visitors but does not state the launch languages. This affects content fields in the CMS and URL structure.",
     ),
     options: [opt("th_en", "ภาษาไทยและภาษาอังกฤษ", "Thai and English"), opt("th", "ภาษาไทยเท่านั้น", "Thai only"), opt("en", "ภาษาอังกฤษเท่านั้น", "English only")],
     recommended: { type: "single_choice", optionId: "th_en" },
   },
-  "intake.ticketing": {
+  "tor.ticketing": {
     type: "yes_no",
     title: L("การจำหน่ายตั๋วออนไลน์", "Online ticket sales"),
     prompt: L(
@@ -51,11 +51,11 @@ export const QUESTIONS: Record<string, QuestionSpec> = {
     ),
     explanation: L(
       "เอกสารรับโครงการกล่าวถึงผู้ให้บริการจำหน่ายตั๋วรายเดิม การลิงก์ไปยังผู้ให้บริการนั้นทำให้การรับชำระเงินอยู่นอกขอบเขต",
-      "The intake material mentions an existing ticketing provider. Linking to it keeps payment processing out of scope.",
+      "The TOR mentions an existing ticketing provider. Linking to it keeps payment processing out of scope.",
     ),
     recommended: { type: "yes_no", value: false, note: L("ลิงก์ไปยังผู้ให้บริการจำหน่ายตั๋วรายเดิมแทน", "Link to the existing ticketing provider instead.") },
   },
-  "intake.content": {
+  "tor.content": {
     type: "free_text",
     title: L("ปริมาณเนื้อหาที่ต้องย้าย", "Content migration volume"),
     prompt: L(
@@ -71,7 +71,7 @@ export const QUESTIONS: Record<string, QuestionSpec> = {
       ),
     },
   },
-  "intake.contentOwner": {
+  "tor.contentOwner": {
     type: "free_text",
     title: L("ผู้อนุมัติเนื้อหาเว็บไซต์", "Content sign-off owner"),
     prompt: L(
@@ -91,32 +91,32 @@ export const QUESTIONS: Record<string, QuestionSpec> = {
       ),
     },
   },
-  "planning.checkpoints": {
+  "plan.checkpoints": {
     type: "multi_choice",
     title: L("จุดตรวจสอบร่วมกับลูกค้า", "Client checkpoints"),
     prompt: L("หมุดหมายใดที่ต้องมีการตรวจสอบร่วมกับลูกค้าอย่างเป็นทางการ", "Which milestones require a formal client checkpoint?"),
     options: [
       opt("req", "อนุมัติความต้องการ", "Requirements approved"),
-      opt("design", "อนุมัติการออกแบบ", "Design approved"),
-      opt("impl", "ตรวจสอบการพัฒนาแล้ว", "Implementation verified"),
+      opt("arc", "อนุมัติสถาปัตยกรรม", "Architecture approved"),
+      opt("bld", "ตรวจสอบบิลด์แล้ว", "Build verified"),
       opt("uat", "ตรวจรับ UAT แล้ว", "UAT accepted"),
-      opt("handoff", "ส่งมอบให้นักพัฒนา", "Developer handoff"),
+      opt("rel", "ออกรุ่นขึ้นใช้งานจริง", "Released to production"),
     ],
-    recommended: { type: "multi_choice", optionIds: ["req", "design", "uat", "handoff"] },
+    recommended: { type: "multi_choice", optionIds: ["req", "arc", "uat", "rel"] },
     docRefs: ["project-plan"],
   },
-  "planning.timeline": {
+  "plan.timeline": {
     type: "single_choice",
-    title: L("กำหนดการส่งมอบ", "Target handoff"),
-    prompt: L("แผนควรใช้กรอบเวลาใดสำหรับการส่งมอบให้นักพัฒนา", "Which target timeline should the plan use for developer handoff?"),
+    title: L("กำหนดการออกรุ่น", "Target release"),
+    prompt: L("แผนควรใช้กรอบเวลาใดสำหรับการออกรุ่นขึ้นใช้งานจริง", "Which target timeline should the plan use for the production release?"),
     options: [
       opt("8", "8 สัปดาห์", "8 weeks", "ต้องได้รับเนื้อหาภายในสัปดาห์ที่ 3", "Requires content delivered by week 3"),
-      opt("10", "10 สัปดาห์", "10 weeks", "สมดุล สอดคล้องกับขอบเขตงาน", "Balanced; matches the intake scope"),
+      opt("10", "10 สัปดาห์", "10 weeks", "สมดุล สอดคล้องกับขอบเขตงาน", "Balanced; matches the TOR scope"),
       opt("12", "12 สัปดาห์", "12 weeks", "มีเวลาสำรองกรณีเนื้อหาล่าช้า", "Includes buffer for content delays"),
     ],
     recommended: { type: "single_choice", optionId: "10" },
   },
-  "requirements.workflow": {
+  "srs.workflow": {
     type: "single_choice",
     title: L("ขั้นตอนการเผยแพร่ใน CMS", "CMS publishing workflow"),
     prompt: L("ควรเผยแพร่เนื้อหาจาก CMS อย่างไร", "How should content be published from the CMS?"),
@@ -127,7 +127,7 @@ export const QUESTIONS: Record<string, QuestionSpec> = {
     recommended: { type: "single_choice", optionId: "two_step" },
     docRefs: ["requirements-spec"],
   },
-  "requirements.scheduled": {
+  "srs.scheduled": {
     type: "yes_no",
     title: L("การตั้งเวลาเผยแพร่", "Scheduled publishing"),
     prompt: L(
@@ -155,7 +155,7 @@ export const QUESTIONS: Record<string, QuestionSpec> = {
     title: L("ปรับแผนการแก้ไข", "Adjust correction plan"),
     prompt: L("ควรปรับแผนการแก้ไขอย่างไร", "What should change in the correction plan?"),
   },
-  "testing.performance": {
+  "tst.performance": {
     type: "single_choice",
     title: L("ประสิทธิภาพหน้านิทรรศการ", "Exhibitions page performance"),
     prompt: L(
@@ -187,9 +187,14 @@ export const QUESTIONS: Record<string, QuestionSpec> = {
 
 export interface ReviewSpec {
   summary: string;
-  kind?: "stage" | "handoff";
+  kind?: "stage" | "closure";
   verification: VerificationResult[];
   issues?: string[];
+  /** The card's facts; {placeholders} are filled by the engine. */
+  facts?: ReviewFact[];
+  featureIssues?: FeatureIssue[];
+  /** Closure: only members with this role may approve (the PM; Slack's "PM only"). */
+  approverRole?: string;
 }
 
 const v = (id: string, th: string, en: string, outcome: VerificationResult["outcome"] = "pass", dth?: string, den?: string): VerificationResult => ({
@@ -200,39 +205,68 @@ const v = (id: string, th: string, en: string, outcome: VerificationResult["outc
 });
 
 export const REVIEWS: Record<StageKey, ReviewSpec> = {
-  intake: {
-    summary: L("การตีความข้อมูลรับโครงการและขอบเขตเบื้องต้นพร้อมให้ตรวจทานแล้ว", "Intake interpretation and initial scope are ready for review."),
+  tor: {
+    summary: L("การตีความข้อมูลรับโครงการและขอบเขตเบื้องต้นพร้อมให้ตรวจทานแล้ว", "The TOR interpretation and initial scope are ready for review."),
     verification: [
       v("v1", "ประมวลผลข้อมูลนำเข้าครบทุกรายการ", "All project inputs processed"),
       v("v2", "คำถามที่ต้องชี้แจงได้รับคำตอบครบ", "Clarifying questions resolved"),
     ],
   },
-  planning: {
+  plan: {
     summary: L("แผนโครงการ หมุดหมาย และบันทึกความคืบหน้าพร้อมให้ตรวจทานแล้ว", "Project plan, milestones and progress record are ready for review."),
     verification: [
-      v("v1", "หมุดหมายครอบคลุมทั้งเก้าขั้นตอน", "Milestones cover all nine stages"),
+      v("v1", "หมุดหมายครอบคลุมทั้งสิบขั้นตอน", "Milestones cover all ten steps"),
       v("v2", "ความเสี่ยงทุกข้อมีแนวทางลดผลกระทบ", "Risks have mitigations"),
     ],
   },
-  requirements: {
+  srs: {
     summary: L("ข้อกำหนดความต้องการและบันทึกการตรวจสอบย้อนกลับพร้อมให้ตรวจทานแล้ว", "Requirements specification and traceability record are ready for review."),
     verification: [
       v("v1", "ความต้องการทุกข้อมีรหัสเฉพาะและทดสอบได้", "Requirements are uniquely identified and testable"),
-      v("v2", "ความต้องการทุกข้อย้อนกลับไปยังขอบเขตงานได้", "Every requirement traced to intake scope"),
+      v("v2", "ความต้องการทุกข้อย้อนกลับไปยังขอบเขตงานได้", "Every requirement traced to the TOR scope"),
       v("v3", "ประเด็นที่คลุมเครือได้รับการยืนยันจากผู้เกี่ยวข้อง", "Ambiguities resolved with stakeholders"),
     ],
   },
-  design: {
+  arc: {
     summary: L(
-      "เอกสารการออกแบบซอฟต์แวร์ (สถาปัตยกรรมและการออกแบบ) พร้อมให้ตรวจทานแล้ว",
-      "The Software Design (architecture and design) is ready for review.",
+      "เอกสารสถาปัตยกรรม (การออกแบบซอฟต์แวร์) พร้อมให้ตรวจทานแล้ว",
+      "The architecture (Software Design) is ready for review.",
     ),
     verification: [
       v("v1", "ทุกหน้าจอเชื่อมโยงกับความต้องการ", "All screens map to requirements"),
       v("v2", "การออกแบบสอดคล้องกับข้อกำหนดความต้องการ", "Design consistent with the Requirements Specification"),
     ],
   },
-  implementation: {
+  iss: {
+    summary: L(
+      "แผนอิสชูของฟีเจอร์พร้อมให้ตรวจทานแล้ว: อิสชู 6 รายการครอบคลุมทุกองค์ประกอบของสถาปัตยกรรมที่อนุมัติ เมื่ออนุมัติจะสร้างอิสชูใน GitHub แล้วตั้งค่าโฮสติ้งและฐานข้อมูล",
+      "The Feature-Issue Plan is ready for review: 6 feature issues cover every component of the approved architecture. Once approved, the GitHub issues are created, then hosting and the database are set up.",
+    ),
+    verification: [
+      v("v1", "ตรวจสอบความถูกต้องของแผน", "Plan validation"),
+      v("v2", "ทุกองค์ประกอบมีอิสชู (4/4)", "Every component has a feature issue (4/4)"),
+      v("v3", "ทุกอิสชูย้อนกลับไปยังความต้องการได้ (FR-01–FR-08)", "Every feature issue traces to requirements (FR-01–FR-08)"),
+      v("v4", "การเชื่อมต่อโฮสติ้งพร้อม (Vercel)", "Hosting connection ready (Vercel)", "pass", "การเชื่อมต่อขององค์กร", "organization connection"),
+      v("v5", "การเชื่อมต่อฐานข้อมูลพร้อม (Neon)", "Database connection ready (Neon)", "pass", "การเชื่อมต่อขององค์กร", "organization connection"),
+    ],
+    facts: [
+      { label: L("การตรวจสอบ", "Validation"), value: L("ผ่าน", "Passed") },
+      { label: L("อิสชูของฟีเจอร์", "Feature issues"), value: "6" },
+      { label: L("องค์ประกอบที่มีอิสชู", "Components with an issue"), value: "4/4" },
+      { label: L("ลำดับการพัฒนา", "Build order"), value: "ISS-001 → ISS-002 → ISS-003 → ISS-004 → ISS-005 → ISS-006" },
+      { label: L("โฮสติ้ง", "Hosting"), value: L("UAT: Vercel preview · ออกรุ่น: Vercel production", "UAT: Vercel preview · Release: Vercel production") },
+      { label: L("ฐานข้อมูล", "Database"), value: L("Neon Postgres (branch production และ preview)", "Neon Postgres (production and preview branches)") },
+    ],
+    featureIssues: [
+      { id: "ISS-001", title: L("โครงเว็บไซต์และการกำหนดเส้นทางสองภาษา", "Site shell and bilingual routing"), component: "i18n", requirementIds: ["FR-08"] },
+      { id: "ISS-002", title: L("หน้าแรกและรายการนิทรรศการพร้อมตัวกรองวันที่", "Home and exhibition listing with date filter"), component: L("หน้าเว็บไซต์", "Site pages"), requirementIds: ["FR-01", "FR-02"] },
+      { id: "ISS-003", title: L("หน้ารายละเอียดนิทรรศการ", "Exhibition detail page"), component: L("หน้าเว็บไซต์", "Site pages"), requirementIds: ["FR-03"] },
+      { id: "ISS-004", title: L("หน้าการเยี่ยมชมและลิงก์จองตั๋ว", "Visit page and ticket booking link"), component: L("หน้าเว็บไซต์", "Site pages"), requirementIds: ["FR-04", "FR-05"] },
+      { id: "ISS-005", title: L("เครื่องมือแก้ไขนิทรรศการใน CMS และการอัปโหลดภาพ", "CMS exhibition editor and image upload"), component: L("โมดูล CMS, บริการสื่อ", "CMS module, Media service"), requirementIds: ["FR-06"] },
+      { id: "ISS-006", title: L("ขั้นตอนการเผยแพร่และการตั้งเวลาเผยแพร่", "Publishing workflow and scheduled publishing"), component: L("โมดูล CMS", "CMS module"), requirementIds: ["FR-07"] },
+    ],
+  },
+  bld: {
     summary: L("พัฒนาแอปพลิเคชันและตรวจสอบเทียบกับข้อกำหนดที่อนุมัติแล้ว", "The application is implemented and verified against the approved specifications."),
     verification: [
       v("v1", "ตรวจสอบชนิดข้อมูลและ lint", "Type check and lint"),
@@ -241,7 +275,7 @@ export const REVIEWS: Record<StageKey, ReviewSpec> = {
       v("v4", "ครอบคลุมความต้องการ FR-01–FR-08", "Requirements coverage FR-01–FR-08"),
     ],
   },
-  testing: {
+  tst: {
     summary: L("การตรวจสอบทางเทคนิคเสร็จสิ้น ผ่านกรณีทดสอบ 10 จาก 10 รายการ", "Technical verification is complete. 10 of 10 test cases passed."),
     verification: [
       v("v1", "กรณีทดสอบด้านฟังก์ชัน 10/10", "Functional test cases 10/10"),
@@ -253,37 +287,43 @@ export const REVIEWS: Record<StageKey, ReviewSpec> = {
     summary: L("ดำเนินการสถานการณ์การตรวจรับแล้ว กรุณาตรวจทานผลการตรวจรับโดยรวม", "Acceptance scenarios executed. Review the overall acceptance results."),
     verification: [v("v1", "สถานการณ์ที่ผ่านมีหลักฐานครบ", "Passed scenarios have evidence")],
   },
-  cicd: {
+  rel: {
     summary: L(
-      "เตรียม CI/CD นิยามโครงสร้างพื้นฐาน และการกำหนดค่าสำหรับส่งมอบ และตรวจสอบเท่าที่ทำได้แล้ว",
-      "CI/CD, infrastructure definitions and handoff configuration are prepared and verified where possible.",
+      "บันทึกการออกรุ่นพร้อมให้ตรวจทานแล้ว เมื่ออนุมัติ บิลด์ที่อนุมัติจะถูกนำขึ้นใช้งานจริงทันที",
+      "The Release Notes are ready for review. Once approved, the approved build is deployed to production.",
     ),
     verification: [
-      v("v1", "เวิร์กโฟลว์ CI (build, lint, test, image)", "CI workflow (build, lint, test, image)", "pass", "ดำเนินการในสภาพแวดล้อมของโรงงาน", "Executed in the factory environment"),
-      v("v2", "terraform fmt / validate", "terraform fmt / validate"),
-      v("v3", "สร้าง ECS task definition ได้", "ECS task definition renders"),
-      v(
-        "v4", "terraform plan / apply", "terraform plan / apply", "info",
-        "ยังไม่ดำเนินการ — ต้องใช้บัญชี AWS ของลูกค้า การจัดเตรียมทำหลังการส่งมอบ",
-        "Not run — requires the client AWS account; provisioning happens after handoff",
-      ),
-      v(
-        "v5", "Rolling deployment", "Rolling deployment", "info",
-        "ยังไม่ได้ทดสอบ — ยังไม่มีโครงสร้างพื้นฐานจริง (ตามที่ออกแบบไว้)",
-        "Not tested — no production infrastructure exists yet (by design)",
-      ),
+      v("v1", "ฐานที่อนุมัติแล้วตรงกับคอมมิตที่จะออกรุ่น (8/8)", "Approved baselines match the release commit (8/8)"),
+      v("v2", "บันทึกการออกรุ่นระบุข้อจำกัดที่ทราบแล้วทุกข้อ", "Release notes name every known limitation"),
+      v("v3", "ไม่มีข้อบกพร่องระดับ Critical ที่ยังเปิดอยู่", "No open Critical defects"),
+      v("v4", "CI ผ่านบนคอมมิตที่จะออกรุ่น", "CI passes on the release commit"),
+      v("v5", "การเชื่อมต่อโฮสติ้งพร้อม (Vercel)", "Hosting connection ready (Vercel)", "pass", "การเชื่อมต่อขององค์กร", "organization connection"),
+    ],
+    facts: [
+      { label: L("การส่งมอบ", "Delivery"), value: L("ซอร์สโค้ด เอกสาร และบันทึกการออกรุ่น", "Source, documents and release notes") },
+      { label: L("การนำขึ้นใช้งานจริง", "Production deployment"), value: L("เริ่มเมื่ออนุมัติขั้นออกรุ่น (Vercel)", "Starts when Release is approved (Vercel)") },
+      { label: L("ฐานที่อนุมัติแล้วที่ตรวจสอบ", "Approved baselines verified"), value: "8/8" },
+      { label: L("ไฟล์ในแพ็กเกจ", "Files in the package"), value: "{files}" },
+      { label: L("ข้อจำกัดที่ทราบแล้ว", "Known limitations"), value: "{limitations}" },
     ],
   },
-  handoff: {
-    kind: "handoff",
+  cls: {
+    kind: "closure",
+    approverRole: "role_lead",
     summary: L(
-      "ผลงานขั้นสุดท้ายพร้อมแล้ว การอนุมัติเป็นการอนุญาตให้เผยแพร่ทั้งสองรีโพสิทอรี โครงการจะเสร็จสมบูรณ์เมื่อการเผยแพร่และการตรวจสอบ CI สำเร็จเท่านั้น",
-      "Final deliverables are ready. Approving authorizes publication of both repositories. The project completes only after publication and CI verification succeed.",
+      "รายงานการปิดโครงการพร้อมให้ตรวจทานแล้ว การอนุมัติเป็นการปิดโครงการ",
+      "The Project Closure Report is ready for review. Approve closes the project.",
     ),
     verification: [
-      v("v1", "บันทึกการอนุมัติครบทุกขั้น", "All stage approvals recorded"),
-      v("v2", "จัดทำผลงาน ISO เป็น PDF และ DOCX แล้ว", "ISO work products rendered as PDF and DOCX"),
-      v("v3", "เตรียมเนื้อหารีโพสิทอรีแอปพลิเคชันแล้ว", "Application repository content prepared"),
+      v("v1", "ตรวจสอบฐานที่อนุมัติแล้ว (9/9)", "Approved baselines verified (9/9)"),
+      v("v2", "ทุกรายการที่ส่งต่อมีผู้รับผิดชอบ", "Every handed-over item has an owner"),
+      v("v3", "บทเรียนที่ได้รับอ้างอิงข้อค้นพบ", "Lessons learned cite findings"),
+    ],
+    facts: [
+      { label: L("ฐานที่อนุมัติแล้วที่ตรวจสอบ", "Approved baselines verified"), value: "9/9" },
+      { label: L("ระบบใช้งานจริง", "Production"), value: "{productionUrl}", url: "{productionUrl}" },
+      { label: L("รายการที่ส่งต่อ", "Handed-over items"), value: L("4 รายการ แต่ละรายการมีผู้รับผิดชอบ", "4, each with an owner") },
+      { label: L("บทเรียนที่ได้รับ", "Lessons learned"), value: L("3 ข้อ แต่ละข้ออ้างอิงข้อค้นพบ", "3, each citing a finding") },
     ],
   },
 };
@@ -293,46 +333,46 @@ const say = (th: string, en: string, refs?: Reference[]): Step => ({ t: "say", t
 const status = (th: string, en: string): Step => ({ t: "say", kind: "status", text: L(th, en) });
 
 export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
-  intake: [
-    status("เริ่มขั้นที่ 1 — กำลังอ่านข้อมูลนำเข้าของโครงการ", "Stage 1 started — reading project inputs"),
-    { t: "call", handler: "intake.readInputs" },
+  tor: [
+    status("เริ่มขั้นที่ 1 — กำลังอ่านข้อมูลนำเข้าและ TOR ของโครงการ", "Stage 1 started — reading the project inputs and the TOR"),
+    { t: "call", handler: "tor.readInputs" },
     { t: "pause", ms: 600 },
     say(
       "บางประเด็นยังไม่ระบุชัดเจนในข้อมูลนำเข้า ผมต้องการการตัดสินใจจากทีมก่อนสรุปขอบเขตงาน",
       "A few points are not stated clearly in the inputs. I need the team's decisions before I can finalize the scope.",
     ),
-    { t: "ask", questions: ["intake.languages", "intake.ticketing", "intake.content", "intake.contentOwner"], then: "intake.afterQuestions" },
+    { t: "ask", questions: ["tor.languages", "tor.ticketing", "tor.content", "tor.contentOwner"], then: "tor.afterQuestions" },
     say(
       "ขอบคุณครับ ผมกำลังจัดทำเอกสารการตีความขอบเขตงานและสรุปขอบเขตเบื้องต้น",
       "Thank you. I am preparing the Statement of Work Interpretation and the Initial Scope Summary.",
     ),
     { t: "docs", keys: ["sow-interpretation", "scope-summary"] },
-    { t: "review", key: "intake" },
+    { t: "review", key: "tor" },
   ],
-  planning: [
-    status("เริ่มขั้นที่ 2 — กำลังวางแผนโครงการ", "Stage 2 started — preparing project planning"),
+  plan: [
+    status("เริ่มขั้นที่ 2 — กำลังจัดทำแผนโครงการ", "Stage 2 started — preparing the project plan"),
     say(
       "ผมกำลังร่างแผนโครงการจากขอบเขตที่อนุมัติแล้ว มีการตัดสินใจด้านการวางแผนสองเรื่องที่ต้องการข้อมูลจากคุณ",
       "I am drafting the Project Plan from the approved scope. Two planning decisions need your input.",
     ),
-    { t: "ask", questions: ["planning.checkpoints", "planning.timeline"] },
+    { t: "ask", questions: ["plan.checkpoints", "plan.timeline"] },
     { t: "docs", keys: ["project-plan", "progress-status"] },
     say(
-      "แผนใช้เทคโนโลยีการส่งมอบมาตรฐาน: AWS, ECS บน Fargate, ECR, Terraform และ GitHub Actions",
-      "The plan uses the default delivery technology: AWS, ECS on Fargate, ECR, Terraform and GitHub Actions.",
+      "แผนใช้เทคโนโลยีการส่งมอบมาตรฐานขององค์กร: Vercel, Neon Postgres และ GitHub Actions",
+      "The plan uses the organization's default delivery technology: Vercel, Neon Postgres and GitHub Actions.",
       [docRef("project-plan", "แผนโครงการ", "Project Plan")],
     ),
-    { t: "review", key: "planning" },
+    { t: "review", key: "plan" },
   ],
-  requirements: [
-    status("เริ่มขั้นที่ 3 — กำลังจัดทำความต้องการ", "Stage 3 started — generating requirements"),
+  srs: [
+    status("เริ่มขั้นที่ 3 — กำลังจัดทำความต้องการ (SRS)", "Stage 3 started — writing the requirements (SRS)"),
     say(
       "ผมได้วิเคราะห์ความต้องการด้านฟังก์ชันและด้านที่ไม่ใช่ฟังก์ชันจากขอบเขตที่อนุมัติแล้ว",
       "I have derived functional and non-functional requirements from the approved scope.",
     ),
     { t: "pause", ms: 500 },
     say("มีประเด็นที่คลุมเครือสองเรื่องเกี่ยวกับการเผยแพร่เนื้อหาที่ต้องตัดสินใจ", "Two ambiguities about content publishing need a decision."),
-    { t: "ask", questions: ["requirements.workflow", "requirements.scheduled"] },
+    { t: "ask", questions: ["srs.workflow", "srs.scheduled"] },
     { t: "docs", keys: ["requirements-spec", "traceability"] },
     say(
       "ผลการตรวจสอบตามมาตรฐาน: ความต้องการด้านฟังก์ชัน 8 ข้อและด้านที่ไม่ใช่ฟังก์ชัน 3 ข้อ ทุกข้อมีรหัสเฉพาะ ทดสอบได้ และย้อนกลับไปยังขอบเขตงานได้",
@@ -342,10 +382,10 @@ export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
         docRef("traceability", "บันทึกการตรวจสอบย้อนกลับ", "Traceability Record"),
       ],
     ),
-    { t: "review", key: "requirements" },
+    { t: "review", key: "srs" },
   ],
-  design: [
-    status("เริ่มขั้นที่ 4 — กำลังจัดทำเอกสารการออกแบบ", "Stage 4 started — preparing the architecture and design document"),
+  arc: [
+    status("เริ่มขั้นที่ 4 — กำลังจัดทำเอกสารสถาปัตยกรรม", "Stage 4 started — preparing the architecture document"),
     say(
       "ผมกำลังจัดทำเอกสารการออกแบบซอฟต์แวร์ ได้แก่ สถาปัตยกรรม หน้าจอสี่หน้าที่กำหนดในความต้องการ และหมายเหตุการโต้ตอบ",
       "I am writing the Software Design: the architecture, the four screens defined in the requirements, and the interaction notes.",
@@ -356,33 +396,47 @@ export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
       "Verification: every screen maps to a requirement, and the design is consistent with the Requirements Specification.",
       [docRef("software-design", "การออกแบบซอฟต์แวร์", "Software Design")],
     ),
-    { t: "review", key: "design" },
+    { t: "review", key: "arc" },
   ],
-  implementation: [
-    status("เริ่มขั้นที่ 5 — กำลังพัฒนาแอปพลิเคชัน", "Stage 5 started — implementing the application"),
+  iss: [
+    status("เริ่มขั้นที่ 5 — กำลังวางแผนอิสชูของฟีเจอร์", "Stage 5 started — planning the feature issues"),
     say(
-      "ผมกำลังพัฒนาการออกแบบและความต้องการที่อนุมัติแล้วเป็นแอปพลิเคชัน Next.js",
-      "I am implementing the approved design and requirements as a Next.js application.",
+      "ผมกำลังแบ่งสถาปัตยกรรมที่อนุมัติแล้วเป็นอิสชูของฟีเจอร์ โดยแต่ละอิสชูสร้างหนึ่งองค์ประกอบ และเรียงตามลำดับการพัฒนา",
+      "I am splitting the approved architecture into feature issues, one per component, in build order.",
+    ),
+    { t: "docs", keys: ["feature-issues"] },
+    say(
+      "แผนมีอิสชู 6 รายการครอบคลุมทั้ง 4 องค์ประกอบ เมื่ออนุมัติแล้ว ผมจะสร้างอิสชูใน GitHub จากนั้นตั้งค่าโฮสติ้งบน Vercel และฐานข้อมูล Neon",
+      "The plan has 6 feature issues covering all 4 components. Once it is approved, I create the GitHub issues, then set up hosting on Vercel and the Neon database.",
+      [docRef("feature-issues", "แผนอิสชูของฟีเจอร์", "Feature-Issue Plan")],
+    ),
+    { t: "review", key: "iss" },
+  ],
+  bld: [
+    status("เริ่มขั้นที่ 6 — กำลังพัฒนาแอปพลิเคชันตามอิสชู", "Stage 6 started — building the application, issue by issue"),
+    say(
+      "ผมกำลังพัฒนาอิสชู ISS-001 ถึง ISS-006 ตามลำดับเป็นแอปพลิเคชัน Next.js แต่ละบิลด์มี preview deployment บน Vercel",
+      "I am building issues ISS-001 to ISS-006 in order as a Next.js application. Each build gets a preview deployment on Vercel.",
     ),
     { t: "call", handler: "code.application" },
     { t: "pause", ms: 1000 },
-    { t: "call", handler: "impl.firstBuild" },
+    { t: "call", handler: "bld.firstBuild" },
     say(
       "บิลด์แรกที่ผ่านการตรวจสอบพร้อมแล้วในแท็บ **ตัวอย่าง** ผมกำลังทำขั้นตอนการเผยแพร่ใน CMS ให้เสร็จ",
       "The first verified build is available in **Preview**. I am completing the CMS publishing workflow.",
     ),
     { t: "pause", ms: 1200 },
-    { t: "call", handler: "impl.secondBuild" },
+    { t: "call", handler: "bld.secondBuild" },
     { t: "docs", keys: ["software-components", "impl-verification"] },
     say(
       "การตรวจสอบการพัฒนาผ่านแล้ว: ตรวจชนิดข้อมูล lint, unit test 64 รายการ และเปรียบเทียบทุกหน้าจอกับการออกแบบที่อนุมัติ",
       "Implementation verification passed: type check, lint, 64 unit tests, and a screen-by-screen comparison with the approved design.",
       [docRef("impl-verification", "ผลการตรวจสอบการพัฒนา", "Implementation Verification Results")],
     ),
-    { t: "review", key: "implementation" },
+    { t: "review", key: "bld" },
   ],
-  testing: [
-    status("เริ่มขั้นที่ 6 — กำลังตรวจสอบทางเทคนิค", "Stage 6 started — executing technical verification"),
+  tst: [
+    status("เริ่มขั้นที่ 7 — กำลังตรวจสอบทางเทคนิค", "Stage 7 started — executing technical verification"),
     say(
       "ผมกำลังดำเนินการกรณีทดสอบ 10 รายการ ครอบคลุม FR-01–FR-08 การเข้าถึง และประสิทธิภาพ",
       "I am executing 10 test cases covering FR-01–FR-08, accessibility and performance.",
@@ -390,43 +444,50 @@ export const STAGE_SCRIPTS: Record<StageKey, Step[]> = {
     { t: "pause", ms: 1000 },
     status("การทดสอบฟังก์ชัน: ผ่าน 8/8 · การสแกนการเข้าถึง: ไม่พบข้อผิดพลาด", "Functional tests: 8/8 passed · Accessibility scan: 0 violations"),
     say("ผลประสิทธิภาพหนึ่งรายการต่ำกว่าเป้าหมายและต้องการการตัดสินใจจากคุณ", "One performance result is below target and needs your decision."),
-    { t: "ask", questions: ["testing.performance"], then: "testing.afterPerformance" },
+    { t: "ask", questions: ["tst.performance"], then: "tst.afterPerformance" },
     { t: "docs", keys: ["test-cases", "test-report", "test-evidence"] },
-    { t: "review", key: "testing" },
+    { t: "review", key: "tst" },
   ],
   uat: [
-    status("เริ่มขั้นที่ 7 — กำลังดำเนินสถานการณ์การตรวจรับ", "Stage 7 started — running acceptance scenarios"),
+    status("เริ่มขั้นที่ 8 — กำลังดำเนินสถานการณ์การตรวจรับ", "Stage 8 started — running acceptance scenarios"),
     say(
       "ผมสร้างสถานการณ์การตรวจรับ 8 รายการจากความต้องการ และกำลังทดสอบกับตัวอย่างแอปพลิเคชันที่ผ่านการตรวจสอบ พร้อมเก็บหลักฐานทุกรายการ",
       "I derived 8 acceptance scenarios from the requirements and am executing them against the verified application preview, collecting evidence for each.",
     ),
     { t: "call", handler: "uat.run" },
   ],
-  cicd: [
-    status("เริ่มขั้นที่ 8 — กำลังเตรียม CI/CD และโครงสร้างพื้นฐาน", "Stage 8 started — preparing CI/CD and infrastructure"),
+  rel: [
+    status("เริ่มขั้นที่ 9 — กำลังเตรียมการออกรุ่น", "Stage 9 started — preparing the release"),
     say(
-      "ผมกำลังเตรียมเวิร์กโฟลว์ GitHub Actions, นิยาม Terraform สำหรับ ECS บน Fargate, การกำหนดค่า ECR และการนำขึ้นใช้งานแบบ ECS rolling deployment",
-      "I am preparing the GitHub Actions workflows, Terraform definitions for ECS on Fargate, ECR configuration and the ECS rolling deployment setup.",
+      "ผมกำลังตรวจสอบฐานที่อนุมัติแล้วทั้งหมดเทียบกับคอมมิตที่จะออกรุ่น และเขียนบันทึกการออกรุ่นพร้อมข้อจำกัดที่ทราบแล้ว",
+      "I am verifying every approved baseline against the release commit and writing the Release Notes, including the known limitations.",
     ),
-    { t: "call", handler: "code.cicd" },
-say(
-      "เวิร์กโฟลว์ Release นำขึ้นใช้งานผ่านการเชื่อมต่อผู้ให้บริการโฮสต์ขององค์กร ไม่ต้องเพิ่มข้อมูลลับรายโครงการ",
-      "The Release workflow deploys through the organization's hosting connection. No project secrets are needed.",
-    ),
-    { t: "call", handler: "cicd.finish" },
+    { t: "call", handler: "code.release" },
+    { t: "call", handler: "rel.finish" },
   ],
-  handoff: [
-    status("เริ่มขั้นที่ 9 — กำลังเตรียมการส่งมอบให้นักพัฒนา", "Stage 9 started — preparing developer handoff"),
+  cls: [
+    status("เริ่มขั้นที่ 10 — กำลังเตรียมการปิดโครงการ", "Stage 10 started — preparing the project closure"),
     say(
-      "ผมกำลังรวบรวมบันทึกการส่งมอบขั้นสุดท้าย และจัดทำผลงานที่อนุมัติแล้วทั้งหมดเป็น PDF และ DOCX ที่แก้ไขได้",
-      "I am compiling the final handoff record and rendering every approved work product as PDF and editable DOCX.",
+      "ผมกำลังจัดทำรายงานการปิดโครงการ: ตรวจสอบฐานที่อนุมัติแล้ว ระบุผู้รับผิดชอบของรายการที่ส่งต่อ และสรุปบทเรียนที่ได้รับจากข้อค้นพบ",
+      "I am writing the Project Closure Report: verifying the approved baselines, naming an owner for each handed-over item and citing findings as lessons learned.",
     ),
-    { t: "docs", keys: ["handoff-record"] },
+    { t: "docs", keys: ["closure-report"] },
     say(
-      "ยังไม่มีการเผยแพร่ใด ๆ ทั้งสองรีโพสิทอรีจะว่างอยู่จนกว่าคุณจะอนุมัติการส่งมอบ",
-      "Nothing has been published yet. Both repositories remain unpopulated until you approve the handoff.",
-      [docRef("handoff-record", "บันทึกการส่งมอบให้นักพัฒนา", "Developer Handoff Record")],
+      "เฉพาะ PM เท่านั้นที่อนุมัติการปิดโครงการได้ การอนุมัติเป็นการปิดโครงการ",
+      "Only the PM approves Closure. Approving it closes the project.",
+      [docRef("closure-report", "รายงานการปิดโครงการ", "Project Closure Report")],
     ),
-    { t: "review", key: "handoff" },
+    { t: "review", key: "cls" },
   ],
+};
+
+/**
+ * What happens after a step's card is approved, before the next step starts.
+ * As in Slack: the Feature-issue plan creates the GitHub issues and sets up
+ * hosting and the database (ST-ISS-08); Release starts the production
+ * deployment (ST-REL-08). Closure closes the project instead (engine).
+ */
+export const APPROVAL_STEPS: Partial<Record<StageKey, Step[]>> = {
+  iss: [{ t: "call", handler: "iss.setup" }],
+  rel: [{ t: "call", handler: "rel.deploy" }],
 };

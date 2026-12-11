@@ -1,6 +1,6 @@
 /**
  * MOCK ONLY — initial simulated backend state: one initialized organization,
- * an authenticated sample user, and exactly ONE sample project at Stage 1.
+ * an authenticated sample user, and exactly ONE sample project at Stage 1 (TOR).
  */
 import { STAGE_KEYS, type Capability, type CreateProjectInput, type Project, type StageKey } from "@/domain/types";
 import type { MockDb, MockInputNode } from "./db";
@@ -45,7 +45,7 @@ export function instantiateProject(
     name: input.name,
     description: input.description,
     status: "running",
-    currentStage: "intake",
+    currentStage: "tor",
     createdAt: now,
     updatedAt: now,
     lastAccessedAt: undefined,
@@ -73,7 +73,7 @@ export function instantiateProject(
     ciVerification: [],
     publishedDocumentIds: [],
   };
-  db.engine[id] = newEngineState("intake");
+  db.engine[id] = newEngineState("tor");
   return project;
 }
 
@@ -92,7 +92,7 @@ export function createSeed(): MockDb {
   });
 
   const db: MockDb = {
-    version: 6,
+    version: 7,
     organization: { id: "org_main", name: "Siam Digital Studio", hasSlack: true },
     currentUserId: "u_nida",
     orgAdmins: ["u_nida"],

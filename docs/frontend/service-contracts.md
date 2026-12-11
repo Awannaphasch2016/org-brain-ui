@@ -95,7 +95,7 @@ Notation: `→` return type. HTTP column is the mapping implemented in `src/serv
 
 | Method | → | HTTP | Semantics |
 |---|---|---|---|
-| `list(projectId)` | `StageView[]` (9, in order) | `GET /projects/:id/stages` | `StageView = StageState & { tabs: WorkspaceTab[] }` |
+| `list(projectId)` | `StageView[]` (10, in order: `tor`, `plan`, `srs`, `arc`, `iss`, `bld`, `tst`, `uat`, `rel`, `cls`) | `GET /projects/:id/stages` | `StageView = StageState & { tabs: WorkspaceTab[] }` |
 | `get(projectId, stage)` | `StageView` | `GET /projects/:id/stages/:stage` | |
 
 `WorkspaceTab = "preview" | "code" | "deliverables"`; order = display order, first = default.
@@ -192,13 +192,13 @@ Server-computed on every `Review`: `verification` (the mandatory checks; `outcom
 | `createRepository(name)` | `GitHubRepository` | `POST /integrations/github/repositories` `{ name, private: true }` | `validation` name `^[A-Za-z0-9._-]{1,100}$`, `conflict` if exists |
 | `validateRepository(repositoryId, role, applicationRepositoryName?)` | `RepositoryValidation` | `POST /integrations/github/repositories/validate` `{ repositoryId, role, applicationRepositoryName }` | Checks `accessible`, `private`, `empty`, and for `iso_deliverables` also `naming` |
 
-### HandoffService
+### HandoffService (Closure)
 
 | Method | → | HTTP |
 |---|---|---|
 | `get(projectId)` | `HandoffRecord` | `GET /projects/:id/handoff` |
 
-`HandoffRecord.state: not_started | finalizing | completed | failed`, both repositories, `commitSha`, `releaseId` (only if a real production release exists), `ciVerification`, `publishedAt`, `completedAt`, `publishedDocumentIds`.
+The service keeps its earlier name; it serves what closing the project produced (the Closure summary). `HandoffRecord.state: not_started | finalizing | completed | failed`, both repositories, `commitSha` (the released commit), `releaseId` and `productionUrl` (once Release started the production deployment), `ciVerification`, `publishedAt`, `completedAt`, `publishedDocumentIds`, `approvalCount`, `guides` (`setup` | `release` | `closure` documents).
 
 ### AttentionService
 
@@ -288,7 +288,7 @@ Project list and attention streams (`/events/projects`, `/events/attention`) car
 
 ## 7. Domain notes for implementers
 
-- **Stage progression** is entirely backend-driven. Approval of a stage review completes that stage, posts a `completion` message, activates the next stage, and emits `stage.updated` for both stages. Approval of the handoff review starts finalization instead.
+- **Stage progression** is entirely backend-driven. Approval of a stage review completes that stage, posts a `completion` message, activates the next stage, and emits `stage.updated` for both stages. Approving the Feature-issue plan first creates the GitHub issues and sets up hosting and the database; approving Release first starts the production deployment (each reported as status messages). Approval of the Closure card (`Review.kind = "closure"`, eligible reviewers: the PM only) starts closing the project instead.
 - **Statuses**: derive `running` / `waiting_for_human` (open question batch) / `in_review` (pending review); `finalizing`, `completed`, `failed`, `cancelled`, `rejected` are explicit.
 - **Message references** (`Reference`): `document` → DocumentId, `input` → InputNodeId, `preview` → screen id, `code` → file path, `external` → absolute URL.
 - **Grouped questions** share `groupId`; the posting `question` message carries all `questionIds` and may carry the group title in `content` (also `Question.groupTitle`).
@@ -330,7 +330,7 @@ Elements in a real preview should expose stable component ids so `flash` (from m
 6. Emit the SSE events in §5 after state is committed; make list endpoints reflect partial streaming content.
 7. Implement the question batch lock (answers + attachments Ready + grace period), review policy, checks and open-items gating server-side.
 8. Serve previews from an isolated origin implementing §8; return `PreviewInfo.url` with an existing query string and `origin`.
-9. Implement GitHub App authorization (`authorize` + long-poll `?await=true`), repository validation, and publication at handoff; never publish before handoff approval.
+9. Implement GitHub App authorization (`authorize` + long-poll `?await=true`), repository validation, and publication at Closure; never publish before Closure approval, and never deploy to production before Release approval.
 10. Provide `GET /health`.
 11. Close the gaps the current contract leaves open:
     - **Binary uploads**: `UploadInputFile` has no byte payload; add multipart (`FormData`) or a pre-signed upload step for binaries (the HTTP adapter already passes `FormData` through unchanged).

@@ -96,15 +96,16 @@ function require(db: MockDb, pid: ProjectId, cap: Capability) {
 }
 
 const STAGE_TABS: Record<StageKey, WorkspaceTab[]> = {
-  intake: ["deliverables"],
-  planning: ["deliverables"],
-  requirements: ["deliverables"],
-  design: ["deliverables"],
-  implementation: ["preview", "code", "deliverables"],
-  testing: ["deliverables", "code"],
+  tor: ["deliverables"],
+  plan: ["deliverables"],
+  srs: ["deliverables"],
+  arc: ["deliverables"],
+  iss: ["deliverables"],
+  bld: ["preview", "code", "deliverables"],
+  tst: ["deliverables", "code"],
   uat: ["preview", "deliverables"],
-  cicd: ["deliverables", "code"],
-  handoff: ["deliverables", "code"],
+  rel: ["deliverables", "code"],
+  cls: ["deliverables", "code"],
 };
 
 function attentionItems(db: MockDb): AttentionItem[] {
@@ -126,8 +127,8 @@ function attentionItems(db: MockDb): AttentionItem[] {
     const mine = r.decisions.find((d) => d.userId === uid);
     const n = STAGE_KEYS.indexOf(r.stage) + 1;
     const summary =
-      r.kind === "handoff"
-        ? L("อนุมัติการส่งมอบขั้นสุดท้าย", "Approve final handoff")
+      r.kind === "closure"
+        ? L("อนุมัติการปิดโครงการ", "Approve the project closure")
         : L(`ตรวจทานผลงานขั้นที่ ${n} (รอบที่ ${r.round})`, `Review stage ${n} deliverables (round ${r.round})`);
     if (mine) items.push({ id: `r:${r.id}`, kind: "approval", targetId: r.id, projectId: p.id, projectName: p.name, stage: r.stage, summary, state: "answered", activityAt: mine.decidedAt });
     else if (r.status === "pending" && r.eligibleReviewerIds.includes(uid)) {
@@ -178,7 +179,7 @@ function toReview(r: MockReview): Review {
     ...rest,
     ...approveGate(r),
     autoFixesLeft: Math.max(0, MAX_AUTO_FIXES - (autoFixesUsed ?? 0)),
-    allowsRejectDraft: r.kind === "stage" && r.stage === "planning" ? true : undefined,
+    allowsRejectDraft: r.kind === "stage" && r.stage === "plan" ? true : undefined,
   };
 }
 
@@ -630,7 +631,7 @@ export function createMockServices(): WeWebPlusServices {
       reject(rid, reason, options) {
         return once(rid, options, () => {
           const pending = decidable(rid);
-          if (pending.kind === "stage" && pending.stage === "planning") throw new ServiceError("validation", "The Project plan card has Reject draft, not Reject");
+          if (pending.kind === "stage" && pending.stage === "plan") throw new ServiceError("validation", "The Project plan card has Reject draft, not Reject");
           requireReason(reason);
           const r = applyDecision(rid, me(getDb()), "rejected", reason.trim());
           rejectProject(rid);
@@ -640,7 +641,7 @@ export function createMockServices(): WeWebPlusServices {
       rejectDraft(rid, reason, options) {
         return once(rid, options, () => {
           const r = decidable(rid);
-          if (!(r.kind === "stage" && r.stage === "planning")) throw new ServiceError("validation", "Reject draft is only offered on the Project plan card");
+          if (!(r.kind === "stage" && r.stage === "plan")) throw new ServiceError("validation", "Reject draft is only offered on the Project plan card");
           if (!reason?.trim()) throw new ServiceError("validation", "Say why: a reason is needed.");
           return toReview(applyDecision(rid, me(getDb()), "draft_rejected", reason.trim()));
         });

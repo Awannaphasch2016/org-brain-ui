@@ -7,7 +7,7 @@ import path from "node:path";
 const [, , slackPath = "docs/reference/iso-slack-state-transitions.json", outDir = "docs/frontend"] = process.argv;
 const slack = JSON.parse(fs.readFileSync(slackPath, "utf8"));
 
-const DECISION = "Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15). Steps the web has no stage for are marked missing with ISO-1 until the owner decides how the web aligns to the ten ISO steps";
+const DECISION = "Org Brain UI implements Org Brain's ISO workflow (owner, 10 Dec; #15), with Org Brain's ten ISO steps as its stages (ISO-1, #27)";
 
 // ---------------------------------------------------------------------------
 // Discrepancies between Org Brain UI today and the Slack logic.
@@ -55,9 +55,9 @@ const discrepancies = [
     action: "Done (#26)." },
   { id: "D9", title: "Steps the web has no stage for (see ISO-1)", ids: ["PH-ISS", "PH-REL", "PH-CLS", "ST-ISS-*", "ST-REL-*", "ST-CLS-*"],
     slack: "Feature-issue plan (GitHub issues, then hosting and database set up), Release (release notes, then the production deployment) and Closure (PM only, closes the project) are steps with their own cards.",
-    web: "The nine stages have no Feature-issue plan, Release or Closure. CI/CD and Developer Handoff do something different (credentials, publication), and the web's scope statement says it never makes a production release.",
-    proposal: "Follows ISO-1. The shared card and agent-run components would render these steps once they exist.",
-    action: "Owner decided (10 Dec): follow Org Brain's ten steps (ISO-1)." },
+    web: "The web follows the ten ISO steps. Feature-issue plan: the card lists the feature issues (ISS-001 …) with Validation, Feature issues, Components with an issue, Build order, Hosting and Database facts; after Approve, status lines report the GitHub issues created, the hosting line, the storage line and the Neon database. Release: the card shows the Release Notes, the facts (Delivery, Production deployment, Approved baselines verified, Files in the package, Known limitations) and \"Approve starts the production deployment of the approved build.\"; after Approve, \"Production deployment started for <id>: <url> goes live when the build finishes.\" Closure: only the PM may approve (\"Approve and close the project\"); approving closes the project, and a completed project says \"Nothing is waiting for anyone. The project is complete.\" CI/CD and Developer Handoff are gone; the scope statement no longer rules out a production release.",
+    proposal: "Follows ISO-1. The shared card and agent-run components render these steps.",
+    action: "Done (#27)." },
   { id: "D10", title: "Help is private messages in Slack", ids: ["TR-HP-01", "TR-HP-02", "TR-HP-03", "TR-HP-04", "TR-HP-05", "TR-HP-06"],
     slack: "/help answers privately with the step, who may continue or approve, and what happens next.",
     web: "No help command on the web (owner's decision). Every card that waits for a person says whether you can act and who can: \"You can approve this step.\" or \"You cannot approve this step. Who can: <names>.\" on review cards, \"You can answer this question.\" or \"You cannot answer this question. Who can: <names>.\" on question cards. A completed project says \"Nothing is waiting for anyone. The project is complete.\"",
@@ -71,15 +71,15 @@ const discrepancies = [
   { id: "D12", title: "No defect-fix loop from Testing back to Build", ids: ["TR-L0-13", "ST-TST-09", "TR-TST-12", "TR-TST-13", "ST-BLD-09", "TR-BLD-11"],
     slack: "Approving Testing while the report has open major or critical code defects records Build and Testing as needs-review and starts a defect-fix build; Testing runs again after it.",
     web: "Stages only move forward. A completed stage never becomes active again.",
-    proposal: "Allow a completed stage to re-open as a new round (StageView.round, with the earlier rounds kept read-only), and show the loop on the stage tracker (Implementation → Testing again).",
+    proposal: "Allow a completed stage to re-open as a new round (StageView.round, with the earlier rounds kept read-only), and show the loop on the stage tracker (Build → Testing again).",
     action: "Contract and UI change; needs a Figma update for the stage tracker." },
   ...[
-    ["ISO-1", "Steps", "Ten steps, each an agent run ending in an approval card: TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing, UAT, Release, Closure.", "Nine stages: Intake, Planning, Requirements, Design, Implementation, Testing, UAT, CI/CD, Handoff. Missing: Feature-issue plan, Release, Closure. Web-only: CI/CD."],
+    ["ISO-1", "Steps", "Ten steps, each an agent run ending in an approval card: TOR, Project plan, Requirements (SRS), Architecture, Feature-issue plan, Build, Testing, UAT, Release, Closure.", "The same ten steps, keyed as the backend keys them (tor, plan, srs, arc, iss, bld, tst, uat, rel, cls), each ending in an approval card. The stage tracker's short labels: TOR, Plan, Requirements, Architecture, Issues, Build, Testing, UAT, Release, Closure.", "Done (#27)."],
     ["ISO-2", "Design step", "Architecture is a document; a change is Request revision on its card.", "Architecture / Design is a document reviewed on its card; Request revision asks for changes. The prototype, preview and design instructions were removed.", "Done (#31)."],
     ["ISO-3", "Repositories", "One repository per project, created by Org Brain through its GitHub App.", "Two repositories chosen by the person: the application and `<app>-iso-29110-deliverables`."],
     ["ISO-4", "Input", "The terms of reference: text or one .md/.txt file.", "A folder tree of client files, organized by the AI."],
     ["ISO-5", "Credentials", "No credentials store; hosting is connected by the organization.", "No credentials store; Release uses the organization's hosting connection.", "Done (#32)."],
-    ["ISO-6", "Previews", "A preview deployment per Build, used by the readiness checks and UAT.", "Previews from Implementation onwards; Design has none since #31. Not yet one per Build."],
+    ["ISO-6", "Previews", "A preview deployment per Build, used by the readiness checks and UAT.", "Previews from Build onwards; Architecture has none since #31. Not yet one per Build."],
   ].map(([id, title, slack, web, done]) => ({ id, title, ids: [], slack, web,
     proposal: "Follow Org Brain.", action: done ?? "Owner decided (10 Dec): follow Org Brain." })),
 ];
@@ -187,16 +187,16 @@ set("TR-X-18", "missing", "Conversation composer (new)", "—", "Composer disabl
 
 // ISO steps
 const STEPS = {
-  TOR: { stage: "intake", label: "Intake" },
-  PLN: { stage: "planning", label: "Planning" },
-  SRS: { stage: "requirements", label: "Requirements" },
-  ARC: { stage: "design", label: "Architecture / Design" },
-  ISS: null,
-  BLD: { stage: "implementation", label: "Implementation" },
-  TST: { stage: "testing", label: "Testing" },
-  UAT: { stage: "uat", label: "UAT" },
-  REL: null,
-  CLS: null,
+  TOR: { stage: "tor", label: "TOR" },
+  PLN: { stage: "plan", label: "Project plan" },
+  SRS: { stage: "srs", label: "Requirements (SRS)" },
+  ARC: { stage: "arc", label: "Architecture" },
+  ISS: { stage: "iss", label: "Feature-issue plan" },
+  BLD: { stage: "bld", label: "Build" },
+  TST: { stage: "tst", label: "Testing" },
+  UAT: { stage: "uat", label: "User acceptance (UAT)" },
+  REL: { stage: "rel", label: "Release" },
+  CLS: { stage: "cls", label: "Closure" },
 };
 const noStage = () => "No web stage for this step (ISO-1, D9)";
 const where = (code) => (STEPS[code] ? `Stage ${STEPS[code].label} (/projects/:id/stages/${STEPS[code].stage})` : "—");
@@ -223,13 +223,13 @@ set("ST-TOR-09", "mapped", `${where("TOR")} → ${C.question}`, "Choose an optio
 set("ST-PLN-07", "mapped", `${where("PLN")} → ${C.question}`, "The assigned approver answers", "Question card assigned to one person", undefined, "See TR-X-20 for answers from someone else");
 set("ST-PLN-08", "mapped", `${where("PLN")} → ${C.review}`, "Reject draft (reason required)", "Card Draft rejected; \"The AI will draft the plan again.\" and a new round", undefined, "Slack posts nothing here and doesn't restart the planner (suspected gap on the Slack side); the web does what the decision intends");
 set("ST-BLD-08", "partial", `${where("BLD")} → ${C.review}`, "Wait, or decide on the card", "Verification list on the card; no \"reviewing build #N\" line", "D3");
-set("ST-BLD-09", "missing", `${where("BLD")} → ${C.run}`, "—", "\"Defect-fix build\" round of Implementation", "D12");
+set("ST-BLD-09", "missing", `${where("BLD")} → ${C.run}`, "—", "\"Defect-fix build\" round of Build", "D12");
 set("ST-TST-08", "missing", `${where("TST")} → ${C.run}`, "—", "\"Waiting for browser verification, minute N of up to 30\"", "D3");
 set("ST-TST-09", "missing", `${where("TST")} → ${C.review}`, "—", "\"Approved with open defects; a fix build runs next\"", "D12");
 set("ST-UAT-08", "partial", `${where("UAT")} → ${C.question}`, "Type the walkthrough link and sign-in details", "Question card (free text)", undefined, "Sign-in details typed into a question card are stored in the conversation; better asked through a write-only field");
-set("ST-REL-08", "missing", "—", "—", "—", "D9", "No Release stage; the web's scope statement also says it never deploys to production");
-set("ST-CLS-08", "missing", "—", "—", "—", "D9", noStage());
-set("ST-ISS-08", "missing", "—", "—", "—", "D9", "No web stage: GitHub issues, hosting and database set up after the Feature-issue plan is approved");
+set("ST-ISS-08", "mapped", `${where("ISS")} → ${C.status}`, "—", "Status lines after Approve: \"GitHub issues created in <repo>: ISS-001 to ISS-006\", \"Hosting for `<id>`: UAT: Vercel preview deployments; release: Vercel production.\", \"Storage: Neon Postgres.\", \"A Neon database was created in <region>, with a production branch for production and a preview branch for the previews.\"", undefined, "The mock doesn't simulate the failure line (\"The build's GitHub issues were not created: …\"); a real failure arrives as a status message");
+set("ST-REL-08", "mapped", `${where("REL")} → ${C.status}`, "—", "Status line after Approve: \"Production deployment started for <id>: https://iso-<id>.vercel.app goes live when the build finishes.\"; the Closure card and the completed project show the production link", undefined, "The mock simulates the started deployment only; the no-project, not-connected and failed lines arrive as status messages");
+set("ST-CLS-08", "mapped", `${where("CLS")} → ${C.question}`, "Type the production link; Submit", "Question card asking for the production link", undefined, "The mock records the link at Release, so its closure agent doesn't ask; a real question shows on the shared question card");
 
 for (const t of slack.transitions) {
   if (m[t.id]) continue;
@@ -265,7 +265,11 @@ set("TR-BLD-11", "missing", C.review, "review.updated event", "Card for the defe
 set("TR-TST-10", "missing", C.run, "run.updated event", "\"Waiting for browser verification\"", "D3");
 set("TR-TST-11", "missing", C.review, "review.updated event", "Card shows the verification result, or that it was still running", "D3");
 set("TR-TST-12", "missing", C.review, "Approve with open defects", "\"Approved with open defects; a fix build runs next\"", "D12");
-set("TR-TST-13", "missing", "Stage tracker", "stage.updated event", "Implementation active again for a fix round", "D12");
+set("TR-TST-13", "missing", "Stage tracker", "stage.updated event", "Build active again for a fix round", "D12");
+set("TR-ISS-10", "mapped", `${where("ISS")} → ${C.status}`, "Approve on the Feature-issue plan card", "Status lines: GitHub issues created, hosting, storage and the Neon database; then Build starts");
+set("TR-REL-10", "mapped", `${where("REL")} → ${C.status}`, "Approve on the Release card", "\"Production deployment started for <id>: <url> goes live when the build finishes.\"; then Closure starts");
+set("TR-CLS-10", "mapped", C.question, "question.updated event", "Question card asking for the production link", undefined, "The mock records the link at Release and doesn't ask");
+set("TR-CLS-11", "mapped", C.question, "Submit the answer", "Card shows the answer; the run continues");
 set("TR-UAT-10", "mapped", C.question, "question.updated event", "Question card asking for the walkthrough link and sign-in");
 set("TR-UAT-11", "mapped", C.question, "Submit the answer", "Card shows the answer; the run continues");
 
@@ -277,7 +281,7 @@ for (const [code, ph] of Object.entries({ TOR: "PH-TOR", PLN: "PH-PLN", SRS: "PH
   else set(ph, "missing", "Stage tracker", "—", "—", "D9", noStage());
 set("PH-X", "mapped", C.wizard, "Cancel / leave", "Nothing is created");
 set("PH-R", "mapped", "Project page", "—", "Status Rejected; banner \"This project was rejected. Nothing was merged.\"; the closing line; the stage tracker stops; project read-only");
-set("PH-5", "partial", "Project page (completed)", "—", "Project Completed after Developer Handoff; Org Brain completes after Closure", "D9");
+set("PH-5", "mapped", "Project page (completed)", "—", "After Closure is approved: \"Closing the project\", then \"Project closed\" with the closure summary, \"Closure approved · every step of this project is approved.\", status Complete and the banner \"Nothing is waiting for anyone. The project is complete.\"");
 for (const t of slack.transitions.filter((t) => t.id.startsWith("TR-L0-"))) {
   if (m[t.id]) continue;
   const to = m[t.to], from = m[t.from];
@@ -287,7 +291,7 @@ for (const t of slack.transitions.filter((t) => t.id.startsWith("TR-L0-"))) {
   }
   else if (t.to === "PH-1") set(t.id, "partial", C.wizard, "New project", "Wizard opens", "D5");
   else if (t.to === "PH-X") set(t.id, "mapped", C.wizard, "Cancel / leave", "Nothing is created");
-  else if (t.id === "TR-L0-13") set(t.id, "missing", "Stage tracker", "—", "Implementation active again for a fix round", "D12");
+  else if (t.id === "TR-L0-13") set(t.id, "missing", "Stage tracker", "—", "Build active again for a fix round", "D12");
   else if (to && from && to.status !== "missing" && from.status !== "missing") set(t.id, "mapped", "Stage tracker", "Approve on the card", "The next stage becomes active");
   else set(t.id, "missing", "Stage tracker", "—", "—", "D9", "One end of this transition has no web stage (ISO-1)");
 }
@@ -350,7 +354,7 @@ for (const [k, v] of Object.entries(out.meta.statuses))
   lines.push(`| ${k} | ${v} | ${out.meta.counts.states[k] || 0} | ${out.meta.counts.transitions[k] || 0} |`);
 lines.push(
   "",
-  `${DECISION}. Web stages are matched to ISO steps as TOR → Intake, Project plan → Planning, Requirements (SRS) → Requirements, Architecture → Design, Build → Implementation, Testing → Testing, UAT → UAT. Feature-issue plan, Release and Closure have no web stage; CI/CD and Developer Handoff have no ISO step.`,
+  `${DECISION}. The web's stages are the ten ISO steps, keyed as the backend keys them: tor (TOR), plan (Project plan), srs (Requirements (SRS)), arc (Architecture), iss (Feature-issue plan), bld (Build), tst (Testing), uat (User acceptance (UAT)), rel (Release) and cls (Closure).`,
   "",
   "## Discrepancies",
   "",
