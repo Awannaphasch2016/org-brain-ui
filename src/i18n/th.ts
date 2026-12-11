@@ -573,6 +573,7 @@ export const th: Dictionary = {
       execution: "ตามขั้นตอน",
       budget: "งบประมาณ",
     },
+    organization: "องค์กร",
     range: {
       label: "ช่วงเวลา",
       d7: "7 วันล่าสุด",

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChartColumn, Info, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { CostBasis, CostReport } from "@/domain/types";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
@@ -60,24 +61,34 @@ function SessionScope({ children }: { children: ReactNode }) {
   );
 }
 
+/** Where the Costs page remembers which organization was chosen, for people in more than one. */
+const CHOSEN_ORG = "wewebplus.costs.org";
+
 /** Only costs come from Org Brain: ask it which organization, and whether this user is its admin. */
 function LiveScope({ children }: { children: ReactNode }) {
   const services = useServices();
-  const { data, error, loading, reload } = useLive(() => services.costs.scope!(), []);
+  const [chosen, setChosen] = useState<string | null>(() => (typeof window === "undefined" ? null : window.localStorage.getItem(CHOSEN_ORG)));
+  const { data, error, loading, reload } = useLive(() => services.costs.scope!(chosen ?? undefined), [chosen]);
+  const choose = (organizationId: string) => {
+    window.localStorage.setItem(CHOSEN_ORG, organizationId);
+    setChosen(organizationId);
+  };
   if (loading && !data) return <LoadingState />;
   if (!data) return <div className="mx-auto max-w-6xl px-8 py-10"><ErrorState error={error} onRetry={reload} /></div>;
   return (
-    <CostsGate organizationId={data.organizationId} organizationName={data.organizationName} canView={data.canView}>
+    <CostsGate organizationId={data.organizationId} organizationName={data.organizationName} canView={data.canView} organizations={data.organizations} onOrganization={choose}>
       {children}
     </CostsGate>
   );
 }
 
-function CostsGate({ organizationId, organizationName, canView, children }: { organizationId: string; organizationName: string; canView: boolean; children: ReactNode }) {
+type OrgChoice = { organizations?: { id: string; name: string }[]; onOrganization?: (organizationId: string) => void };
+
+function CostsGate({ organizationId, organizationName, canView, organizations, onOrganization, children }: { organizationId: string; organizationName: string; canView: boolean; children: ReactNode } & OrgChoice) {
   const { t } = useI18n();
   return canView ? (
     // Keyed by organization: switching organization starts from nothing, so no figure of the previous one stays on screen.
-    <CostsData key={organizationId} organizationId={organizationId} organizationName={organizationName}>
+    <CostsData key={organizationId} organizationId={organizationId} organizationName={organizationName} organizations={organizations} onOrganization={onOrganization}>
       {children}
     </CostsData>
   ) : (
@@ -86,6 +97,7 @@ function CostsGate({ organizationId, organizationName, canView, children }: { or
         <Lock className="mx-auto size-6 text-muted-foreground" aria-hidden />
         <h1 className="mt-3 text-lg font-semibold">{t("costs.adminOnly")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("costs.adminOnlyHint", { org: organizationName })}</p>
+        <OrganizationPicker organizationId={organizationId} organizations={organizations} onOrganization={onOrganization} className="mx-auto mt-4" />
         <Button asChild variant="outline" className="mt-5">
           <Link href="/">{t("costs.backHome")}</Link>
         </Button>
@@ -94,7 +106,27 @@ function CostsGate({ organizationId, organizationName, canView, children }: { or
   );
 }
 
-function CostsData({ organizationId, organizationName, children }: { organizationId: string; organizationName: string; children: ReactNode }) {
+/** Shown only to someone in more than one organization: which organization's costs to see. */
+function OrganizationPicker({ organizationId, organizations, onOrganization, className }: { organizationId: string; className?: string } & OrgChoice) {
+  const { t } = useI18n();
+  if (!organizations || organizations.length < 2 || !onOrganization) return null;
+  return (
+    <Select value={organizationId} onValueChange={onOrganization}>
+      <SelectTrigger aria-label={t("costs.organization")} className={cn("w-56", className)}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {organizations.map((o) => (
+          <SelectItem key={o.id} value={o.id}>
+            {o.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function CostsData({ organizationId, organizationName, organizations, onOrganization, children }: { organizationId: string; organizationName: string; children: ReactNode } & OrgChoice) {
   const { t } = useI18n();
   const services = useServices();
   const [range, setRange] = useState<RangeKey>("all");
@@ -110,7 +142,10 @@ function CostsData({ organizationId, organizationName, children }: { organizatio
           <h1 className="text-2xl font-semibold tracking-tight">{t("costs.title")}</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t("costs.subtitle", { org: organizationName })}</p>
         </div>
-        <Segmented label={t("costs.range.label")} value={range} options={RANGES.map((r) => ({ value: r, label: t(`costs.range.${r}`) }))} onChange={setRange} />
+        <div className="flex flex-wrap items-center gap-3">
+          <OrganizationPicker organizationId={organizationId} organizations={organizations} onOrganization={onOrganization} />
+          <Segmented label={t("costs.range.label")} value={range} options={RANGES.map((r) => ({ value: r, label: t(`costs.range.${r}`) }))} onChange={setRange} />
+        </div>
       </div>
       <Tabs />
       {foreign ? (
