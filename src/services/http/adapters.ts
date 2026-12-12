@@ -199,6 +199,10 @@ type WireRun = {
   reason?: string;
 };
 
+/** Message order: by `seq` when Org Brain sends it (it only increases), else by time. */
+const bySeq = (a: WireMessage, b: WireMessage) =>
+  a.seq !== undefined && b.seq !== undefined ? a.seq - b.seq : (a.createdAt ?? "").localeCompare(b.createdAt ?? "");
+
 /** Org Brain's run states (org-brain #438) → the web's AgentRunStatus. */
 const RUN_STATES: Record<string, AgentRunStatus> = {
   starting: "starting",
@@ -546,20 +550,27 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
   /** Answers sent from this tab, shown until Org Brain's message says the question is answered. */
   const sentAnswers = new Map<QuestionId, Question["answer"]>();
 
-  /** Every message of the project, oldest first (`before` pages back, at most 40 pages of 50). */
+  /**
+   * Every message of the project, oldest first. Org Brain pages oldest first from `after` (the last
+   * `seq` read), up to 200 a page, with `hasMore` (#118): the newest messages are on the last page.
+   */
   const projectMessages = (id: ProjectId) =>
     cached(messageCache, id, async () => {
       const all: WireMessage[] = [];
-      let before: string | undefined;
-      for (let page = 0; page < 40; page++) {
-        const q = `limit=50${before ? `&before=${enc(before)}` : ""}`;
+      const seen = new Set<string>();
+      let after: string | undefined;
+      for (let page = 0; page < 50; page++) {
+        const q = `limit=200${after ? `&after=${enc(after)}` : ""}`;
         const res = await call<{ messages: WireMessage[]; hasMore: boolean }>("GET", await withOrg(`/web/projects/${enc(id)}/messages?${q}`));
-        all.push(...res.messages);
-        if (!res.hasMore || res.messages.length === 0) break;
-        const oldest = [...res.messages].sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""))[0]!;
-        before = oldest.id;
+        const fresh = res.messages.filter((m) => !seen.has(m.id));
+        fresh.forEach((m) => seen.add(m.id));
+        all.push(...fresh);
+        // Stop at the end, or when a page brings nothing new (a cursor the server doesn't move on).
+        if (!res.hasMore || fresh.length === 0) break;
+        const last = fresh.reduce((a, b) => (bySeq(b, a) > 0 ? b : a));
+        after = String(last.seq ?? last.id);
       }
-      const sorted = [...new Map(all.map((m) => [m.id, m])).values()].sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
+      const sorted = [...all].sort(bySeq);
       // A reply Org Brain sent without a step (#104) belongs to the step it was sent in: the one
       // before it in time, or the project's current step.
       let current: StageKey | null = null;

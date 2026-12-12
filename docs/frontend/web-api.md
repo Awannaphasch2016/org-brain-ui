@@ -134,12 +134,15 @@ interface AgentRun {
 
 The web reads the latest run from `run` in `GET /web/projects/:id` and maps Org Brain's states to its `AgentRunStatus` (`src/services/http/adapters.ts`): `running` → `running`, `waiting` → `waiting_for_answer`, `stalled` → `may_have_stopped`, `failed` → `failed`, `workflow_unknown` → `stopped_before_start`; `done`, `decision` and `revision` are `finished` (no status line). **Proposed, for #39 / org-brain #438:** send the AgentRun fields above with `run`, or at least `sessionId` (the run's id), `since`, `progress` ("stage k of n"), `lastActivityAt` and `error`, and name the "stopped before doing any work" state `workflow_unknown`, so the web can show Slack's AR-02, AR-04, AR-05 and AR-08 lines in full. Without them the web shows the state's line without the stage, the elapsed time or the error.
 
-### `GET /web/projects/:id/messages?before=<id>&limit=50`
+### `GET /web/projects/:id/messages?after=<seq>&limit=200`
+
+Oldest first, from `after` (the last `seq` read), up to `limit` (default 50, at most 200), with `hasMore`. The web follows `hasMore` to the last page, where the newest messages are (#118).
 
 ```ts
 {
   messages: {
     id: string;
+    seq: number;                 // run_messages.seq, only increases
     step: StepKey;
     channel: "web" | "slack";
     author: { kind: "agent" | "user" | "system"; userId?: string; name: string };
