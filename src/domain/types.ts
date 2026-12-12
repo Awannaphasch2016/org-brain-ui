@@ -339,8 +339,8 @@ export interface ReplyFile {
   path: string;
   /** Download address, when the backend offers one. */
   url?: string;
-  /** Bytes. */
-  size: number;
+  /** Bytes, when the backend sends them (Org Brain's reply files carry none, org-brain #513). */
+  size?: number;
 }
 
 /** A file to send with a reply: the browser reads it as UTF-8 text (web-api.md §4). */

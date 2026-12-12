@@ -73,7 +73,7 @@ export function FileChips({
           <>
             <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             <span className="max-w-48 truncate font-medium">{f.name}</span>
-            <span className="text-muted-foreground">{formatFileSize(f.size)}</span>
+            {typeof f.size === "number" && <span className="text-muted-foreground">{formatFileSize(f.size)}</span>}
           </>
         );
         return (
