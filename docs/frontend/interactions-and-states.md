@@ -152,6 +152,8 @@ The server computes `Review.canApprove` and `Review.approveBlockedBy { reason, d
 | `checks_failed` | Approve hidden; "A check failed: <name>. The card goes back to the AI to fix it." The card then goes back to the AI automatically (status *Revision requested*), at most twice per step. When `autoFixesLeft` is 0: "A check failed: <name>. Automatic fixes are used up; request a revision or reject." |
 | `open_items` | Approve disabled; "Open items due by this step: <n>" with the due items listed. |
 
+While any block holds, the approver line above the buttons says why Approve can't be pressed yet (#122): "You can approve this step once the open items below are settled." for `open_items`, "You can approve this step once the checks below have passed." for the checks, never "You can approve this step."
+
 A forced Approve is refused with `conflict` reason `not_ready` ("Approve isn't available yet: checks are running or failed, or open items are due.").
 
 ### Rules
