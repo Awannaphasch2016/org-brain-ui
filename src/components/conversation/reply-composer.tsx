@@ -189,12 +189,12 @@ export function ReplyComposer({ state, run, undelivered, notStarted }: { state: 
 
   const hint = undelivered
     ? t("reply.hintRevisionNotDelivered")
-    : run?.status === "waiting_for_answer"
-      ? t("reply.hintWaiting")
-      : run && ["may_have_stopped", "failed", "stopped_before_start"].includes(run.status)
-        ? t("reply.hintStopped")
-        : notStarted
-          ? t("reply.hintNotStarted")
+    : notStarted
+      ? t("reply.hintNotStarted")
+      : run?.status === "waiting_for_answer"
+        ? t("reply.hintWaiting")
+        : run && ["may_have_stopped", "failed", "stopped_before_start"].includes(run.status)
+          ? t("reply.hintStopped")
           : t("reply.hintReplied");
   const reasonId = "reply-composer-reason";
 

@@ -110,11 +110,11 @@ export function ConversationPanel({ className }: { className?: string } = {}) {
 
   const streaming = messages.some((m) => m.streaming);
   const currentStep = !ws.historical && project.currentStage === ws.stage;
-  // No agent run and nothing posted yet: the step hasn't started, so don't claim the AI is working (#104).
-  const notStarted = run === null && messages.length === 0;
+  // Nothing posted and nothing running (#104, #113: Org Brain may send a `waiting` run with no session).
+  const notStarted = messages.length === 0 && (!run || (run.status !== "running" && run.status !== "starting"));
   const working = currentStep && !notStarted && (project.status === "running" || project.status === "finalizing");
   const recording = currentStep ? stages.find((s) => s.key === ws.stage)?.recording : undefined;
-  const showRun = Boolean(currentStep && run && run.step === ws.stage && run.status !== "finished" && data);
+  const showRun = Boolean(currentStep && !notStarted && run && run.step === ws.stage && run.status !== "finished" && data);
 
   return (
     <section aria-label={t("conversation.label")} className={cn("relative flex min-w-0 flex-1 flex-col bg-surface md:min-w-[380px]", className)}>
