@@ -421,6 +421,7 @@ With the http adapter (Vercel production builds since #100, or `NEXT_PUBLIC_WEWE
 | Open card without a card message (#107) | `steps[k].card.id` shows as the step's review: the step's latest `kind: "card"` message without a `cardId` takes it, else the card gets its own entry at `card.postedAt` |
 | Reply authors (#107) | a `kind: "reply"` or `author.kind: "user"` message is always a person's, with `author.name` when there's no member id |
 | Questions with options (#107) | a question with `options` and no choice `type` is answered by picking an option |
+| Questions without options (#113) | a `single_choice` or `multi_choice` question with no `options` is answered in words; the answerer's `answeredByName`, or the reply's `author.name`, shows when the id isn't a member |
 | Run `state: "decision"` (org-brain #509) | nothing running and nothing to retry |
 | Reply files (org-brain #513) | `files: [{ name, path }]` on replies shows as file chips; the size shows only when sent |
 | Answers to agent questions (#111) | each reply answers the oldest question of its step still waiting; any question status but `answered`/`closed` counts as waiting; a question with no `assigneeIds` is anyone's to answer who has `question.answer` |

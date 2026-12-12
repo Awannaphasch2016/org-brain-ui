@@ -111,7 +111,9 @@ export function ConversationPanel({ className }: { className?: string } = {}) {
   const streaming = messages.some((m) => m.streaming);
   const currentStep = !ws.historical && project.currentStage === ws.stage;
   // Nothing posted and nothing running (#104, #113: Org Brain may send a `waiting` run with no session).
-  const notStarted = messages.length === 0 && (!run || (run.status !== "running" && run.status !== "starting"));
+  // A question waiting in this step: a reply answers it (#113), so the composer says so instead of "continue".
+  const openQuestion = Object.values(data?.questions ?? {}).some((q) => q.stage === ws.stage && q.status === "open");
+  const notStarted = !openQuestion && messages.length === 0 && (!run || (run.status !== "running" && run.status !== "starting"));
   const working = currentStep && !notStarted && (project.status === "running" || project.status === "finalizing");
   const recording = currentStep ? stages.find((s) => s.key === ws.stage)?.recording : undefined;
   const showRun = Boolean(currentStep && !notStarted && run && run.step === ws.stage && run.status !== "finished" && data);
@@ -156,7 +158,7 @@ export function ConversationPanel({ className }: { className?: string } = {}) {
           {t("conversation.newMessages")}
         </button>
       )}
-      {currentStep && !recording && data && run !== undefined && <ReplyComposer state={replyState(run, data, ws.stage, streaming)} run={run} notStarted={notStarted} undelivered={Object.values(data.reviews).some((r) => r.stage === ws.stage && r.revisionNotDelivered)} />}
+      {currentStep && !recording && data && run !== undefined && <ReplyComposer state={replyState(run, data, ws.stage, streaming)} run={run} notStarted={notStarted} openQuestion={openQuestion} undelivered={Object.values(data.reviews).some((r) => r.stage === ws.stage && r.revisionNotDelivered)} />}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>

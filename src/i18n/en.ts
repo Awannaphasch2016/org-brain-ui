@@ -212,7 +212,7 @@ export const en = {
     placeholder: "Reply to the agent…",
     placeholderBlocked: "Replies are off while the card waits",
     placeholderRunning: "Message the agent while it works…",
-    hintWaiting: "The agent is waiting for an answer to its question above. Answer it in the card; a reply here is passed to the agent as well.",
+    hintWaiting: "The agent is waiting for an answer to its question above. Answer it in the card: a reply here counts as that answer.",
     hintReplied: "The agent replied without a card. Send an instruction, or \"continue\", to go on.",
     hintStopped: "A reply continues the agent's work from where it stopped.",
     hintNotStarted: "The agent hasn't started this step yet. Send \"continue\" to start it.",
