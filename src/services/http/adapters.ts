@@ -523,13 +523,23 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
   // -------------------------------------------------------------------------
 
   const FRESH_MS = 1500;
-  type Cached<T> = { at: number; value: Promise<T> };
+  type Cached<T> = { at: number; pending: boolean; value: Promise<T> };
+  /** A load still in flight is shared, however long it takes (#122); a finished one, for FRESH_MS. */
   const cached = <T>(store: Map<string, Cached<T>>, key: string, load: () => Promise<T>): Promise<T> => {
     const hit = store.get(key);
-    if (hit && Date.now() - hit.at < FRESH_MS) return hit.value;
+    if (hit && (hit.pending || Date.now() - hit.at < FRESH_MS)) return hit.value;
     const value = load();
-    store.set(key, { at: Date.now(), value });
-    value.catch(() => store.delete(key));
+    const entry: Cached<T> = { at: Date.now(), pending: true, value };
+    store.set(key, entry);
+    value.then(
+      () => {
+        entry.pending = false;
+        entry.at = Date.now();
+      },
+      () => {
+        if (store.get(key) === entry) store.delete(key);
+      },
+    );
     return value;
   };
 
@@ -554,11 +564,17 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
    * Every message of the project, oldest first. Org Brain pages oldest first from `after` (the last
    * `seq` read), up to 200 a page, with `hasMore` (#118): the newest messages are on the last page.
    */
+  /** Messages as Org Brain sent them, kept between reads: a refresh re-reads only the newest (#122). */
+  const rawMessages = new Map<ProjectId, WireMessage[]>();
+  /** How many of the newest messages a refresh reads again, to catch late changes to them. */
+  const REREAD = 200;
   const projectMessages = (id: ProjectId) =>
     cached(messageCache, id, async () => {
+      const known = rawMessages.get(id) ?? [];
       const all: WireMessage[] = [];
       const seen = new Set<string>();
-      let after: string | undefined;
+      const from = known.length > REREAD ? known[known.length - REREAD - 1]! : undefined;
+      let after: string | undefined = from && String(from.seq ?? from.id);
       for (let page = 0; page < 50; page++) {
         const q = `limit=200${after ? `&after=${enc(after)}` : ""}`;
         const res = await call<{ messages: WireMessage[]; hasMore: boolean }>("GET", await withOrg(`/web/projects/${enc(id)}/messages?${q}`));
@@ -570,7 +586,11 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         const last = fresh.reduce((a, b) => (bySeq(b, a) > 0 ? b : a));
         after = String(last.seq ?? last.id);
       }
-      const sorted = [...all].sort(bySeq);
+      const merged = new Map((from ? known : []).map((m) => [m.id, m]));
+      for (const m of all) merged.set(m.id, m);
+      const raw = [...merged.values()].sort(bySeq);
+      rawMessages.set(id, raw);
+      const sorted = raw.map((m) => ({ ...m }));
       // A reply Org Brain sent without a step (#104) belongs to the step it was sent in: the one
       // before it in time, or the project's current step.
       let current: StageKey | null = null;

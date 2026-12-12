@@ -718,7 +718,8 @@ export function toReview(projectId: string, card: WireCard, step: WireStep | und
       url: c.url,
     })),
     openItems: card.openItems ?? [],
-    canApprove: card.canApprove,
+    // A blocked card can't be approved, whatever canApprove says (#122).
+    canApprove: card.canApprove && !approveBlockedBy,
     ...(approveBlockedBy && { approveBlockedBy }),
     ...(card.step === "plan" && { allowsRejectDraft: true }),
     ...(card.revisionNotDelivered && { revisionNotDelivered: true }),
