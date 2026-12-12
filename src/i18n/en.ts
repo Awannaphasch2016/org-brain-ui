@@ -336,6 +336,7 @@ export const en = {
     recordingLast: "Recording the approval… The project closes when it is recorded.",
     recordingBlocked: "Recording blocked: {reason}. Nothing starts until the approval is recorded; there is no retry from here.",
     facts: "At a glance",
+    readDocument: "Read {title}",
     featureIssues: "Feature issues",
   },
   completion: {

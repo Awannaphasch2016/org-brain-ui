@@ -338,6 +338,7 @@ export const th: Dictionary = {
     recordingLast: "กำลังบันทึกผลการอนุมัติ… โครงการจะปิดเมื่อบันทึกเสร็จ",
     recordingBlocked: "การบันทึกผลถูกระงับ: {reason} จะไม่มีขั้นใดเริ่มจนกว่าจะบันทึกผลได้ และไม่สามารถลองใหม่จากที่นี่",
     facts: "ภาพรวม",
+    readDocument: "อ่าน {title}",
     featureIssues: "อิสชูของฟีเจอร์",
   },
   completion: {

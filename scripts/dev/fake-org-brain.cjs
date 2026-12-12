@@ -56,7 +56,7 @@ function postCard(step) {
   const card = {
     id, step, state: "open", decision: null, pullRequest: 10 + cards.size, headSha: "abc", postedAt: now(),
     summary: `Draft for ${step} is ready.`,
-    document: { path: `docs/${step}.md`, title: `${step.toUpperCase()} document`, url: `https://github.com/acme/clinic-booking/blob/main/docs/${step}.md` },
+    document: { path: `docs/${step}.md`, title: `${step.toUpperCase()} document`, url: `https://github.com/acme/clinic-booking/blob/main/docs/${step}.md`, text: `# ${step.toUpperCase()} document\n\n## Scope\n\n- Remind staff to water each plant.\n- Highlight a plant after **4 days** without water.\n\n## Out of scope\n\n- Sensors.` },
     links: [{ label: "Pull request", url: "https://github.com/acme/clinic-booking/pull/1" }],
     readiness: { state: "passed", passed: 1, total: 1, checks: [{ name: "lint", label: "Document check", status: "passed" }] },
     openItems: [], canApprove: true, approveBlockedBy: null,
