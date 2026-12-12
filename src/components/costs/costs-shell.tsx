@@ -76,14 +76,20 @@ function SessionScope({ children }: { children: ReactNode }) {
 
 /** Where the Costs page remembers which organization was chosen, for people in more than one. */
 const CHOSEN_ORG = "wewebplus.costs.org";
+/** The organization chosen in the account menu (http adapter). */
+const APP_ORG = "wewebplus.org";
 
 /** Only costs come from Org Brain: ask it which organization, and whether this user is its admin. */
 function LiveScope({ children }: { children: ReactNode }) {
   const services = useServices();
-  const [chosen, setChosen] = useState<string | null>(() => (typeof window === "undefined" ? null : window.localStorage.getItem(CHOSEN_ORG)));
+  // The organization chosen in the account menu (real data, #102) wins; else the one last chosen here.
+  const [chosen, setChosen] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : (window.localStorage.getItem(APP_ORG) ?? window.localStorage.getItem(CHOSEN_ORG)),
+  );
   const { data, error, loading, reload } = useLive(() => services.costs.scope!(chosen ?? undefined), [chosen]);
   const choose = (organizationId: string) => {
     window.localStorage.setItem(CHOSEN_ORG, organizationId);
+    if (window.localStorage.getItem(APP_ORG)) window.localStorage.setItem(APP_ORG, organizationId);
     setChosen(organizationId);
   };
   if (loading && !data) return <LoadingState />;

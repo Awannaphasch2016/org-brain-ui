@@ -140,7 +140,9 @@ const server = http.createServer(async (req, res) => {
     const waiting = [];
     for (const c of cards.values()) if (c.state === "open") waiting.push({ id: c.id, kind: "approval", projectId: project.id, projectName: project.name, step: c.step, summary: c.summary, activityAt: c.postedAt });
     for (const { question, step } of questions.values()) if (question.status === "open") waiting.push({ id: question.id, kind: "question", projectId: project.id, projectName: project.name, step, summary: question.prompt, activityAt: now() });
-    return send(res, 200, { projects: [{ id: project.id, name: project.name, status: project.status, currentStep: KEYS[project.current], pendingForMe: waiting.length, createdAt: "2026-12-12T00:00:00Z", updatedAt: now() }], waitingOnYou: waiting });
+    return send(res, 200, { projects: [{ id: project.id, name: project.name, status: project.status, currentStep: KEYS[project.current], pendingForMe: waiting.length, createdAt: "2026-12-12T00:00:00Z", updatedAt: now() },
+      // An older project as Org Brain sends it: no dates, no name (#102).
+      { id: "p_old", name: null, status: "completed", currentStep: "cls", pendingForMe: 0, createdAt: null, updatedAt: null }], waitingOnYou: waiting });
   }
   let m;
   if ((m = p.match(/^\/web\/projects\/([^/]+)$/))) return m[1] === project.id ? send(res, 200, view()) : send(res, 404, { error: { code: "not_found", message: "no" } });
