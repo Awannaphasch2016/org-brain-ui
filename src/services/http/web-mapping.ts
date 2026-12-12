@@ -144,7 +144,8 @@ export type WireMessage = {
   cardId?: string;
   /** The question itself, on `kind: "question"` (web-api.md §2). */
   question?: WireQuestion;
-  files?: { name: string; path: string; url: string; size: number }[];
+  /** On replies with files (org-brain #513): name and path; url and size when Org Brain sends them. */
+  files?: { name: string; path: string; url?: string; size?: number }[];
 };
 
 /**

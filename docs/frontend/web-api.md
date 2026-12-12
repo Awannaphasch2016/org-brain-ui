@@ -422,6 +422,7 @@ With the http adapter (Vercel production builds since #100, or `NEXT_PUBLIC_WEWE
 | Reply authors (#107) | a `kind: "reply"` or `author.kind: "user"` message is always a person's, with `author.name` when there's no member id |
 | Questions with options (#107) | a question with `options` and no choice `type` is answered by picking an option |
 | Run `state: "decision"` (org-brain #509) | nothing running and nothing to retry |
+| Reply files (org-brain #513) | `files: [{ name, path }]` on replies shows as file chips; the size shows only when sent |
 | Cards | `GET /web/projects/:id/cards/:cardId`; the card's document and links show as facts, linking to GitHub |
 | Step rules | the project view's `stagePolicies[step]`, else `approvalPolicy`, else "any" |
 | Approvals so far | an open card's `approvals: [{ userId, at }]` (org-brain #504), each an `approved` decision: "Approvals: n of m" and each approver's line |
