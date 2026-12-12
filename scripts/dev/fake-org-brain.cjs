@@ -26,7 +26,7 @@ const subscribers = new Set();
 const questions = new Map();
 
 function push(m) {
-  const msg = { id: `m${++seq}`, channel: "web", createdAt: new Date(Date.now() + seq).toISOString(), ...m };
+  const msg = { id: `m${++seq}`, seq, channel: "web", createdAt: new Date(Date.now() + seq).toISOString(), ...m };
   messages.push(msg);
   for (const res of subscribers) res.write(`id: ${seq}\nevent: message\ndata: ${JSON.stringify(msg)}\n\n`);
   return msg;
@@ -155,9 +155,9 @@ const server = http.createServer(async (req, res) => {
   if ((m = p.match(/^\/web\/projects\/([^/]+)$/))) return m[1] === project.id ? send(res, 200, view()) : send(res, 404, { error: { code: "not_found", message: "no" } });
   if ((m = p.match(/^\/web\/projects\/[^/]+\/messages$/))) {
     const limit = Number(url.searchParams.get("limit") || 50);
-    const before = url.searchParams.get("before");
-    let list = [...messages].reverse(); // newest first
-    if (before) list = list.slice(list.findIndex((x) => x.id === before) + 1);
+    // As Org Brain does (#118): oldest first, from `after` (a seq); `before` is ignored.
+    const after = Number(url.searchParams.get("after") || 0);
+    const list = messages.filter((x) => x.seq > after);
     return send(res, 200, { messages: list.slice(0, limit), hasMore: list.length > limit });
   }
   if ((m = p.match(/^\/web\/projects\/[^/]+\/cards\/([^/]+)$/))) {

@@ -136,6 +136,8 @@ export type WireQuestion = {
 
 export type WireMessage = {
   id: string;
+  /** `run_messages.seq`: only increases; the `after` cursor of GET /messages (#118). */
+  seq?: number;
   /** null on some replies (#104): the adapter files them under the step they were sent in. */
   step: StageKey | null;
   channel?: "web" | "slack";
