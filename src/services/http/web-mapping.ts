@@ -54,8 +54,8 @@ export type WireProjectListItem = {
   status: string;
   currentStep: StageKey;
   pendingForMe?: number;
-  createdAt: string;
-  updatedAt: string;
+  createdAt: string | null;
+  updatedAt: string | null;
 };
 
 export type WireWaiting = {
@@ -237,15 +237,23 @@ const PROJECT_STATUS: Record<string, ProjectStatus> = {
 
 export const toProjectStatus = (s: string): ProjectStatus => PROJECT_STATUS[s] ?? "running";
 
+/**
+ * Org Brain sends `null` for some dates and names on older projects (#102); the web sorts and
+ * formats them as strings, so a missing one falls back instead of crashing the page.
+ */
+const NO_DATE = "1970-01-01T00:00:00.000Z";
+const dateOr = (...candidates: (string | null | undefined)[]) => candidates.find((c): c is string => typeof c === "string" && c.length > 0) ?? NO_DATE;
+
 export function toSummary(p: WireProjectListItem): ProjectSummary {
+  const createdAt = dateOr(p.createdAt, p.updatedAt);
   return {
     id: p.id,
-    name: p.name,
-    description: p.description,
+    name: p.name ?? p.id,
+    description: p.description ?? undefined,
     status: toProjectStatus(p.status),
     currentStage: isStageKey(p.currentStep) ? p.currentStep : "tor",
-    createdAt: p.createdAt,
-    updatedAt: p.updatedAt,
+    createdAt,
+    updatedAt: dateOr(p.updatedAt, createdAt),
     pendingForMe: p.pendingForMe ?? 0,
   };
 }
@@ -256,11 +264,11 @@ export function toAttention(w: WireWaiting): AttentionItem {
     kind: w.kind,
     targetId: w.id,
     projectId: w.projectId,
-    projectName: w.projectName,
+    projectName: w.projectName ?? w.projectId,
     stage: w.step,
-    summary: w.summary,
+    summary: w.summary ?? "",
     state: "unanswered",
-    activityAt: w.activityAt,
+    activityAt: dateOr(w.activityAt),
   };
 }
 
@@ -392,7 +400,7 @@ export function toProject(view: WireProjectView, summary?: ProjectSummary): Proj
   }
   return {
     id: view.id,
-    name: view.name,
+    name: view.name ?? summary?.name ?? view.id,
     description: view.description ?? summary?.description,
     status: toProjectStatus(view.status),
     currentStage: isStageKey(view.currentStep) ? view.currentStep : "tor",
@@ -438,7 +446,7 @@ export function toMessage(projectId: string, m: WireMessage): Message | null {
           ? { type: "user", userId: m.author.userId }
           : { type: "system" },
     content: m.body,
-    createdAt: m.createdAt,
+    createdAt: dateOr(m.createdAt),
     streaming: false,
     references: [],
     ...(kind === "question" && questionId && { questionIds: [questionId] }),
@@ -506,8 +514,8 @@ export function toQuestion(projectId: string, m: WireMessage): Question | null {
     assigneeIds: q?.assigneeIds ?? [],
     status: q?.status ?? "open",
     answer,
-    createdAt: m.createdAt,
-    updatedAt: q?.answer?.answeredAt ?? m.createdAt,
+    createdAt: dateOr(m.createdAt),
+    updatedAt: dateOr(q?.answer?.answeredAt, m.createdAt),
   };
 }
 
@@ -612,6 +620,6 @@ export function toReview(projectId: string, card: WireCard, step: WireStep | und
     // org-brain #504: the approvals recorded so far on an open card.
     decisions: (card.approvals ?? []).map((a) => ({ userId: a.userId, decision: "approved" as const, decidedAt: a.at })),
     ...(card.newestCardId && { replacedById: card.newestCardId }),
-    createdAt: card.postedAt,
+    createdAt: dateOr(card.postedAt),
   };
 }
