@@ -145,7 +145,40 @@ export type WireMessage = {
   /** The question itself, on `kind: "question"` (web-api.md §2). */
   question?: WireQuestion;
   files?: { name: string; path: string; url: string; size: number }[];
+  /** A step-runner question (org-brain #506): answered through /replies with the option's label. */
+  structured?: { interactionId: string; options: { id: string; label: string }[] };
 };
+
+/**
+ * Step-runner questions (org-brain #506) come as `structured` instead of `question`. Each becomes
+ * an ordinary single-choice question; it counts as answered once someone replies after it in the
+ * same step, since the reply is what answers it.
+ */
+export function withStepRunnerQuestions(messages: WireMessage[]): WireMessage[] {
+  return messages.map((m, i) => {
+    if (m.kind !== "question" || m.question || !m.structured) return m;
+    const options = m.structured.options;
+    const recommended = options.find((o) => /\(recommended\)/i.test(o.label));
+    const reply = messages.slice(i + 1).find((r) => r.step === m.step && (r.kind === "reply" || (r.kind === "text" && r.author.kind === "user")));
+    const chosen = reply && options.find((o) => o.label === reply.body.trim());
+    const question: WireQuestion = {
+      id: m.structured.interactionId,
+      prompt: m.body,
+      type: options.length ? "single_choice" : "free_text",
+      options,
+      ...(recommended && { recommendedOptionId: recommended.id }),
+      status: reply ? "answered" : "open",
+      ...(reply && {
+        answer: {
+          ...(chosen ? { optionIds: [chosen.id] } : { text: reply.body }),
+          answeredBy: reply.author.userId ?? "",
+          answeredAt: reply.createdAt,
+        },
+      }),
+    };
+    return { ...m, questionId: question.id, question };
+  });
+}
 
 export type WireCard = {
   id: string;

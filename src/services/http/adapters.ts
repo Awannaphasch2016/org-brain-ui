@@ -42,6 +42,7 @@ import {
   workingOrganization,
   policyOf,
   toPreview,
+  withStepRunnerQuestions,
   toStages,
   toSummary,
   type WireCard,
@@ -540,14 +541,15 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         const oldest = [...res.messages].sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""))[0]!;
         before = oldest.id;
       }
-      const unique = [...new Map(all.map((m) => [m.id, m])).values()].sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
+      const sorted = [...new Map(all.map((m) => [m.id, m])).values()].sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
       // A reply Org Brain sent without a step (#104) belongs to the step it was sent in: the one
       // before it in time, or the project's current step.
       let current: StageKey | null = null;
-      for (const m of unique) {
+      for (const m of sorted) {
         if (m.step) current = m.step;
         else m.step = current ?? (await projectView(id)).currentStep;
       }
+      const unique = withStepRunnerQuestions(sorted);
       for (const m of unique) {
         const qid = m.questionId ?? m.question?.id;
         if (qid) questionProjects.set(qid, id);
