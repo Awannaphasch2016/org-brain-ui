@@ -316,6 +316,8 @@ export const en = {
     approveToFinish: "Approvers changed and every approval this step needs is in. Press Approve to finish it.",
     youApproved: "You approved this review.",
     canApproveStep: "You can approve this step.",
+    canApproveAfterItems: "You can approve this step once the open items below are settled.",
+    canApproveAfterChecks: "You can approve this step once the checks below have passed.",
     cannotApproveStep: "You cannot approve this step. Who can: {names}.",
     nobodyCanApprove: "You cannot approve this step. Nobody is allowed yet. A PM on the project changes that in Project approvals.",
     stillToApprove: "You approved this step. Still to approve: {names}.",

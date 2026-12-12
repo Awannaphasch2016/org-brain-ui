@@ -445,7 +445,10 @@ export function ReviewCard({ review: r }: { review: Review }) {
             {canDecide
               ? ctx?.myDecision
                 ? t("review.approveToFinish")
-                : t("review.canApproveStep")
+                : block
+                  ? // Approve is disabled while something blocks it: say so, not "You can approve" (#122).
+                    t(block.reason === "open_items" ? "review.canApproveAfterItems" : "review.canApproveAfterChecks")
+                  : t("review.canApproveStep")
               : ctx?.myDecision
                 ? stillToApprove.length > 0
                   ? t("review.stillToApprove", { names: nameList(stillToApprove) })
