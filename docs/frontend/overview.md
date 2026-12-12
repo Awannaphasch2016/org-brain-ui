@@ -96,7 +96,7 @@ Adapter selection happens at build time through public environment variables. Th
 
 | Variable | Values | Default | Effect |
 |---|---|---|---|
-| `NEXT_PUBLIC_WEWEBPLUS_ADAPTER` | `mock` \| `http` | `mock` | Which service family `createServices()` returns |
+| `NEXT_PUBLIC_WEWEBPLUS_ADAPTER` | `mock` \| `http` | `http` on Vercel production builds, `mock` elsewhere (#95) | Which service family `createServices()` returns |
 | `NEXT_PUBLIC_WEWEBPLUS_API_URL` | Base URL | `/api` | Root of the REST + SSE API (http adapter only). Requests use `credentials: "include"` |
 
 Browser-local preferences (both adapters): `wewebplus.locale` (`en`/`th`), `wewebplus.sidebar.collapsed` (`1`/`0`).

@@ -11,6 +11,11 @@ import type { NextConfig } from "next";
 const ORG_BRAIN_API = (process.env.WEWEBPLUS_API_ORIGIN ?? "https://wewebplus-software-factory.vercel.app/eve/specification/v1").replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
+  // #95: production runs on Org Brain's real data ("Production directly"); previews and
+  // local builds keep the mock. NEXT_PUBLIC_WEWEBPLUS_ADAPTER, when set, still wins.
+  env: {
+    NEXT_PUBLIC_WEWEBPLUS_ADAPTER_DEFAULT: process.env.VERCEL_ENV === "production" ? "http" : "mock",
+  },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${ORG_BRAIN_API}/:path*` }];
   },
