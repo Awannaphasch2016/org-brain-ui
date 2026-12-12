@@ -1,0 +1,55 @@
+name: Agent bus ingest
+
+# Publishes this repository's issue and issue-comment events to the agent bus
+# (docs/agent-bus/README.md). Each event is stored once; every agent subscribed
+# to one of the issue's labels gets a work item. The same file runs in
+# Awannaphasch2016/org-brain-ui and always uses agentctl from org-brain's main.
+#
+# Event text is never put into a shell command: agentctl reads the event file
+# GitHub writes ($GITHUB_EVENT_PATH) and passes every value as a query
+# parameter.
+on:
+  issues:
+    types: [opened, edited, labeled, unlabeled, closed, reopened]
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: gate
+        env:
+          AGENT_BUS_DATABASE_URL: ${{ secrets.AGENT_BUS_DATABASE_URL }}
+        run: |
+          if [ -z "$AGENT_BUS_DATABASE_URL" ]; then
+            echo "AGENT_BUS_DATABASE_URL is not set for this repository: nothing is published."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.skip != 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Awannaphasch2016/org-brain
+          ref: main
+          sparse-checkout: scripts/agentctl.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - if: steps.gate.outputs.skip != 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - if: steps.gate.outputs.skip != 'true'
+        env:
+          AGENT_BUS_DATABASE_URL: ${{ secrets.AGENT_BUS_DATABASE_URL }}
+        run: |
+          dir="$RUNNER_TEMP/agentctl"
+          mkdir -p "$dir"
+          cp scripts/agentctl.mjs "$dir/"
+          cd "$dir"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund --silent @neondatabase/serverless@1.2.2
+          node agentctl.mjs ingest-github --event-name "$GITHUB_EVENT_NAME" --event-path "$GITHUB_EVENT_PATH"
