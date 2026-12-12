@@ -407,7 +407,7 @@ Model cost only: sandbox and platform costs are not recorded per run, and the pa
 
 ## 9. Running the web on real data (#95)
 
-With `NEXT_PUBLIC_WEWEBPLUS_ADAPTER=http`, every page reads Org Brain's `/web` routes above. Where Org Brain has no route, the adapter builds what the page needs from the routes it has (`src/services/http/web-mapping.ts`):
+With the http adapter (Vercel production builds since #100, or `NEXT_PUBLIC_WEWEBPLUS_ADAPTER=http`), every page reads Org Brain's `/web` routes above. Where Org Brain has no route, the adapter builds what the page needs from the routes it has (`src/services/http/web-mapping.ts`):
 
 | Web service | From |
 |---|---|
@@ -417,6 +417,8 @@ With `NEXT_PUBLIC_WEWEBPLUS_ADAPTER=http`, every page reads Org Brain's `/web` r
 | Conversation | `GET /web/projects/:id/messages`, every page, kept for a moment; live through `/stream/projects/:id` |
 | Questions | the `kind: "question"` messages; an answer is sent as a reply, with the chosen option's **label** as its text (Org Brain, #95) |
 | Cards | `GET /web/projects/:id/cards/:cardId`; the card's document and links show as facts, linking to GitHub |
+| Step rules | the project view's `stagePolicies[step]`, else `approvalPolicy`, else "any" |
+| Approvals so far | an open card's `approvals: [{ userId, at }]` (org-brain #504), each an `approved` decision: "Approvals: n of m" and each approver's line |
 | Organization people | an open setup's `team` and `candidates` (`GET /web/setups`), plus the signed-in person |
 | Question drafts | this browser's `localStorage` |
 | `steps[].preview` `{ url, buildId, builds }` (org-brain #501) | Preview tab on Build, Testing and UAT: the newest verified build, older builds selectable; Build's open card preview shows until its first build is verified |

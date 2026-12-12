@@ -84,8 +84,6 @@ export type WireStep = {
   approvedAt?: string | null;
   card?: { id: string; pullRequest: number; headSha: string; postedAt: string };
   approvers?: { userId: string; name: string }[];
-  /** Not in web-api.md yet; read when Org Brain sends it. */
-  policy?: ApprovalPolicy;
   canDecide?: boolean;
   preview?: {
     url: string;
@@ -106,7 +104,16 @@ export type WireProjectView = {
   capabilities?: string[];
   createdAt?: string;
   updatedAt?: string;
+  /** The default rule, for steps without their own (web-api.md §3, D6). */
+  approvalPolicy?: ApprovalPolicy;
+  /** Only the steps whose rule differs from the default. */
+  stagePolicies?: Partial<Record<StageKey, ApprovalPolicy>>;
 };
+
+/** A step's rule: `stagePolicies[step]`, else `approvalPolicy`, else "any". */
+export function policyOf(view: WireProjectView, key: StageKey): ApprovalPolicy {
+  return view.stagePolicies?.[key] ?? view.approvalPolicy ?? "any";
+}
 
 export type WireQuestion = {
   id: string;
@@ -173,6 +180,8 @@ export type WireCard = {
   }[];
   independentReview?: boolean;
   revisionNotDelivered?: boolean;
+  /** org-brain #504: approvals so far on an open card. */
+  approvals?: { userId: string; at: string }[];
 };
 
 // ---------------------------------------------------------------------------
@@ -378,7 +387,8 @@ export function toProject(view: WireProjectView, summary?: ProjectSummary): Proj
   const stagePolicies: Partial<Record<StageKey, ApprovalPolicy>> = {};
   for (const s of view.steps) {
     stageApprovers[s.key] = (s.approvers ?? []).map((a) => a.userId);
-    if (s.policy) stagePolicies[s.key] = s.policy;
+    const own = view.stagePolicies?.[s.key];
+    if (own) stagePolicies[s.key] = own;
   }
   return {
     id: view.id,
@@ -391,7 +401,7 @@ export function toProject(view: WireProjectView, summary?: ProjectSummary): Proj
     pendingForMe: summary?.pendingForMe ?? 0,
     members: toMembers(view),
     repositories: { application: repo, isoDeliverables: repo },
-    approvalPolicy: "any",
+    approvalPolicy: view.approvalPolicy ?? "any",
     stagePolicies,
     stageApprovers,
     stages: orderedSteps(view).map((s, i) => toStageState(s, i, at)),
@@ -538,7 +548,7 @@ const CHECK_OUTCOME: Record<string, VerificationOutcome> = {
   failed: "fail",
 };
 
-export function toReview(projectId: string, card: WireCard, step: WireStep | undefined): Review {
+export function toReview(projectId: string, card: WireCard, step: WireStep | undefined, policy: ApprovalPolicy = "any"): Review {
   const status: ReviewStatus = card.state === "replaced" ? "superseded" : card.state === "decided" ? (DECISION_STATUS[card.decision ?? ""] ?? "approved") : "pending";
   const readiness = card.readiness;
   const firstFailed = readiness?.checks.find((c) => c.status === "failed");
@@ -597,9 +607,10 @@ export function toReview(projectId: string, card: WireCard, step: WireStep | und
     changedDocumentIds: [],
     ...(facts.length && { facts }),
     ...(card.defects && { defects: card.defects }),
-    policy: step?.policy ?? "any",
+    policy,
     eligibleReviewerIds: (step?.approvers ?? []).map((a) => a.userId),
-    decisions: [],
+    // org-brain #504: the approvals recorded so far on an open card.
+    decisions: (card.approvals ?? []).map((a) => ({ userId: a.userId, decision: "approved" as const, decidedAt: a.at })),
     ...(card.newestCardId && { replacedById: card.newestCardId }),
     createdAt: card.postedAt,
   };
