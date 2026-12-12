@@ -419,7 +419,8 @@ With `NEXT_PUBLIC_WEWEBPLUS_ADAPTER=http`, every page reads Org Brain's `/web` r
 | Cards | `GET /web/projects/:id/cards/:cardId`; the card's document and links show as facts, linking to GitHub |
 | Organization people | an open setup's `team` and `candidates` (`GET /web/setups`), plus the signed-in person |
 | Question drafts | this browser's `localStorage` |
-| Documents, inputs, code, previews, handoff | no route yet: no workspace tabs; each card links its document on GitHub |
+| `steps[].preview` `{ url, buildId, builds }` (org-brain #501) | Preview tab on Build, Testing and UAT: the newest verified build, older builds selectable; Build's open card preview shows until its first build is verified |
+| Documents, inputs, code, handoff | no route yet: no other workspace tabs; each card links its document on GitHub |
 
 **Event stream.** The browser's `EventSource` can't send the Clerk token, so `src/app/stream/projects/[id]/route.ts` adds it and passes Org Brain's stream through, with `Last-Event-ID` on reconnect. One stream per open project is shared by every component.
 
