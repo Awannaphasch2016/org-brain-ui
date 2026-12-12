@@ -418,6 +418,10 @@ With the http adapter (Vercel production builds since #100, or `NEXT_PUBLIC_WEWE
 | Questions | the `kind: "question"` messages; an answer is sent as a reply, with the chosen option's **label** as its text (Org Brain, #95) |
 | Agent questions, the step runner's too (org-brain #506, #508) | `question: { id, prompt, type, options }`; when Org Brain names no suggestion, the "(Recommended)" option is it; an open question counts as answered once a reply follows it in the same step |
 | Replies without a step (#104) | filed under the step of the message before them, else the project's current step; an author id that isn't a known member shows the author's name |
+| Open card without a card message (#107) | `steps[k].card.id` shows as the step's review: the step's latest `kind: "card"` message without a `cardId` takes it, else the card gets its own entry at `card.postedAt` |
+| Reply authors (#107) | a `kind: "reply"` or `author.kind: "user"` message is always a person's, with `author.name` when there's no member id |
+| Questions with options (#107) | a question with `options` and no choice `type` is answered by picking an option |
+| Run `state: "decision"` (org-brain #509) | nothing running and nothing to retry |
 | Cards | `GET /web/projects/:id/cards/:cardId`; the card's document and links show as facts, linking to GitHub |
 | Step rules | the project view's `stagePolicies[step]`, else `approvalPolicy`, else "any" |
 | Approvals so far | an open card's `approvals: [{ userId, at }]` (org-brain #504), each an `approved` decision: "Approvals: n of m" and each approver's line |
