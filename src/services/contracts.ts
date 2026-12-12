@@ -99,6 +99,8 @@ export interface MembershipService {
   listMembers(projectId: ProjectId): Promise<ProjectMember[]>;
   /** Backend-computed capabilities for the current user in a project. */
   getAccess(projectId: ProjectId): Promise<ProjectAccess>;
+  /** Work in another of the person's organizations from the next page load (real data only; #95). */
+  chooseOrganization?(organizationId: string): void;
 }
 
 export interface InvitationService {

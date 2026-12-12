@@ -138,10 +138,31 @@ export function TopBar() {
               <div className="text-xs text-muted-foreground">{session.user.email}</div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel className="font-normal">
-              <div className="text-xs text-muted-foreground">{t("nav.organization")}</div>
-              <div className="text-sm">{session.organization.name}</div>
-            </DropdownMenuLabel>
+            {session.organizations && services.membership.chooseOrganization ? (
+              // Someone in several organizations works in one at a time (#95); choosing another reloads the app in it.
+              <>
+                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{t("nav.organization")}</DropdownMenuLabel>
+                {session.organizations.map((o) => (
+                  <DropdownMenuItem
+                    key={o.id}
+                    data-testid={`org-${o.id}`}
+                    onSelect={() => {
+                      if (o.id === session.organization.id) return;
+                      services.membership.chooseOrganization?.(o.id);
+                      window.location.assign(window.location.origin);
+                    }}
+                  >
+                    <Check className={cn("size-4", o.id !== session.organization.id && "invisible")} aria-hidden />
+                    {o.name}
+                  </DropdownMenuItem>
+                ))}
+              </>
+            ) : (
+              <DropdownMenuLabel className="font-normal">
+                <div className="text-xs text-muted-foreground">{t("nav.organization")}</div>
+                <div className="text-sm">{session.organization.name}</div>
+              </DropdownMenuLabel>
+            )}
             <DropdownMenuSeparator />
             {signedInUser && (
               <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">

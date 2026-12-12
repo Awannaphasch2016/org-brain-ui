@@ -404,3 +404,25 @@ The ISO workflow cost dashboard (`/costs`, `/costs/execution`, `/costs/budget`) 
 ```
 
 Model cost only: sandbox and platform costs are not recorded per run, and the pages say so. Real data only: the mock adapter answers with an empty report, so every card shows its empty state rather than sample numbers.
+
+## 9. Running the web on real data (#95)
+
+With `NEXT_PUBLIC_WEWEBPLUS_ADAPTER=http`, every page reads Org Brain's `/web` routes above. Where Org Brain has no route, the adapter builds what the page needs from the routes it has (`src/services/http/web-mapping.ts`):
+
+| Web service | From |
+|---|---|
+| Session | `GET /web/me?org=` (the chosen organization's capabilities) |
+| Project list, Waiting on You | `GET /web/projects` (`projects`, `waitingOnYou`); asked again every 20 s |
+| Project, stages, members, approvers | `GET /web/projects/:id`, `steps[]` |
+| Conversation | `GET /web/projects/:id/messages`, every page, kept for a moment; live through `/stream/projects/:id` |
+| Questions | the `kind: "question"` messages; an answer is sent as a reply, with the chosen option's **label** as its text (Org Brain, #95) |
+| Cards | `GET /web/projects/:id/cards/:cardId`; the card's document and links show as facts, linking to GitHub |
+| Organization people | an open setup's `team` and `candidates` (`GET /web/setups`), plus the signed-in person |
+| Question drafts | this browser's `localStorage` |
+| Documents, inputs, code, previews, handoff | no route yet: no workspace tabs; each card links its document on GitHub |
+
+**Event stream.** The browser's `EventSource` can't send the Clerk token, so `src/app/stream/projects/[id]/route.ts` adds it and passes Org Brain's stream through, with `Last-Event-ID` on reconnect. One stream per open project is shared by every component.
+
+**Organizations.** Someone in two or more organizations chooses one in the account menu (Figma board 32). It is kept in this browser (`wewebplus.org`) and sent as `?org=`. The ISO run uses the one whose Slack, GitHub and Knowledge connections pass (Org Brain, #95: `WeWebPlus`).
+
+**Trying it locally.** `node scripts/dev/fake-org-brain.cjs` plays one run, TOR → Closure, on port 4010. Start the app with `NEXT_PUBLIC_WEWEBPLUS_ADAPTER=http WEWEBPLUS_API_ORIGIN=http://localhost:4010`. With `scripts/dev/local-auth-bypass.py`, also replace the `auth` import in `src/app/stream/projects/[id]/route.ts` with a stub that returns a token, and give the page a loaded `window.Clerk` (the adapter waits for it).
