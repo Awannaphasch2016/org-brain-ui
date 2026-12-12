@@ -40,6 +40,7 @@ import {
   toReview,
   toSession,
   workingOrganization,
+  policyOf,
   toPreview,
   toStages,
   toSummary,
@@ -576,6 +577,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       projectId,
       card,
       view.steps.find((s) => s.key === card.step),
+      policyOf(view, card.step),
     );
   };
 
