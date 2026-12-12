@@ -111,6 +111,8 @@ open ──submit──▶ answered ──AI resumes──▶ locked
 
 An `open` question says who can act (D10, in place of Slack's /help): assignees who can answer see "You can answer this question." above the form; everyone else sees "You cannot answer this question. Who can: <assignee names>." Assignees without the capability see the permission message.
 
+**Question while a card waits (#125).** On real data an answer goes to the agent as a reply, and Org Brain refuses replies while an approval card waits on the step (`409 card_waiting`). So an `open` question on a step with a `pending` card shows no form: in its place an orange lock line reads "This step is waiting for a decision on its card, so an answer here would not reach the agent. To give this answer, choose Request revision on the card and write it in the reason.", with the suggested answer, if any, shown read-only so it can be copied into the reason. The status line then does not say "waiting for an answer below", and a refused submit shows the same line in red.
+
 **Grace period.** After all questions of a waiting batch are answered (and their attachments are Ready), the AI waits a short period before resuming; during that time answers stay `answered` and can be edited. When the AI resumes, the backend sets every question in the batch to `locked`. A submit that races the lock fails with `conflict` ("The AI has already resumed with this answer").
 
 **Drafts.** Personal per-user drafts are restored on load (only for `open` questions the user can answer) and auto-saved 600 ms after each change (`QuestionService.saveDraft`); "Draft saved" is shown. A successful submit clears the draft server-side.
