@@ -429,6 +429,7 @@ With the http adapter (Vercel production builds since #100, or `NEXT_PUBLIC_WEWE
 | Run ended without a card (#118) | a final `done` run, or a `waiting` run with no open question, hides "AI is working…"; a `waiting` run shows "waiting for an answer below" and the waiting hint only while the step has an open question, else the "replied without a card" hint |
 | Blocked card (#122) | a card with `approveBlockedBy` can't be approved, even when `canApprove` is true: Approve is disabled and the block's reason shows |
 | Message reads (#122) | a load in flight is shared by every part of the page, however long it takes; a refresh reads again only the newest 200 messages and the ones after them |
+| Replaced card (#125) | a decision refused with `409 card_replaced` or `card_closed` re-reads the step, so the newest card replaces the stale one at once; the toast offers "Go to the newest card" when Org Brain names it |
 | Reply files (org-brain #513) | `files: [{ name, path }]` on replies shows as file chips; the size shows only when sent |
 | Answers to agent questions (#111) | each reply answers the oldest question of its step still waiting; any question status but `answered`/`closed` counts as waiting; a question with no `assigneeIds` is anyone's to answer who has `question.answer` |
 | Raw author ids (#111) | a reply whose name is a raw id shows the approver's name for that id, else no name |

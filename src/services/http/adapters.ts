@@ -360,6 +360,11 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         });
         break;
       } catch (e) {
+        // The card was decided or replaced since the page loaded: re-read the step so the newest card shows (#125).
+        if (e instanceof ServiceError && ["card_closed", "card_replaced"].includes(String(e.details?.reason))) {
+          forget(projectId);
+          announce(projectId, [{ type: "review.updated", projectId, reviewId: rid }]);
+        }
         if (attempt >= 2 || !(e instanceof ServiceError) || e.code !== "unavailable") throw e;
       }
     }
