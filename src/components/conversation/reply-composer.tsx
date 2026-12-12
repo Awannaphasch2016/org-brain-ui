@@ -203,7 +203,7 @@ export function ReplyComposer({
     ? t("reply.hintRevisionNotDelivered")
     : notStarted
       ? t("reply.hintNotStarted")
-      : openQuestion || run?.status === "waiting_for_answer"
+      : openQuestion
         ? t("reply.hintWaiting")
         : run && ["may_have_stopped", "failed", "stopped_before_start"].includes(run.status)
           ? t("reply.hintStopped")
