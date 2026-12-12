@@ -258,6 +258,7 @@ export const en = {
     notAssigned: "Assigned to other project members.",
     waitingFor: "Waiting for {names} to answer.",
     canAnswer: "You can answer this question.",
+    blockedByCard: "This step is waiting for a decision on its card, so an answer here would not reach the agent. To give this answer, choose Request revision on the card and write it in the reason.",
     cannotAnswer: "You cannot answer this question. Who can: {names}.",
     errorRequired: "Please provide an answer.",
     errorChoose: "Please choose an option.",

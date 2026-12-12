@@ -28,7 +28,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { readUpload } from "@/lib/download";
-import { isServiceError } from "@/services/errors";
+import { hasErrorReason, isServiceError } from "@/services/errors";
 import { cn } from "@/lib/utils";
 import { ReferenceList } from "./reference-chip";
 import type { ConversationData } from "./conversation-panel";
@@ -36,7 +36,9 @@ import type { ConversationData } from "./conversation-panel";
 export function QuestionGroup({ ids, data, title }: { ids: string[]; data: ConversationData; title?: string }) {
   const { t } = useI18n();
   const questions = ids.map((id) => data.questions[id]).filter(Boolean);
-  if (questions.length === 1 && !title) return <QuestionCard question={questions[0]} />;
+  // An answer goes to the agent as a reply, which Org Brain holds back while a card waits on the step (#125).
+  const cardWaits = (stage: string) => Object.values(data.reviews).some((r) => r.stage === stage && r.status === "pending");
+  if (questions.length === 1 && !title) return <QuestionCard question={questions[0]} cardWaits={cardWaits(questions[0].stage)} />;
   return (
     <section className="rounded-xl border bg-background p-3 shadow-xs" aria-label={title ?? t("question.group", { n: questions.length })}>
       <h3 className="mb-3 flex items-center gap-2 px-1 text-sm font-semibold">
@@ -45,7 +47,7 @@ export function QuestionGroup({ ids, data, title }: { ids: string[]; data: Conve
       </h3>
       <div className="space-y-3">
         {questions.map((q) => (
-          <QuestionCard key={q.id} question={q} nested />
+          <QuestionCard key={q.id} question={q} nested cardWaits={cardWaits(q.stage)} />
         ))}
       </div>
     </section>
@@ -74,7 +76,7 @@ function withNote(v: AnswerValue, note: string): AnswerValue {
   return { ...v, note: note.trim() ? note : undefined };
 }
 
-export function QuestionCard({ question: q, nested }: { question: Question; nested?: boolean }) {
+export function QuestionCard({ question: q, nested, cardWaits }: { question: Question; nested?: boolean; cardWaits?: boolean }) {
   const { t } = useI18n();
   const services = useServices();
   const ws = useWorkspace();
@@ -85,7 +87,8 @@ export function QuestionCard({ question: q, nested }: { question: Question; nest
 
   // A question with nobody named (agent questions on real data, #111) is anyone's to answer who may answer.
   const assigned = q.assigneeIds.length === 0 || q.assigneeIds.includes(session.user.id);
-  const canAnswer = can("question.answer") && assigned && !ws.historical;
+  const mayAnswer = can("question.answer") && assigned && !ws.historical;
+  const canAnswer = mayAnswer && !cardWaits;
   const [editing, setEditing] = useState(q.status === "open");
   const [value, setValue] = useState<AnswerValue | undefined>(q.answer?.value);
   const [note, setNote] = useState(noteOf(q.answer?.value));
@@ -160,7 +163,7 @@ export function QuestionCard({ question: q, nested }: { question: Question; nest
       dirty.current = false;
       setEditing(false);
     } catch (e) {
-      setError(isServiceError(e, "validation") ? e.message : errorMessage(t, e));
+      setError(isServiceError(e, "validation") ? e.message : hasErrorReason(e, "reply_blocked_by_card") ? t("question.blockedByCard") : errorMessage(t, e));
     } finally {
       setSubmitting(false);
     }
@@ -313,6 +316,19 @@ export function QuestionCard({ question: q, nested }: { question: Question; nest
             <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => setEditing(true)}>
               {t("question.editAnswer")}
             </Button>
+          )}
+        </div>
+      ) : q.status === "open" && mayAnswer && cardWaits ? (
+        <div className="mt-3 space-y-2">
+          <p role="status" className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning-soft px-3 py-2 text-sm">
+            <Lock className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+            {t("question.blockedByCard")}
+          </p>
+          {q.recommended && (
+            <p className="rounded-md border border-primary/15 bg-info-soft px-3 py-2 text-xs text-accent-foreground">
+              <Sparkles className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />
+              <span className="font-medium">{t("question.suggested")}:</span> {valueToText(t, q, q.recommended)}
+            </p>
           )}
         </div>
       ) : q.status === "closed" ? (
