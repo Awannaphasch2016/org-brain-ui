@@ -22,6 +22,8 @@ import type {
   QuestionId,
   Review,
   ReviewId,
+  ReviewStatus,
+  ReviewDecisionKind,
   RunId,
   SetupConnections,
   StageKey,
@@ -44,6 +46,7 @@ import {
   toPreview,
   withAgentQuestions,
   withOpenCards,
+  withAuthorNames,
   toStages,
   toSummary,
   type WireCard,
@@ -110,6 +113,13 @@ async function authorization(): Promise<Record<string, string>> {
 
 /** Web decision actions (docs/frontend/web-api.md §3). */
 type DecisionAction = "approve" | "revise" | "reject" | "reject-draft";
+
+const ACTION_STATUS: Record<DecisionAction, ReviewStatus> = {
+  approve: "approved",
+  revise: "revision_requested",
+  reject: "rejected",
+  "reject-draft": "draft_rejected",
+};
 
 /** Error body: `{ error: { code, message, reason?, fieldErrors?, newestCardId? } }` (older endpoints send the fields flat). */
 type ErrorBody = {
@@ -347,7 +357,10 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         if (attempt >= 2 || !(e instanceof ServiceError) || e.code !== "unavailable") throw e;
       }
     }
+    const me = await session();
+    localDecisions.set(rid, { status: ACTION_STATUS[action], userId: me.userId, at: new Date().toISOString() });
     forget(projectId);
+    announce(projectId, [{ type: "review.updated", projectId, reviewId: rid }]);
     return getReview(rid);
   }
 
@@ -552,7 +565,8 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         if (m.step) current = m.step;
         else m.step = current ?? (await projectView(id)).currentStep;
       }
-      const unique = withOpenCards(withAgentQuestions(sorted), (await projectView(id)).steps);
+      const steps = (await projectView(id)).steps;
+      const unique = withAuthorNames(withOpenCards(withAgentQuestions(sorted), steps), steps);
       for (const m of unique) {
         const qid = m.questionId ?? m.question?.id;
         if (qid) questionProjects.set(qid, id);
@@ -585,12 +599,29 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
   const getCard = async (projectId: ProjectId, cardId: ReviewId): Promise<Review> => {
     const [card, view] = await Promise.all([call<WireCard>("GET", await withOrg(`/web/projects/${enc(projectId)}/cards/${enc(cardId)}`)), projectView(projectId)]);
     reviewProjects.set(card.id, projectId);
-    return toReview(
-      projectId,
-      card,
-      view.steps.find((s) => s.key === card.step),
-      policyOf(view, card.step),
-    );
+    const step = view.steps.find((s) => s.key === card.step);
+    const review = toReview(projectId, card, step, policyOf(view, card.step));
+    // Each card a step posts is a round (#111): Org Brain's step round doesn't move on a revision.
+    const ids = [...new Set((await projectMessages(projectId)).filter((m) => m.step === card.step && m.cardId).map((m) => m.cardId!))];
+    const round = Math.max(review.round, ids.indexOf(card.id) + 1);
+    return withLocalDecision({ ...review, round });
+  };
+
+  /**
+   * A decision Org Brain accepted shows on the card at once (#111), until the card itself says so:
+   * Org Brain records it a little later, and the card read meanwhile is still open.
+   */
+  const localDecisions = new Map<ReviewId, { status: ReviewStatus; userId: string; at: string }>();
+  const withLocalDecision = (r: Review): Review => {
+    const d = localDecisions.get(r.id);
+    if (!d || r.status !== "pending") {
+      localDecisions.delete(r.id);
+      return r;
+    }
+    if (Date.now() - Date.parse(d.at) > 5 * 60_000) return r;
+    const decisions = r.decisions.some((x) => x.userId === d.userId) ? r.decisions : [...r.decisions, { userId: d.userId, decision: d.status as ReviewDecisionKind, decidedAt: d.at }];
+    const approvedByAll = d.status !== "approved" || r.policy !== "all" || r.eligibleReviewerIds.every((u) => decisions.some((x) => x.userId === u));
+    return { ...r, decisions, status: approvedByAll ? d.status : "pending" };
   };
 
   /** The step's cards, oldest first: every card the conversation posted, and the step's current card. */
@@ -608,6 +639,11 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
    * it (web-api.md §5). Each event first drops what is kept of the project.
    */
   const streams = new Map<ProjectId, { listeners: Set<(e: ConversationEvent) => void>; close: () => void }>();
+  /** Tells this browser's open pages of a change it made itself, without waiting for the event stream. */
+  const announce = (projectId: ProjectId, events: ConversationEvent[]) => {
+    const entry = streams.get(projectId);
+    if (entry) for (const e of events) entry.listeners.forEach((l) => l(e));
+  };
   function projectStream(projectId: ProjectId, listener: (e: ConversationEvent) => void) {
     let entry = streams.get(projectId);
     if (!entry) {

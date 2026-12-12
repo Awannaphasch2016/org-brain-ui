@@ -83,7 +83,8 @@ export function QuestionCard({ question: q, nested }: { question: Question; nest
   const uid = useId();
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const assigned = q.assigneeIds.includes(session.user.id);
+  // A question with nobody named (agent questions on real data, #111) is anyone's to answer who may answer.
+  const assigned = q.assigneeIds.length === 0 || q.assigneeIds.includes(session.user.id);
   const canAnswer = can("question.answer") && assigned && !ws.historical;
   const [editing, setEditing] = useState(q.status === "open");
   const [value, setValue] = useState<AnswerValue | undefined>(q.answer?.value);
