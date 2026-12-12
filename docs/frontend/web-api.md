@@ -423,6 +423,10 @@ With the http adapter (Vercel production builds since #100, or `NEXT_PUBLIC_WEWE
 | Questions with options (#107) | a question with `options` and no choice `type` is answered by picking an option |
 | Run `state: "decision"` (org-brain #509) | nothing running and nothing to retry |
 | Reply files (org-brain #513) | `files: [{ name, path }]` on replies shows as file chips; the size shows only when sent |
+| Answers to agent questions (#111) | each reply answers the oldest question of its step still waiting; any question status but `answered`/`closed` counts as waiting; a question with no `assigneeIds` is anyone's to answer who has `question.answer` |
+| Raw author ids (#111) | a reply whose name is a raw id shows the approver's name for that id, else no name |
+| Decisions (#111) | an accepted decision shows on the card at once, until the card read says the same (at most 5 minutes) |
+| Rounds (#111) | each card a step posts is a round, oldest first, when `steps[k].round` is lower |
 | Cards | `GET /web/projects/:id/cards/:cardId`; the card's document and links show as facts, linking to GitHub |
 | Step rules | the project view's `stagePolicies[step]`, else `approvalPolicy`, else "any" |
 | Approvals so far | an open card's `approvals: [{ userId, at }]` (org-brain #504), each an `approved` decision: "Approvals: n of m" and each approver's line |

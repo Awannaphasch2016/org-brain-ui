@@ -122,7 +122,7 @@ export type WireQuestion = {
   options?: { id: string; label: string; description?: string }[];
   recommendedOptionId?: string;
   assigneeIds?: string[];
-  status: "open" | "answered" | "closed";
+  status: "open" | "answered" | "closed" | string;
   answer?: {
     text?: string;
     optionIds?: string[];
@@ -177,12 +177,26 @@ export function withOpenCards(messages: WireMessage[], steps: Pick<WireStep, "ke
  * answered once someone replies after it in the same step, since the reply is what answers it.
  */
 export function withAgentQuestions(messages: WireMessage[]): WireMessage[] {
+  // Each reply answers the oldest question of its step still waiting (#111): the step runner asks
+  // one question at a time, and a batch is answered in order. Any status but answered or closed waits.
+  const waiting = new Map<string, number[]>();
+  const answers = new Map<number, WireMessage>();
+  messages.forEach((m, i) => {
+    const step = m.step ?? "";
+    if (m.kind === "question" && m.question && m.question.status !== "answered" && m.question.status !== "closed") {
+      waiting.set(step, [...(waiting.get(step) ?? []), i]);
+    } else if (isReply(m)) {
+      const queue = waiting.get(step);
+      const q = queue?.shift();
+      if (q !== undefined) answers.set(q, m);
+    }
+  });
   return messages.map((m, i) => {
     if (m.kind !== "question" || !m.question) return m;
     const q = m.question;
     const options = q.options ?? [];
     const recommended = q.recommendedOptionId ? undefined : options.find((o) => /\(recommended\)/i.test(o.label));
-    const reply = q.status === "open" ? messages.slice(i + 1).find((r) => r.step === m.step && (r.kind === "reply" || (r.kind === "text" && r.author.kind === "user"))) : undefined;
+    const reply = answers.get(i);
     if (!recommended && !reply) return m;
     const chosen = reply && options.find((o) => o.label === reply.body.trim());
     const question: WireQuestion = {
@@ -198,6 +212,25 @@ export function withAgentQuestions(messages: WireMessage[]): WireMessage[] {
       }),
     };
     return { ...m, questionId: m.questionId ?? q.id, question };
+  });
+}
+
+/** A person's message: a reply, or text a person wrote. */
+export const isReply = (m: WireMessage) => m.kind === "reply" || (m.kind === "text" && m.author.kind === "user");
+
+/**
+ * Author names (#111): a reply recorded with a raw id (`slack:T…:U…`) as its name shows the name of
+ * the member with that id, from the steps' approvers, or no name at all.
+ */
+export function withAuthorNames(messages: WireMessage[], steps: Pick<WireStep, "approvers">[]): WireMessage[] {
+  const names = new Map<string, string>();
+  for (const s of steps) for (const a of s.approvers ?? []) if (a.name) names.set(a.userId, a.name);
+  const raw = (n: string) => /^slack:|^user_|^U[A-Z0-9]{6,}$/.test(n);
+  return messages.map((m) => {
+    if (m.author.kind !== "user" && m.kind !== "reply") return m;
+    const known = names.get(m.author.userId ?? "") ?? names.get(m.author.name);
+    if (known) return { ...m, author: { ...m.author, name: known } };
+    return raw(m.author.name) ? { ...m, author: { ...m.author, name: "" } } : m;
   });
 }
 
@@ -570,7 +603,7 @@ export function toQuestion(projectId: string, m: WireMessage): Question | null {
     recommended,
     allowAttachments: false,
     assigneeIds: q?.assigneeIds ?? [],
-    status: q?.status ?? "open",
+    status: q?.status === "answered" || q?.status === "closed" ? q.status : "open",
     answer,
     createdAt: dateOr(m.createdAt),
     updatedAt: dateOr(q?.answer?.answeredAt, m.createdAt),
