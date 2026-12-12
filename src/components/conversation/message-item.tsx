@@ -99,7 +99,7 @@ function UserReply({ message: m, time }: { message: Message; time: ReactNode }) 
   const { session, userById } = useSession();
   const userId = m.author.type === "user" ? m.author.userId : "";
   const user = userById(userId);
-  const name = userId === session.user.id ? t("reply.you") : (user?.name ?? t("reply.member"));
+  const name = userId === session.user.id ? t("reply.you") : (user?.name ?? (m.author.type === "user" ? m.author.name : undefined) ?? t("reply.member"));
   return (
     <article className="flex gap-3" data-reply-message>
       <UserAvatar user={user} className="mt-0.5" />

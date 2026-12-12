@@ -537,10 +537,17 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         const res = await call<{ messages: WireMessage[]; hasMore: boolean }>("GET", await withOrg(`/web/projects/${enc(id)}/messages?${q}`));
         all.push(...res.messages);
         if (!res.hasMore || res.messages.length === 0) break;
-        const oldest = [...res.messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]!;
+        const oldest = [...res.messages].sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""))[0]!;
         before = oldest.id;
       }
-      const unique = [...new Map(all.map((m) => [m.id, m])).values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      const unique = [...new Map(all.map((m) => [m.id, m])).values()].sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
+      // A reply Org Brain sent without a step (#104) belongs to the step it was sent in: the one
+      // before it in time, or the project's current step.
+      let current: StageKey | null = null;
+      for (const m of unique) {
+        if (m.step) current = m.step;
+        else m.step = current ?? (await projectView(id)).currentStep;
+      }
       for (const m of unique) {
         const qid = m.questionId ?? m.question?.id;
         if (qid) questionProjects.set(qid, id);

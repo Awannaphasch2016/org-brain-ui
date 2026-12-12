@@ -133,7 +133,8 @@ export type WireQuestion = {
 
 export type WireMessage = {
   id: string;
-  step: StageKey;
+  /** null on some replies (#104): the adapter files them under the step they were sent in. */
+  step: StageKey | null;
   channel?: "web" | "slack";
   author: { kind: "agent" | "user" | "system"; userId?: string; name: string };
   kind: "text" | "status" | "question" | "card" | "reply" | "event";
@@ -436,14 +437,14 @@ export function toMessage(projectId: string, m: WireMessage): Message | null {
   return {
     id: m.id,
     projectId,
-    stage: m.step,
+    stage: m.step ?? "tor",
     kind,
     // The web keeps "system" status lines for warnings; Org Brain's system lines are ordinary progress.
     author:
       m.author.kind === "agent" || (m.author.kind === "system" && kind === "status")
         ? { type: "ai" }
         : m.author.kind === "user" && m.author.userId
-          ? { type: "user", userId: m.author.userId }
+          ? { type: "user", userId: m.author.userId, ...(m.author.name && { name: m.author.name }) }
           : { type: "system" },
     content: m.body,
     createdAt: dateOr(m.createdAt),
@@ -503,7 +504,7 @@ export function toQuestion(projectId: string, m: WireMessage): Question | null {
   return {
     id,
     projectId,
-    stage: m.step,
+    stage: m.step ?? "tor",
     type,
     title: prompt.split("\n")[0]!.slice(0, 120),
     prompt,
