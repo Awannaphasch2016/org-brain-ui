@@ -115,10 +115,12 @@ export function ConversationPanel({ className }: { className?: string } = {}) {
   const openQuestion = Object.values(data?.questions ?? {}).some((q) => q.stage === ws.stage && q.status === "open");
   const notStarted = !openQuestion && messages.length === 0 && (!run || (run.status !== "running" && run.status !== "starting"));
   // A run that has ended (`done`, final) isn't working, even while the project says it runs (#118).
-  const working = currentStep && !notStarted && run?.status !== "finished" && (project.status === "running" || project.status === "finalizing");
+  // Nor is one `waiting` with no question here to answer: its turn is over (#118).
+  const idleWait = run?.status === "waiting_for_answer" && !openQuestion;
+  const working = currentStep && !notStarted && run?.status !== "finished" && !idleWait && (project.status === "running" || project.status === "finalizing");
   const recording = currentStep ? stages.find((s) => s.key === ws.stage)?.recording : undefined;
   // "Waiting for an answer below" only when there is a question below to answer (#118).
-  const showRun = Boolean(currentStep && !notStarted && run && !(run.status === "waiting_for_answer" && !openQuestion) && run.step === ws.stage && run.status !== "finished" && data);
+  const showRun = Boolean(currentStep && !notStarted && run && !idleWait && run.step === ws.stage && run.status !== "finished" && data);
 
   return (
     <section aria-label={t("conversation.label")} className={cn("relative flex min-w-0 flex-1 flex-col bg-surface md:min-w-[380px]", className)}>
