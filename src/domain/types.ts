@@ -94,6 +94,8 @@ export interface ProjectAccess {
 
 export interface CurrentSession {
   organization: Organization;
+  /** Every organization the person belongs to, when there is more than one to choose from (#95). */
+  organizations?: Organization[];
   user: User;
   capabilities: OrganizationCapability[];
 }

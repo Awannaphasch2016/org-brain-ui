@@ -7,10 +7,67 @@
  * components never import this file directly; select it with
  * NEXT_PUBLIC_WEWEBPLUS_ADAPTER=http.
  */
-import type { AgentRun, AgentRunStatus, ConnectionState, ConversationEvent, CreateProjectInput, Project, ProjectAccess, ProjectId, Review, ReviewId, RunId, SetupConnections, StageKey } from "@/domain/types";
+import type {
+  AgentRun,
+  AgentRunStatus,
+  ConnectionState,
+  ConversationEvent,
+  CreateProjectInput,
+  JobRole,
+  Project,
+  ProjectAccess,
+  ProjectId,
+  Question,
+  QuestionDraft,
+  QuestionId,
+  Review,
+  ReviewId,
+  RunId,
+  SetupConnections,
+  StageKey,
+  User,
+} from "@/domain/types";
 import type { DecisionOptions, Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError, type ServiceErrorCode } from "../errors";
 import { newIdempotencyKey } from "../idempotency";
+import {
+  answerText,
+  toAttention,
+  toMembers,
+  toMessage,
+  toProject,
+  toQuestion,
+  toReview,
+  toSession,
+  workingOrganization,
+  toStages,
+  toSummary,
+  type WireCard,
+  type WireMe,
+  type WireMessage,
+  type WireProjectList,
+  type WireProjectView,
+} from "./web-mapping";
+
+/** A person a setup may add to its team (web-api.md §6). */
+type WireCandidate = { userId: string; name: string; role: string | null };
+const JOB_ROLE: Record<string, JobRole> = {
+  pm: "PM",
+  sa: "SA",
+  ae: "AE",
+  dev: "Dev",
+};
+const initialsOf = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
+/** Question drafts are kept in this browser (Org Brain keeps none). */
+const DRAFT_KEY = "wewebplus.draft.";
+/** The organization chosen in the account menu, for people in more than one (#95). */
+const ORG_KEY = "wewebplus.org";
 
 const STATUS_TO_CODE: Record<number, ServiceErrorCode> = {
   400: "validation",
@@ -22,7 +79,10 @@ const STATUS_TO_CODE: Record<number, ServiceErrorCode> = {
   503: "unavailable",
 };
 
-type ClerkGlobal = { loaded?: boolean; session?: { getToken(): Promise<string | null> } | null };
+type ClerkGlobal = {
+  loaded?: boolean;
+  session?: { getToken(): Promise<string | null> } | null;
+};
 const clerkOf = () => (window as unknown as { Clerk?: ClerkGlobal }).Clerk;
 
 /**
@@ -103,7 +163,9 @@ function torFieldError(message: string): string {
 }
 
 /** Org Brain's reply refusals (web-api.md §4) → the reasons the composer explains. */
-const REPLY_REASONS: Record<string, string> = { card_waiting: "reply_blocked_by_card" };
+const REPLY_REASONS: Record<string, string> = {
+  card_waiting: "reply_blocked_by_card",
+};
 
 /**
  * The latest agent run as GET /web/projects/:id returns it (web-api.md §2): either the
@@ -199,7 +261,9 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     }
     consecutiveFailures = 0;
     if (!res.ok) {
-      const raw = (await res.json().catch(() => ({}))) as ErrorBody & { error?: ErrorBody };
+      const raw = (await res.json().catch(() => ({}))) as ErrorBody & {
+        error?: ErrorBody;
+      };
       const payload = raw.error ?? raw;
       throw new ServiceError(STATUS_TO_CODE[res.status] ?? "unavailable", payload.message ?? res.statusText, {
         fieldErrors: payload.fieldErrors,
@@ -223,14 +287,6 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     return { filename, blob: await res.blob() };
   }
 
-  /** `named` maps named SSE events (`event: run`) to the listener's events. */
-  function sse<T>(path: string, listener: (event: T) => void, named?: Record<string, (data: unknown) => T>) {
-    const source = new EventSource(`${baseUrl}${path}`, { withCredentials: true });
-    source.onmessage = (e) => listener(JSON.parse(e.data) as T);
-    for (const [name, map] of Object.entries(named ?? {})) source.addEventListener(name, (e) => listener(map(JSON.parse((e as MessageEvent<string>).data))));
-    return () => source.close();
-  }
-
   const enc = encodeURIComponent;
 
   /**
@@ -238,9 +294,11 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
    * project and setup routes need it as `?org=<id>` (web-api.md §2, §6).
    */
   let activeOrg: Promise<{ organizationId: string; userId: string }> | null = null;
+  /** The organization chosen in the account menu (#95), kept in this browser. */
+  const chosenOrg = () => (typeof window !== "undefined" ? window.localStorage.getItem(ORG_KEY) : null);
   const session = () =>
-    (activeOrg ??= call<{ activeOrganizationId: string; user?: { id: string } }>("GET", "/web/me").then(
-      (me) => ({ organizationId: me.activeOrganizationId, userId: me.user?.id ?? "" }),
+    (activeOrg ??= call<WireMe>("GET", "/web/me").then(
+      (me) => ({ organizationId: workingOrganization(me, chosenOrg()), userId: me.user?.id ?? "" }),
       (e) => {
         activeOrg = null;
         throw e;
@@ -250,11 +308,12 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
 
   /** Review (card) id → project id, learned from reads; decisions are posted under the project. */
   const reviewProjects = new Map<ReviewId, ProjectId>();
-  const remember = <T extends Review | Review[]>(value: T): T => {
-    for (const r of Array.isArray(value) ? value : [value]) reviewProjects.set(r.id, r.projectId);
-    return value;
+  // A card is read under its project (GET /web/projects/:id/cards/:cardId); the project is learned from the messages.
+  const getReview = async (rid: ReviewId): Promise<Review> => {
+    const projectId = reviewProjects.get(rid);
+    if (!projectId) throw new ServiceError("not_found", "Card not found");
+    return getCard(projectId, rid);
   };
-  const getReview = async (rid: ReviewId) => remember(await call<Review>("GET", `/reviews/${enc(rid)}`));
 
   /**
    * POST /web/projects/:id/cards/:cardId/decision. One idempotency key per press
@@ -264,18 +323,25 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
    * ServiceError with details.reason for the card to explain.
    */
   async function decide(rid: ReviewId, action: DecisionAction, reason?: string, options?: DecisionOptions): Promise<Review> {
-    const projectId = reviewProjects.get(rid) ?? (await getReview(rid)).projectId;
+    const projectId = (await getReview(rid)).projectId;
     const idempotencyKey = options?.idempotencyKey ?? newIdempotencyKey();
-    const body = { action, ...(reason !== undefined && { reason }), idempotencyKey };
+    const body = {
+      action,
+      ...(reason !== undefined && { reason }),
+      idempotencyKey,
+    };
     const path = `/web/projects/${enc(projectId)}/cards/${enc(rid)}/decision`;
     for (let attempt = 1; ; attempt++) {
       try {
-        await call("POST", await withOrg(path), body, { "Idempotency-Key": idempotencyKey });
+        await call("POST", await withOrg(path), body, {
+          "Idempotency-Key": idempotencyKey,
+        });
         break;
       } catch (e) {
         if (attempt >= 2 || !(e instanceof ServiceError) || e.code !== "unavailable") throw e;
       }
     }
+    forget(projectId);
     return getReview(rid);
   }
 
@@ -296,7 +362,10 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
   const SETUP_KEY = "wewebplus.setupId";
   const setupsByKey = new Map<string, string>();
   const setupPath = async (rest = "") => withOrg(`/web/setups${rest}`);
-  const toConnections = (s: WireSetup): SetupConnections => ({ connections: s.connections ?? [], blocked: s.blockedConnections ?? [] });
+  const toConnections = (s: WireSetup): SetupConnections => ({
+    connections: s.connections ?? [],
+    blocked: s.blockedConnections ?? [],
+  });
 
   async function openSetup(): Promise<WireSetup> {
     const known = typeof window !== "undefined" ? window.sessionStorage.getItem(SETUP_KEY) : null;
@@ -320,19 +389,34 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     try {
       s = await call<WireSetup>("POST", await setupPath(`/${id}/input`), tor);
     } catch (e) {
-      if (e instanceof ServiceError && e.code === "validation") throw new ServiceError("validation", e.message, { fieldErrors: { tor: torFieldError(e.message) } });
+      if (e instanceof ServiceError && e.code === "validation")
+        throw new ServiceError("validation", e.message, {
+          fieldErrors: { tor: torFieldError(e.message) },
+        });
       throw e;
     }
     // One call per person; people left from an earlier try who aren't in the team now are removed.
     const wanted = new Map(input.team.map((m) => [m.userId, m.approverFor.map((k) => ORG_BRAIN_STAGE[k])]));
-    for (const m of s.team) if (!m.starter && !wanted.has(m.userId)) await call("POST", await setupPath(`/${id}/team`), { userId: m.userId, stages: null });
+    for (const m of s.team)
+      if (!m.starter && !wanted.has(m.userId))
+        await call("POST", await setupPath(`/${id}/team`), {
+          userId: m.userId,
+          stages: null,
+        });
     for (const [userId, stages] of wanted) {
       try {
         await call("POST", await setupPath(`/${id}/team`), { userId, stages });
       } catch (e) {
         if (e instanceof ServiceError && e.code === "validation" && e.details?.stages)
-          throw new ServiceError("validation", e.message, { fieldErrors: { team: "approver_not_allowed" }, userId });
-        if (e instanceof ServiceError && e.code === "not_found") throw new ServiceError("validation", e.message, { fieldErrors: { team: "unknown_member" }, userId });
+          throw new ServiceError("validation", e.message, {
+            fieldErrors: { team: "approver_not_allowed" },
+            userId,
+          });
+        if (e instanceof ServiceError && e.code === "not_found")
+          throw new ServiceError("validation", e.message, {
+            fieldErrors: { team: "unknown_member" },
+            userId,
+          });
         throw e;
       }
     }
@@ -342,10 +426,20 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
    *  (only start and …/check answer with `blockedConnections`). */
   async function blockedReason(id: string, message: string): Promise<ServiceError> {
     const s = await call<WireSetup>("POST", await setupPath(`/${id}/check`));
-    if (s.blockedConnections?.length) return new ServiceError("validation", message, { reason: "connections_missing" });
+    if (s.blockedConnections?.length)
+      return new ServiceError("validation", message, {
+        reason: "connections_missing",
+      });
     const steps = (s.uncovered ?? []).map((stage) => STEP_OF_STAGE[stage] ?? stage);
-    if (steps.includes("tor")) return new ServiceError("validation", message, { reason: "no_first_step_approver", stages: steps });
-    return new ServiceError("validation", message, { reason: "steps_uncovered", stages: steps });
+    if (steps.includes("tor"))
+      return new ServiceError("validation", message, {
+        reason: "no_first_step_approver",
+        stages: steps,
+      });
+    return new ServiceError("validation", message, {
+      reason: "steps_uncovered",
+      stages: steps,
+    });
   }
 
   async function createProject(input: CreateProjectInput): Promise<Project> {
@@ -368,10 +462,15 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     // After a failure Org Brain leaves the setup at status "creating", step "failed": send Create again then too.
     if ((s.status !== "done" && s.status !== "creating") || s.step === "failed") {
       try {
-        await call("POST", await setupPath(`/${id}/create`), { name: input.name });
+        await call("POST", await setupPath(`/${id}/create`), {
+          name: input.name,
+        });
       } catch (e) {
         if (e instanceof ServiceError && e.details?.reason === "name_taken")
-          throw new ServiceError("conflict", e.message, { ...e.details, fieldErrors: { name: "taken" } });
+          throw new ServiceError("conflict", e.message, {
+            ...e.details,
+            fieldErrors: { name: "taken" },
+          });
         if (e instanceof ServiceError && e.details?.reason === "setup_blocked") throw await blockedReason(id, e.message);
         throw e;
       }
@@ -380,7 +479,10 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     for (const started = Date.now(); ; ) {
       s = await call<WireSetup>("GET", await setupPath(`/${id}`));
       if (s.status === "done" && s.projectId) break;
-      if (s.step === "failed") throw new ServiceError("unavailable", "Creating the project failed", { reason: "create_failed" });
+      if (s.step === "failed")
+        throw new ServiceError("unavailable", "Creating the project failed", {
+          reason: "create_failed",
+        });
       if (Date.now() - started > SETUP_POLL_LIMIT_MS) throw new ServiceError("unavailable", "Creating the project is taking too long", { reason: "create_failed" });
       await new Promise((resolve) => setTimeout(resolve, SETUP_POLL_MS));
     }
@@ -389,33 +491,251 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     return { id: s.projectId, name: input.name } as Project;
   }
 
+  // -------------------------------------------------------------------------
+  // Org Brain's /web reads (web-api.md §1, §2, §5), shared by the services below (#95).
+  // A page reads the same project through several services at once; each answer is kept
+  // for a moment, and dropped as soon as the project's event stream says it changed.
+  // -------------------------------------------------------------------------
+
+  const FRESH_MS = 1500;
+  type Cached<T> = { at: number; value: Promise<T> };
+  const cached = <T>(store: Map<string, Cached<T>>, key: string, load: () => Promise<T>): Promise<T> => {
+    const hit = store.get(key);
+    if (hit && Date.now() - hit.at < FRESH_MS) return hit.value;
+    const value = load();
+    store.set(key, { at: Date.now(), value });
+    value.catch(() => store.delete(key));
+    return value;
+  };
+
+  const listCache = new Map<string, Cached<WireProjectList>>();
+  const viewCache = new Map<string, Cached<WireProjectView>>();
+  const messageCache = new Map<string, Cached<WireMessage[]>>();
+  const forget = (projectId: ProjectId) => {
+    viewCache.delete(projectId);
+    messageCache.delete(projectId);
+    listCache.clear();
+  };
+
+  const projectList = () => cached(listCache, "", async () => call<WireProjectList>("GET", await withOrg("/web/projects")));
+  const projectView = (id: ProjectId) => cached(viewCache, id, async () => call<WireProjectView>("GET", await withOrg(`/web/projects/${enc(id)}`)));
+
+  /** Question id → project id, learned from the messages. */
+  const questionProjects = new Map<QuestionId, ProjectId>();
+  /** Answers sent from this tab, shown until Org Brain's message says the question is answered. */
+  const sentAnswers = new Map<QuestionId, Question["answer"]>();
+
+  /** Every message of the project, oldest first (`before` pages back, at most 40 pages of 50). */
+  const projectMessages = (id: ProjectId) =>
+    cached(messageCache, id, async () => {
+      const all: WireMessage[] = [];
+      let before: string | undefined;
+      for (let page = 0; page < 40; page++) {
+        const q = `limit=50${before ? `&before=${enc(before)}` : ""}`;
+        const res = await call<{ messages: WireMessage[]; hasMore: boolean }>("GET", await withOrg(`/web/projects/${enc(id)}/messages?${q}`));
+        all.push(...res.messages);
+        if (!res.hasMore || res.messages.length === 0) break;
+        const oldest = [...res.messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]!;
+        before = oldest.id;
+      }
+      const unique = [...new Map(all.map((m) => [m.id, m])).values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      for (const m of unique) {
+        const qid = m.questionId ?? m.question?.id;
+        if (qid) questionProjects.set(qid, id);
+        if (m.cardId) reviewProjects.set(m.cardId, id);
+      }
+      return unique;
+    });
+
+  const questionsOf = async (id: ProjectId): Promise<Question[]> => {
+    const out = new Map<QuestionId, Question>();
+    for (const m of await projectMessages(id)) {
+      if (m.kind !== "question") continue;
+      const q = toQuestion(id, m);
+      if (!q) continue;
+      const sent = sentAnswers.get(q.id);
+      if (sent && q.status === "open") Object.assign(q, { status: "answered", answer: sent });
+      if (q.status !== "open") sentAnswers.delete(q.id);
+      out.set(q.id, q);
+    }
+    return [...out.values()];
+  };
+
+  const findQuestion = async (qid: QuestionId): Promise<Question> => {
+    const projectId = questionProjects.get(qid);
+    const q = projectId && (await questionsOf(projectId)).find((x) => x.id === qid);
+    if (!q) throw new ServiceError("not_found", "Question not found");
+    return q;
+  };
+
+  const getCard = async (projectId: ProjectId, cardId: ReviewId): Promise<Review> => {
+    const [card, view] = await Promise.all([call<WireCard>("GET", await withOrg(`/web/projects/${enc(projectId)}/cards/${enc(cardId)}`)), projectView(projectId)]);
+    reviewProjects.set(card.id, projectId);
+    return toReview(
+      projectId,
+      card,
+      view.steps.find((s) => s.key === card.step),
+    );
+  };
+
+  /** The step's cards, oldest first: every card the conversation posted, and the step's current card. */
+  const cardsOf = async (projectId: ProjectId, stage: StageKey): Promise<Review[]> => {
+    const [messages, view] = await Promise.all([projectMessages(projectId), projectView(projectId)]);
+    const ids = messages.filter((m) => m.step === stage && m.cardId).map((m) => m.cardId!);
+    const current = view.steps.find((s) => s.key === stage)?.card?.id;
+    if (current) ids.push(current);
+    return Promise.all([...new Set(ids)].map((cid) => getCard(projectId, cid)));
+  };
+
+  /**
+   * One event stream per project, shared by every subscriber. The browser's EventSource
+   * can't send the Clerk token, so it goes through this app's /stream route, which adds
+   * it (web-api.md §5). Each event first drops what is kept of the project.
+   */
+  const streams = new Map<ProjectId, { listeners: Set<(e: ConversationEvent) => void>; close: () => void }>();
+  function projectStream(projectId: ProjectId, listener: (e: ConversationEvent) => void) {
+    let entry = streams.get(projectId);
+    if (!entry) {
+      const listeners = new Set<(e: ConversationEvent) => void>();
+      const emit = (events: ConversationEvent[]) => {
+        forget(projectId);
+        for (const e of events) listeners.forEach((l) => l(e));
+      };
+      // The organization is known once /web/me has answered; until then, events wait.
+      let source: EventSource | null = null;
+      let closed = false;
+      const listen = (source: EventSource) => {
+        source.addEventListener("message", (e) => {
+          const m = JSON.parse((e as MessageEvent<string>).data) as WireMessage;
+          if (m.kind === "event") return;
+          const events: ConversationEvent[] = [{ type: "message.created", projectId, messageId: m.id }];
+          const qid = m.questionId ?? m.question?.id;
+          if (qid)
+            events.push({
+              type: "question.updated",
+              projectId,
+              questionId: qid,
+            });
+          if (m.cardId)
+            events.push({
+              type: "review.updated",
+              projectId,
+              reviewId: m.cardId,
+            });
+          emit(events);
+        });
+        source.addEventListener("step", (e) => {
+          const { step } = JSON.parse((e as MessageEvent<string>).data) as {
+            step: StageKey;
+          };
+          emit([
+            { type: "stage.updated", projectId, stage: step },
+            { type: "project.updated", projectId },
+          ]);
+        });
+        source.addEventListener("run", () => emit([{ type: "run.updated", projectId, runId: "" }]));
+        // The server ends the stream every few minutes; on reconnect, re-read the project once (web-api.md §5).
+        source.addEventListener("open", () => emit([{ type: "project.updated", projectId }]));
+      };
+      void session().then(({ organizationId }) => {
+        if (closed) return;
+        source = new EventSource(`/stream/projects/${enc(projectId)}?org=${enc(organizationId)}`);
+        listen(source);
+      });
+      entry = {
+        listeners,
+        close: () => {
+          closed = true;
+          source?.close();
+        },
+      };
+      streams.set(projectId, entry);
+    }
+    entry.listeners.add(listener);
+    return () => {
+      const e = streams.get(projectId);
+      if (!e) return;
+      e.listeners.delete(listener);
+      if (e.listeners.size === 0) {
+        e.close();
+        streams.delete(projectId);
+      }
+    };
+  }
+
+  /** Org Brain has no list-wide event: Home and Waiting on You ask again every 20 seconds. */
+  const poll = (listener: () => void) => {
+    const t = setInterval(() => {
+      listCache.clear();
+      listener();
+    }, 20_000);
+    return () => clearInterval(t);
+  };
+
+  const notOnOrgBrain = (what: string) => () =>
+    Promise.reject(new ServiceError("unavailable", `${what} isn't available on real data yet`, { reason: "not_on_org_brain" }));
+
   return {
     adapter: "http",
     projects: {
-      list: () => call("GET", "/projects"),
-      get: (id) => call("GET", `/projects/${enc(id)}`),
+      // GET /web/projects (web-api.md §2).
+      list: async () => (await projectList()).projects.map(toSummary),
+      // GET /web/projects/:id: the ten steps, their approvers and cards.
+      get: async (id) => {
+        const [view, list] = await Promise.all([projectView(id), projectList().catch(() => null)]);
+        const item = list?.projects.find((p) => p.id === id);
+        return toProject(view, item ? toSummary(item) : undefined);
+      },
       // Org Brain's server-side setup, step by step (web-api.md §6; #23).
       create: createProject,
-      cancel: (id) => call("POST", `/projects/${enc(id)}/cancel`),
+      cancel: notOnOrgBrain("Cancelling a project"),
       // PUT /web/projects/:id/approvals?org= (org-brain #492, B9 #84). Org Brain keeps "all" only for a step with two or more approvers.
-      updateApprovals: async (id, input) => call("PUT", await withOrg(`/web/projects/${enc(id)}/approvals`), input),
-      recordAccess: (id) => call("POST", `/projects/${enc(id)}/access`),
-      subscribeList: (listener) => sse("/events/projects", () => listener()),
+      updateApprovals: async (id, input) => {
+        await call("PUT", await withOrg(`/web/projects/${enc(id)}/approvals`), input);
+        forget(id);
+        return toProject(await projectView(id));
+      },
+      // Org Brain keeps no "last opened"; the sidebar orders by last change instead.
+      recordAccess: async () => {},
+      subscribeList: poll,
     },
     setup: {
       // POST /web/setups opens a setup (or …/check re-checks the one this tab opened): its connections lines.
       checkConnections: async () => toConnections(await openSetup()),
     },
     membership: {
-      getSession: () => call("GET", "/session"),
-      listOrganizationUsers: () => call("GET", "/organization/users"),
-      listRoles: () => call("GET", "/organization/roles"),
-      listMembers: (id) => call("GET", `/projects/${enc(id)}/members`),
+      // Capabilities are per organization: ask for the chosen one's (GET /web/me?org=, as Costs does).
+      getSession: async () => {
+        const chosen = chosenOrg();
+        return toSession(await call<WireMe>("GET", `/web/me${chosen ? `?org=${enc(chosen)}` : ""}`), chosen);
+      },
+      chooseOrganization: (organizationId) => window.localStorage.setItem(ORG_KEY, organizationId),
+      // Org Brain lists the organization's people only as an open setup's candidates (web-api.md §6):
+      // GET /web/setups reads them without opening one. With none open, the list is the signed-in person.
+      listOrganizationUsers: async () => {
+        const [list, me] = await Promise.all([
+          call<{ setups: (WireSetup & { candidates?: WireCandidate[]; team: (WireSetup["team"][number] & Partial<WireCandidate>)[] })[] }>("GET", await setupPath()).catch(() => ({ setups: [] })),
+          call<WireMe>("GET", "/web/me"),
+        ]);
+        const people = new Map<string, User>();
+        const add = (p: Partial<WireCandidate> & { userId: string }) =>
+          people.set(p.userId, { id: p.userId, name: p.name ?? p.userId, email: "", initials: initialsOf(p.name ?? "?"), jobRole: JOB_ROLE[(p.role ?? "").toLowerCase()] });
+        add({ userId: me.user.id, name: me.user.name, role: String(me.organizations.find((o) => o.id === workingOrganization(me, chosenOrg()))?.jobRole ?? "") });
+        for (const s of list.setups) for (const p of [...s.team, ...(s.candidates ?? [])]) add(p);
+        return [...people.values()];
+      },
+      listRoles: async () => [],
+      listMembers: async (id) => toMembers(await projectView(id)),
       // Org Brain has no /access route and no per-project role: the project view's `capabilities`
       // say what the person may do, with "project.manage" when they may edit approvals (org-brain #492).
       getAccess: async (id) => {
         const [view, me] = await Promise.all([call<{ capabilities?: ProjectAccess["capabilities"] }>("GET", await withOrg(`/web/projects/${enc(id)}`)), session()]);
-        return { projectId: id, userId: me.userId, roleId: "", capabilities: view.capabilities ?? [] };
+        return {
+          projectId: id,
+          userId: me.userId,
+          roleId: "",
+          capabilities: view.capabilities ?? [],
+        };
       },
     },
     invitations: {
@@ -424,29 +744,57 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       sendSlackSignInLinks: (orgId) => call("POST", `/web/orgs/${enc(orgId)}/sign-in-links`),
     },
     stages: {
-      list: (id) => call("GET", `/projects/${enc(id)}/stages`),
-      get: (id, stage) => call("GET", `/projects/${enc(id)}/stages/${stage}`),
+      // The project view's steps (web-api.md §2); there are no stage routes.
+      list: async (id) => toStages(await projectView(id)),
+      get: async (id, stage) => {
+        const s = toStages(await projectView(id)).find((x) => x.key === stage);
+        if (!s) throw new ServiceError("not_found", "Step not found");
+        return s;
+      },
     },
     conversation: {
-      listMessages: (id, stage) => call("GET", `/projects/${enc(id)}/stages/${stage}/messages`),
-      subscribe: (id, listener) =>
-        sse<ConversationEvent>(`/projects/${enc(id)}/events`, listener, {
-          // Org Brain's `run` event carries the run's state, not its id: re-read it through runs.getCurrent.
-          run: () => ({ type: "run.updated", projectId: id, runId: "" }),
-        }),
+      // GET /web/projects/:id/messages, every page, kept for the step.
+      listMessages: async (id, stage) => (await projectMessages(id)).filter((m) => m.step === stage).flatMap((m) => toMessage(id, m) ?? []),
+      subscribe: projectStream,
     },
     questions: {
-      get: (qid) => call("GET", `/questions/${enc(qid)}`),
-      listForStage: (id, stage) => call("GET", `/projects/${enc(id)}/stages/${stage}/questions`),
-      submitAnswer: (qid, input) => call("PUT", `/questions/${enc(qid)}/answer`, input),
-      getDraft: (qid) => call("GET", `/questions/${enc(qid)}/draft`),
-      saveDraft: (qid, draft) => call("PUT", `/questions/${enc(qid)}/draft`, draft),
-      clearDraft: (qid) => call("DELETE", `/questions/${enc(qid)}/draft`),
+      get: findQuestion,
+      listForStage: async (id, stage) => (await questionsOf(id)).filter((q) => q.stage === stage),
+      // Org Brain takes an answer as a reply to the agent, as Slack's thread does (#95).
+      submitAnswer: async (qid, input) => {
+        const q = await findQuestion(qid);
+        await call("POST", await withOrg(`/web/projects/${enc(q.projectId)}/replies`), { text: answerText(q, input.value) });
+        const me = await session();
+        const answer = {
+          value: input.value,
+          attachmentIds: [],
+          answeredBy: me.userId,
+          answeredAt: new Date().toISOString(),
+        };
+        sentAnswers.set(qid, answer);
+        forget(q.projectId);
+        return { ...q, status: "answered", answer };
+      },
+      // Drafts stay in this browser: Org Brain keeps none.
+      getDraft: async (qid) => {
+        const raw = window.localStorage.getItem(`${DRAFT_KEY}${qid}`);
+        return raw ? (JSON.parse(raw) as QuestionDraft) : null;
+      },
+      saveDraft: async (qid, draft) => window.localStorage.setItem(`${DRAFT_KEY}${qid}`, JSON.stringify({ ...draft, savedAt: new Date().toISOString() })),
+      clearDraft: async (qid) => window.localStorage.removeItem(`${DRAFT_KEY}${qid}`),
     },
     approvals: {
       get: getReview,
-      listForStage: async (id, stage) => remember(await call<Review[]>("GET", `/projects/${enc(id)}/stages/${stage}/reviews`)),
-      getReviewerContext: (rid) => call("GET", `/reviews/${enc(rid)}/me`),
+      listForStage: cardsOf,
+      // The step's `canDecide` in the project view (web-api.md §2).
+      getReviewerContext: async (rid) => {
+        const r = await getReview(rid);
+        const step = (await projectView(r.projectId)).steps.find((s) => s.key === r.stage);
+        return {
+          reviewId: rid,
+          canDecide: Boolean(step?.canDecide) && r.status === "pending",
+        };
+      },
       approve: (rid, options) => decide(rid, "approve", undefined, options),
       requestRevision: (rid, reason, options) => decide(rid, "revise", reason, options),
       reject: (rid, reason, options) => decide(rid, "reject", reason, options),
@@ -477,7 +825,12 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       // backstop for the composer's own rule (reason reply_blocked_by_card); 409 not_started
       // carries a message; 400 names each refused file with file_type, file_size or file_count.
       send: async (id, input) => {
-        const body = { text: input.text, ...(input.files.length && { files: input.files.map((f) => ({ name: f.name, text: f.text })) }) };
+        const body = {
+          text: input.text,
+          ...(input.files.length && {
+            files: input.files.map((f) => ({ name: f.name, text: f.text })),
+          }),
+        };
         try {
           await call("POST", await withOrg(`/web/projects/${enc(id)}/replies`), body);
         } catch (e) {
@@ -489,7 +842,8 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     },
     documents: {
       getStructure: (id) => call("GET", `/projects/${enc(id)}/deliverables/structure`),
-      list: (id) => call("GET", `/projects/${enc(id)}/documents`),
+      // Org Brain has no document routes yet (#95): each card links its document on GitHub instead.
+      list: async () => [],
       get: (id, did) => call("GET", `/projects/${enc(id)}/documents/${enc(did)}`),
       save: (id, did, input) => call("PUT", `/projects/${enc(id)}/documents/${enc(did)}`, input),
       download: (id, did) => blobCall(`/projects/${enc(id)}/documents/${enc(did)}/download`),
@@ -518,16 +872,25 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         return call("GET", "/integrations/github?await=true");
       },
       listRepositories: () => call("GET", "/integrations/github/repositories"),
-      createRepository: (name) => call("POST", "/integrations/github/repositories", { name, private: true }),
+      createRepository: (name) =>
+        call("POST", "/integrations/github/repositories", {
+          name,
+          private: true,
+        }),
       validateRepository: (repositoryId, role, applicationRepositoryName) =>
-        call("POST", "/integrations/github/repositories/validate", { repositoryId, role, applicationRepositoryName }),
+        call("POST", "/integrations/github/repositories/validate", {
+          repositoryId,
+          role,
+          applicationRepositoryName,
+        }),
     },
     handoff: {
       get: (id) => call("GET", `/projects/${enc(id)}/handoff`),
     },
     attention: {
-      list: () => call("GET", "/me/attention"),
-      subscribe: (listener) => sse("/events/attention", () => listener()),
+      // `waitingOnYou` in GET /web/projects (web-api.md §2).
+      list: async () => ((await projectList()).waitingOnYou ?? []).map(toAttention),
+      subscribe: poll,
     },
     costs: {
       get: (orgId, range) => {
@@ -555,7 +918,10 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
           organizationId: me.activeOrganizationId,
           organizationName: org?.name ?? "",
           canView: me.capabilities.includes("org.manage"),
-          organizations: me.organizations.map((o) => ({ id: o.id, name: o.name })),
+          organizations: me.organizations.map((o) => ({
+            id: o.id,
+            name: o.name,
+          })),
         };
       },
     },

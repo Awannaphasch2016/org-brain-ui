@@ -775,7 +775,12 @@ function TeamStep({
   error?: string;
 }) {
   const { t } = useI18n();
-  const { users, roles, userById, session } = useSession();
+  const { users: sessionUsers, roles, session } = useSession();
+  const { membership } = useServices();
+  // Asked again here: with real data, the organization's people come with the setup opened at the connections step.
+  const { data: freshUsers } = useLive(() => membership.listOrganizationUsers(), []);
+  const users = freshUsers ?? sessionUsers;
+  const userById = (userId: string) => users.find((u) => u.id === userId);
   const available = users.filter((u) => !team.some((m) => m.userId === u.id));
   const [adding, setAdding] = useState("");
   const [editing, setEditing] = useState<string | null>(null);

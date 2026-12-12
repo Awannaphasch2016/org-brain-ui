@@ -1,0 +1,564 @@
+/**
+ * Org Brain's `/web` answers (docs/frontend/web-api.md §1–§5) → the web's domain types.
+ *
+ * Org Brain's web API is Slack's conversation in JSON: a project is its steps, its messages
+ * and its gate cards. The web's richer services (stages, questions, reviews, attention) are
+ * built here from those answers, so the pages need no change. Pure functions only.
+ */
+import {
+  STAGE_KEYS,
+  type AnswerValue,
+  type ApprovalPolicy,
+  type AttentionItem,
+  type CurrentSession,
+  type JobRole,
+  type Message,
+  type MessageKind,
+  type Project,
+  type ProjectMember,
+  type ProjectStatus,
+  type ProjectSummary,
+  type Question,
+  type QuestionType,
+  type Review,
+  type ReviewStatus,
+  type StageKey,
+  type StageState,
+  type StageView,
+  type User,
+  type VerificationOutcome,
+  type WorkspaceTab,
+} from "@/domain/types";
+
+// ---------------------------------------------------------------------------
+// Wire shapes
+// ---------------------------------------------------------------------------
+
+export type WireMe = {
+  user: { id: string; name: string; email: string; initials?: string };
+  organizations: {
+    id: string;
+    name: string;
+    jobRole?: JobRole | string;
+    hasSlack?: boolean;
+  }[];
+  activeOrganizationId: string;
+  capabilities: string[];
+};
+
+export type WireProjectListItem = {
+  id: string;
+  name: string;
+  description?: string;
+  status: string;
+  currentStep: StageKey;
+  pendingForMe?: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type WireWaiting = {
+  id: string;
+  kind: "approval" | "question";
+  projectId: string;
+  projectName: string;
+  step: StageKey;
+  summary: string;
+  activityAt: string;
+};
+
+export type WireProjectList = {
+  projects: WireProjectListItem[];
+  waitingOnYou?: WireWaiting[];
+};
+
+export type WireStep = {
+  key: StageKey;
+  stage?: string;
+  title?: string;
+  state: "waiting" | "active" | "in_review" | "recording" | "recording_blocked" | "approved" | "needs_review" | "rejected";
+  round?: number;
+  blockedReason?: string;
+  document?: { path: string; name: string };
+  approvedAt?: string | null;
+  card?: { id: string; pullRequest: number; headSha: string; postedAt: string };
+  approvers?: { userId: string; name: string }[];
+  /** Not in web-api.md yet; read when Org Brain sends it. */
+  policy?: ApprovalPolicy;
+  canDecide?: boolean;
+  preview?: {
+    url: string;
+    buildId: string;
+    builds: { buildId: string; url: string; verifiedAt: string }[];
+  };
+};
+
+export type WireProjectView = {
+  id: string;
+  name: string;
+  description?: string;
+  workflow?: string;
+  repository?: string;
+  status: string;
+  currentStep: StageKey;
+  steps: WireStep[];
+  capabilities?: string[];
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type WireQuestion = {
+  id: string;
+  prompt: string;
+  type: "free_text" | "single_choice" | "multi_choice" | "yes_no";
+  options?: { id: string; label: string; description?: string }[];
+  recommendedOptionId?: string;
+  assigneeIds?: string[];
+  status: "open" | "answered" | "closed";
+  answer?: {
+    text?: string;
+    optionIds?: string[];
+    answeredBy: string;
+    answeredAt: string;
+  };
+};
+
+export type WireMessage = {
+  id: string;
+  step: StageKey;
+  channel?: "web" | "slack";
+  author: { kind: "agent" | "user" | "system"; userId?: string; name: string };
+  kind: "text" | "status" | "question" | "card" | "reply" | "event";
+  body: string;
+  createdAt: string;
+  questionId?: string;
+  cardId?: string;
+  /** The question itself, on `kind: "question"` (web-api.md §2). */
+  question?: WireQuestion;
+  files?: { name: string; path: string; url: string; size: number }[];
+};
+
+export type WireCard = {
+  id: string;
+  stage?: string;
+  step: StageKey;
+  state: "open" | "decided" | "replaced";
+  decision: string | null;
+  pullRequest: number;
+  headSha: string;
+  postedAt: string;
+  summary: string;
+  document?: { path: string; title: string; url: string };
+  links?: { label: string; url: string }[];
+  readiness: {
+    state: "running" | "passed" | "failed";
+    passed: number;
+    total: number;
+    checks: {
+      name: string;
+      label: string;
+      status: "passed" | "running" | "failed";
+      url?: string;
+    }[];
+  } | null;
+  openItems?: { id: string; text: string; dueBy: StageKey }[];
+  canApprove: boolean;
+  approveBlockedBy: "checks" | "open_items" | null;
+  newestCardId?: string;
+  defects?: {
+    id: string;
+    severity: "critical" | "major" | "minor";
+    title: string;
+  }[];
+  independentReview?: boolean;
+  revisionNotDelivered?: boolean;
+};
+
+// ---------------------------------------------------------------------------
+// Session and projects
+// ---------------------------------------------------------------------------
+
+const initialsOf = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
+
+const isStageKey = (k: string): k is StageKey => (STAGE_KEYS as readonly string[]).includes(k);
+
+/** The organization the web works in: the one chosen in this browser while the person belongs to it, else Org Brain's active one. */
+export const workingOrganization = (me: WireMe, chosen: string | null) => (chosen && me.organizations.some((o) => o.id === chosen) ? chosen : me.activeOrganizationId);
+
+export function toSession(me: WireMe, chosen: string | null = null): CurrentSession {
+  const orgId = workingOrganization(me, chosen);
+  const org = me.organizations.find((o) => o.id === orgId) ?? me.organizations[0];
+  const jobRole = org?.jobRole && ["PM", "SA", "AE", "Dev"].includes(String(org.jobRole)) ? (org.jobRole as JobRole) : undefined;
+  return {
+    organization: {
+      id: orgId,
+      name: org?.name ?? "",
+      hasSlack: org?.hasSlack ?? true,
+    },
+    user: {
+      id: me.user.id,
+      name: me.user.name,
+      email: me.user.email,
+      initials: me.user.initials ?? initialsOf(me.user.name),
+      jobRole,
+    },
+    ...(me.organizations.length > 1 && { organizations: me.organizations.map((o) => ({ id: o.id, name: o.name, hasSlack: o.hasSlack ?? true })) }),
+    capabilities: me.capabilities.filter((c): c is CurrentSession["capabilities"][number] => c === "project.create" || c === "org.manage"),
+  };
+}
+
+const PROJECT_STATUS: Record<string, ProjectStatus> = {
+  setting_up: "running",
+  running: "running",
+  waiting_for_human: "waiting_for_human",
+  in_review: "in_review",
+  recording: "recording",
+  completed: "completed",
+  rejected: "rejected",
+  failed: "failed",
+  cancelled: "cancelled",
+};
+
+export const toProjectStatus = (s: string): ProjectStatus => PROJECT_STATUS[s] ?? "running";
+
+export function toSummary(p: WireProjectListItem): ProjectSummary {
+  return {
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    status: toProjectStatus(p.status),
+    currentStage: isStageKey(p.currentStep) ? p.currentStep : "tor",
+    createdAt: p.createdAt,
+    updatedAt: p.updatedAt,
+    pendingForMe: p.pendingForMe ?? 0,
+  };
+}
+
+export function toAttention(w: WireWaiting): AttentionItem {
+  return {
+    id: `${w.kind}:${w.id}`,
+    kind: w.kind,
+    targetId: w.id,
+    projectId: w.projectId,
+    projectName: w.projectName,
+    stage: w.step,
+    summary: w.summary,
+    state: "unanswered",
+    activityAt: w.activityAt,
+  };
+}
+
+/** One step of the project view → the web's StageState (D11 recording, D12 round and needs-review). */
+export function toStageState(step: WireStep, index: number, at: string): StageState {
+  const status: StageState["status"] = step.state === "approved" ? "completed" : step.state === "waiting" ? "locked" : "active";
+  return {
+    key: step.key,
+    number: index + 1,
+    status,
+    ...(step.approvedAt && { completedAt: step.approvedAt }),
+    ...(step.state === "recording" && {
+      recording: { state: "recording" as const, since: step.approvedAt ?? at },
+    }),
+    ...(step.state === "recording_blocked" && {
+      recording: {
+        state: "blocked" as const,
+        since: step.approvedAt ?? at,
+        reason: step.blockedReason,
+      },
+    }),
+    ...(step.round && step.round > 1 && { round: step.round }),
+    ...(step.state === "needs_review" && { needsReview: true }),
+  };
+}
+
+/** The ten steps in order; a step Org Brain doesn't send stays locked. */
+function orderedSteps(view: WireProjectView): WireStep[] {
+  const byKey = new Map(view.steps.map((s) => [s.key, s]));
+  return STAGE_KEYS.map((key) => byKey.get(key) ?? { key, state: "waiting" as const });
+}
+
+/**
+ * Org Brain has no document, input, code or preview routes yet (#95), so the workspace
+ * shows no tabs and the conversation takes the page; each card links to its document on GitHub.
+ */
+const TABS: WorkspaceTab[] = [];
+
+export function toStages(view: WireProjectView): StageView[] {
+  const at = view.updatedAt ?? new Date().toISOString();
+  return orderedSteps(view).map((s, i) => ({
+    ...toStageState(s, i, at),
+    tabs: TABS,
+  }));
+}
+
+export function toMembers(view: WireProjectView): ProjectMember[] {
+  const members = new Map<string, StageKey[]>();
+  for (const s of view.steps) for (const a of s.approvers ?? []) members.set(a.userId, [...(members.get(a.userId) ?? []), s.key]);
+  return [...members].map(([userId, approverFor]) => ({
+    userId,
+    roleId: "",
+    approverFor,
+  }));
+}
+
+/** People named on the project's steps, for showing names (the web has no organization user list on Org Brain). */
+export function toUsers(view: WireProjectView): User[] {
+  const users = new Map<string, User>();
+  for (const s of view.steps)
+    for (const a of s.approvers ?? [])
+      users.set(a.userId, {
+        id: a.userId,
+        name: a.name,
+        email: "",
+        initials: initialsOf(a.name),
+      });
+  return [...users.values()];
+}
+
+export function toProject(view: WireProjectView, summary?: ProjectSummary): Project {
+  const at = view.updatedAt ?? summary?.updatedAt ?? new Date().toISOString();
+  const [owner = "", name = ""] = (view.repository ?? "").split("/");
+  const repo = {
+    id: view.repository ?? "",
+    owner,
+    name,
+    fullName: view.repository ?? "",
+    url: view.repository ? `https://github.com/${view.repository}` : "",
+    private: true,
+  };
+  const stageApprovers: Partial<Record<StageKey, string[]>> = {};
+  const stagePolicies: Partial<Record<StageKey, ApprovalPolicy>> = {};
+  for (const s of view.steps) {
+    stageApprovers[s.key] = (s.approvers ?? []).map((a) => a.userId);
+    if (s.policy) stagePolicies[s.key] = s.policy;
+  }
+  return {
+    id: view.id,
+    name: view.name,
+    description: view.description ?? summary?.description,
+    status: toProjectStatus(view.status),
+    currentStage: isStageKey(view.currentStep) ? view.currentStep : "tor",
+    createdAt: view.createdAt ?? summary?.createdAt ?? at,
+    updatedAt: at,
+    pendingForMe: summary?.pendingForMe ?? 0,
+    members: toMembers(view),
+    repositories: { application: repo, isoDeliverables: repo },
+    approvalPolicy: "any",
+    stagePolicies,
+    stageApprovers,
+    stages: orderedSteps(view).map((s, i) => toStageState(s, i, at)),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Conversation and questions
+// ---------------------------------------------------------------------------
+
+const MESSAGE_KIND: Record<string, MessageKind> = {
+  text: "text",
+  reply: "text",
+  status: "status",
+  question: "question",
+  card: "review",
+};
+
+/** A message the conversation shows, or null for `kind: "event"` (web-api.md §5). */
+export function toMessage(projectId: string, m: WireMessage): Message | null {
+  const kind = MESSAGE_KIND[m.kind];
+  if (!kind) return null;
+  const questionId = m.questionId ?? m.question?.id;
+  return {
+    id: m.id,
+    projectId,
+    stage: m.step,
+    kind,
+    // The web keeps "system" status lines for warnings; Org Brain's system lines are ordinary progress.
+    author:
+      m.author.kind === "agent" || (m.author.kind === "system" && kind === "status")
+        ? { type: "ai" }
+        : m.author.kind === "user" && m.author.userId
+          ? { type: "user", userId: m.author.userId }
+          : { type: "system" },
+    content: m.body,
+    createdAt: m.createdAt,
+    streaming: false,
+    references: [],
+    ...(kind === "question" && questionId && { questionIds: [questionId] }),
+    ...(kind === "review" && m.cardId && { reviewId: m.cardId }),
+    ...(m.files?.length && {
+      files: m.files.map((f) => ({
+        name: f.name,
+        path: f.path,
+        url: f.url,
+        size: f.size,
+      })),
+    }),
+  };
+}
+
+const QUESTION_TYPE: Record<string, QuestionType> = {
+  free_text: "free_text",
+  single_choice: "single_choice",
+  multi_choice: "multi_choice",
+  yes_no: "yes_no",
+};
+
+export function toQuestion(projectId: string, m: WireMessage): Question | null {
+  const q = m.question;
+  const id = q?.id ?? m.questionId;
+  if (!id) return null;
+  const type = QUESTION_TYPE[q?.type ?? "free_text"] ?? "free_text";
+  const recommended: AnswerValue | undefined = q?.recommendedOptionId
+    ? type === "multi_choice"
+      ? { type: "multi_choice", optionIds: [q.recommendedOptionId] }
+      : { type: "single_choice", optionId: q.recommendedOptionId }
+    : undefined;
+  const answer = q?.answer
+    ? {
+        value: (q.answer.optionIds?.length
+          ? type === "multi_choice"
+            ? {
+                type: "multi_choice",
+                optionIds: q.answer.optionIds,
+                note: q.answer.text,
+              }
+            : {
+                type: "single_choice",
+                optionId: q.answer.optionIds[0]!,
+                note: q.answer.text,
+              }
+          : { type: "free_text", text: q.answer.text ?? "" }) as AnswerValue,
+        attachmentIds: [],
+        answeredBy: q.answer.answeredBy,
+        answeredAt: q.answer.answeredAt,
+      }
+    : undefined;
+  const prompt = q?.prompt ?? m.body;
+  return {
+    id,
+    projectId,
+    stage: m.step,
+    type,
+    title: prompt.split("\n")[0]!.slice(0, 120),
+    prompt,
+    references: [],
+    options: q?.options,
+    recommended,
+    allowAttachments: false,
+    assigneeIds: q?.assigneeIds ?? [],
+    status: q?.status ?? "open",
+    answer,
+    createdAt: m.createdAt,
+    updatedAt: q?.answer?.answeredAt ?? m.createdAt,
+  };
+}
+
+/** An answer, as the reply Org Brain passes to the agent (Slack's thread reply; #95 question 1). */
+export function answerText(q: Question, value: AnswerValue): string {
+  const label = (id: string) => q.options?.find((o) => o.id === id)?.label ?? id;
+  const note = "note" in value && value.note ? `\n\n${value.note}` : "";
+  switch (value.type) {
+    case "free_text":
+      return value.text;
+    case "yes_no":
+      return `${value.value ? "Yes" : "No"}${note}`;
+    case "single_choice":
+      return `${label(value.optionId)}${note}`;
+    case "multi_choice":
+      return `${value.optionIds.map(label).join(", ")}${note}`;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Cards
+// ---------------------------------------------------------------------------
+
+const DECISION_STATUS: Record<string, ReviewStatus> = {
+  approve: "approved",
+  approved: "approved",
+  revise: "revision_requested",
+  revision_requested: "revision_requested",
+  reject: "rejected",
+  rejected: "rejected",
+  "reject-draft": "draft_rejected",
+  draft_rejected: "draft_rejected",
+};
+
+const CHECK_OUTCOME: Record<string, VerificationOutcome> = {
+  passed: "pass",
+  running: "running",
+  failed: "fail",
+};
+
+export function toReview(projectId: string, card: WireCard, step: WireStep | undefined): Review {
+  const status: ReviewStatus = card.state === "replaced" ? "superseded" : card.state === "decided" ? (DECISION_STATUS[card.decision ?? ""] ?? "approved") : "pending";
+  const readiness = card.readiness;
+  const firstFailed = readiness?.checks.find((c) => c.status === "failed");
+  const approveBlockedBy =
+    card.approveBlockedBy === "checks" && readiness
+      ? readiness.state === "failed"
+        ? { reason: "checks_failed" as const, detail: firstFailed?.label ?? "" }
+        : {
+            reason: "checks_running" as const,
+            detail: `${readiness.passed} of ${readiness.total}`,
+          }
+      : card.approveBlockedBy === "open_items"
+        ? {
+            reason: "open_items" as const,
+            detail: String(card.openItems?.length ?? 0),
+          }
+        : undefined;
+  const facts = [
+    ...(card.document
+      ? [
+          {
+            label: "Document",
+            value: card.document.title,
+            url: card.document.url,
+          },
+        ]
+      : []),
+    ...(card.links ?? []).map((l) => ({
+      label: l.label,
+      value: l.label,
+      url: l.url,
+    })),
+  ];
+  return {
+    id: card.id,
+    projectId,
+    stage: card.step,
+    kind: card.step === "cls" ? "closure" : "stage",
+    round: step?.round ?? 1,
+    status,
+    summary: card.summary,
+    requiredDocumentIds: [],
+    verification: (readiness?.checks ?? []).map((c) => ({
+      id: c.name,
+      label: c.label,
+      outcome: CHECK_OUTCOME[c.status] ?? "info",
+      url: c.url,
+    })),
+    openItems: card.openItems ?? [],
+    canApprove: card.canApprove,
+    ...(approveBlockedBy && { approveBlockedBy }),
+    ...(card.step === "plan" && { allowsRejectDraft: true }),
+    ...(card.revisionNotDelivered && { revisionNotDelivered: true }),
+    ...(card.independentReview === false && { independentReview: false }),
+    changesSinceLastRound: [],
+    changedDocumentIds: [],
+    ...(facts.length && { facts }),
+    ...(card.defects && { defects: card.defects }),
+    policy: step?.policy ?? "any",
+    eligibleReviewerIds: (step?.approvers ?? []).map((a) => a.userId),
+    decisions: [],
+    ...(card.newestCardId && { replacedById: card.newestCardId }),
+    createdAt: card.postedAt,
+  };
+}
