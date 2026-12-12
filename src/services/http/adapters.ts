@@ -264,6 +264,8 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       res = await fetch(`${baseUrl}${path}`, {
         method,
         credentials: "include",
+        // Every read is live: a card read straight after a decision must not come from the browser's cache (#111).
+        cache: "no-store",
         headers: body instanceof FormData ? auth : { ...auth, "Content-Type": "application/json" },
         body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
       });
@@ -620,7 +622,11 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     }
     if (Date.now() - Date.parse(d.at) > 5 * 60_000) return r;
     const decisions = r.decisions.some((x) => x.userId === d.userId) ? r.decisions : [...r.decisions, { userId: d.userId, decision: d.status as ReviewDecisionKind, decidedAt: d.at }];
-    const approvedByAll = d.status !== "approved" || r.policy !== "all" || r.eligibleReviewerIds.every((u) => decisions.some((x) => x.userId === u));
+    // Only an "all" card that names this approver among others still waits (#111): Org Brain's
+    // approver ids can differ from the signed-in id, and then the decision decides the card.
+    const othersStillToApprove =
+      d.status === "approved" && r.policy === "all" && r.eligibleReviewerIds.includes(d.userId) && !r.eligibleReviewerIds.every((u) => decisions.some((x) => x.userId === u));
+    const approvedByAll = !othersStillToApprove;
     return { ...r, decisions, status: approvedByAll ? d.status : "pending" };
   };
 

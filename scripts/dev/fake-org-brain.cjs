@@ -96,6 +96,8 @@ const previewOf = (s) => {
 const IDLE = { waiting: process.env.FAKE_IDLE === "1", next: null };
 // FAKE_WAIT_NEXT=1: after TOR is approved, Project plan is current but `waiting`, with a run and no session, until someone replies (#113).
 const WAIT_NEXT = process.env.FAKE_WAIT_NEXT === "1";
+// FAKE_SLOW_DECISION=1: a decision is recorded 15 s later, and approvers carry Slack ids, as on real data (#111).
+const SLOW = process.env.FAKE_SLOW_DECISION === "1";
 
 const view = () => ({
   id: project.id, name: project.name, workflow: "iso", repository: project.repository, status: project.status,
@@ -103,7 +105,7 @@ const view = () => ({
   capabilities: ["project.view", "question.answer", "stage.review", "run.continue", "run.reply", "project.manage", "settings.view"],
   steps: project.steps.map((s) => ({
     key: s.key, stage: s.key, title: s.key, group: "g", state: s.state, round: s.round, approvedAt: s.approvedAt, card: s.card,
-    approvers: [{ userId: ME.id, name: ME.name }], canDecide: s.state === "in_review",
+    approvers: [{ userId: SLOW ? "slack:T0:U0" : ME.id, name: ME.name }], canDecide: s.state === "in_review",
     preview: previewOf(s),
   })),
   run: IDLE.waiting ? null : IDLE.next !== null ? { state: "waiting", step: KEYS[IDLE.next], since: now(), lastActivityAt: null, sessionId: null, canRetry: false, canCheck: false } : { state: project.status === "running" ? "running" : "done", step: KEYS[project.current], since: now(), canRetry: false, canCheck: false },
@@ -167,12 +169,29 @@ const server = http.createServer(async (req, res) => {
     const c = cards.get(m[1]);
     if (!c) return send(res, 404, { error: { code: "not_found", message: "no card" } });
     if (c.state !== "open") return send(res, 409, { error: { code: "conflict", message: "closed", reason: "card_closed" } });
+    send(res, 200, { decision: body.action, status: "recorded", cardId: c.id, replay: false });
+    setTimeout(() => decideCard(c, body), SLOW ? 15000 : 0);
+    return;
+  }
+  if ((m = p.match(/^\/web\/projects\/[^/]+\/replies$/)) && req.method === "POST") {
+    return replies(req, res);
+  }
+  if ((m = p.match(/^\/web\/projects\/[^/]+\/events$/))) {
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+    res.write("retry: 1000\n\n");
+    subscribers.add(res);
+    req.on("close", () => subscribers.delete(res));
+    return;
+  }
+  send(res, 404, { error: { code: "not_found", message: `fake: ${p}` } });
+});
+
+function decideCard(c, body) {
     c.state = "decided";
     c.decision = body.action;
     c.readiness = null;
     c.canApprove = false;
     const s = project.steps.find((x) => x.key === c.step);
-    send(res, 200, { decision: body.action, status: "recorded", cardId: c.id, replay: false });
     if (body.action === "approve") {
       s.state = "recording";
       s.approvedAt = now();
@@ -199,9 +218,9 @@ const server = http.createServer(async (req, res) => {
       project.status = "running";
       setTimeout(() => postCard(c.step), 300);
     }
-    return;
-  }
-  if ((m = p.match(/^\/web\/projects\/[^/]+\/replies$/)) && req.method === "POST") {
+}
+
+async function replies(req, res) {
     const body = await readBody(req);
     const step = KEYS[project.current];
     if (IDLE.next !== null) {
@@ -225,16 +244,7 @@ const server = http.createServer(async (req, res) => {
       setTimeout(() => postCard(step), 300);
     }
     return send(res, 202, { started: true });
-  }
-  if ((m = p.match(/^\/web\/projects\/[^/]+\/events$/))) {
-    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
-    res.write("retry: 1000\n\n");
-    subscribers.add(res);
-    req.on("close", () => subscribers.delete(res));
-    return;
-  }
-  send(res, 404, { error: { code: "not_found", message: `fake: ${p}` } });
-});
+}
 
 server.listen(PORT, () => {
   if (!IDLE.waiting) startStep(0);

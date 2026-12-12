@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Bot, CheckCircle2, CircleDot, Shield } from "lucide-react";
-import type { Message } from "@/domain/types";
+import type { Message, User } from "@/domain/types";
 import { useI18n } from "@/i18n";
 import { Markdown } from "@/components/common/markdown";
 import { cn } from "@/lib/utils";
@@ -102,7 +102,7 @@ function UserReply({ message: m, time }: { message: Message; time: ReactNode }) 
   const name = userId === session.user.id ? t("reply.you") : (user?.name ?? (m.author.type === "user" ? m.author.name : undefined) ?? t("reply.member"));
   return (
     <article className="flex gap-3" data-reply-message>
-      <UserAvatar user={user} className="mt-0.5" />
+      <UserAvatar user={user ?? nameOnly(m)} className="mt-0.5" />
       <div className="min-w-0 flex-1">
         <div className="mb-1 flex items-baseline gap-2">
           <span className="text-sm font-semibold">{name}</span>
@@ -115,4 +115,16 @@ function UserReply({ message: m, time }: { message: Message; time: ReactNode }) 
       </div>
     </article>
   );
+}
+
+/** A reply author who isn't a member (#111): their name and initials, for the avatar. */
+function nameOnly(m: Message): User | undefined {
+  if (m.author.type !== "user" || !m.author.name) return undefined;
+  const initials = m.author.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
+  return { id: m.author.name, name: m.author.name, initials } as User;
 }
