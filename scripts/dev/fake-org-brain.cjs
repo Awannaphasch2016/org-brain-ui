@@ -82,6 +82,16 @@ function startStep(i) {
   else setTimeout(() => postCard(step), 300);
 }
 
+// steps[].preview (org-brain #501): verified builds come from approved Build cards.
+const builds = [];
+const previewUrl = (n) => `http://localhost:4010/_preview/build-${n}`;
+const previewOf = (s) => {
+  if (!["bld", "tst", "uat"].includes(s.key) || s.state === "waiting") return undefined;
+  if (s.key === "bld" && s.state !== "approved") return { url: previewUrl(builds.length + 1), buildId: `build-${builds.length + 1}`, builds: [...builds] };
+  const last = builds[builds.length - 1];
+  return last ? { url: last.url, buildId: last.buildId, builds: [...builds] } : undefined;
+};
+
 const view = () => ({
   id: project.id, name: project.name, workflow: "iso", repository: project.repository, status: project.status,
   currentStep: KEYS[project.current], registerSha: "r1", createdAt: "2026-12-12T00:00:00Z", updatedAt: now(),
@@ -89,6 +99,7 @@ const view = () => ({
   steps: project.steps.map((s) => ({
     key: s.key, stage: s.key, title: s.key, group: "g", state: s.state, round: s.round, approvedAt: s.approvedAt, card: s.card,
     approvers: [{ userId: ME.id, name: ME.name }], canDecide: s.state === "in_review",
+    preview: previewOf(s),
   })),
   run: { state: project.status === "running" ? "running" : "done", step: KEYS[project.current], since: now(), canRetry: false, canCheck: false },
 });
@@ -111,6 +122,10 @@ const server = http.createServer(async (req, res) => {
   log.push(`${req.method} ${p}${url.search}`);
   if (p === "/health") return send(res, 200, { ok: true });
   if (p === "/_log") return send(res, 200, log);
+  if (p.startsWith("/_preview/")) {
+    res.writeHead(200, { "content-type": "text/html" });
+    return res.end(`<!doctype html><title>Lunch poll</title><h1>Lunch poll ${p.slice(10)}</h1>`);
+  }
   if (p === "/_state") return send(res, 200, view());
   // Two organizations, as the tester's account has: the active one by default is the second, with no projects.
   if (p === "/web/me") {
@@ -158,6 +173,7 @@ const server = http.createServer(async (req, res) => {
       stepEvent(c.step, "recording");
       setTimeout(() => {
         s.state = "approved";
+        if (c.step === "bld") builds.push({ buildId: `build-${builds.length + 1}`, url: previewUrl(builds.length + 1), verifiedAt: now() });
         stepEvent(c.step, "approved");
         push({ step: c.step, author: { kind: "system", name: "Org Brain" }, kind: "status", body: `${c.step} approved and recorded.` });
         const i = KEYS.indexOf(c.step);

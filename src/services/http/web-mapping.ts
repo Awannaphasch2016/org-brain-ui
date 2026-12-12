@@ -14,6 +14,7 @@ import {
   type JobRole,
   type Message,
   type MessageKind,
+  type PreviewInfo,
   type Project,
   type ProjectMember,
   type ProjectStatus,
@@ -284,17 +285,58 @@ function orderedSteps(view: WireProjectView): WireStep[] {
 }
 
 /**
- * Org Brain has no document, input, code or preview routes yet (#95), so the workspace
- * shows no tabs and the conversation takes the page; each card links to its document on GitHub.
+ * Org Brain has no document, input or code routes yet (#95): each card links to its document
+ * on GitHub. Build, Testing and UAT show the Preview tab once Org Brain sends `steps[].preview`.
  */
-const TABS: WorkspaceTab[] = [];
+const PREVIEW_STEPS: StageKey[] = ["bld", "tst", "uat"];
+
+function tabsOf(s: WireStep): WorkspaceTab[] {
+  return PREVIEW_STEPS.includes(s.key) && s.preview?.url ? ["preview"] : [];
+}
 
 export function toStages(view: WireProjectView): StageView[] {
   const at = view.updatedAt ?? new Date().toISOString();
   return orderedSteps(view).map((s, i) => ({
     ...toStageState(s, i, at),
-    tabs: TABS,
+    tabs: tabsOf(s),
   }));
+}
+
+/**
+ * The preview from `steps[].preview` (org-brain #501): `builds` lists every verified build,
+ * oldest first. Without `buildId` the newest verified build is shown; Build's own open card
+ * preview counts as a newer build in progress.
+ */
+export function toPreview(view: WireProjectView, buildId?: string): PreviewInfo {
+  const steps = view.steps.filter((s) => PREVIEW_STEPS.includes(s.key) && s.preview?.url);
+  const builds = steps.reduce<NonNullable<WireStep["preview"]>["builds"]>((all, s) => (s.preview!.builds?.length ?? 0) > all.length ? s.preview!.builds! : all, []);
+  const latest = builds[builds.length - 1];
+  const bld = steps.find((s) => s.key === "bld");
+  const building = bld?.state === "active" || bld?.state === "in_review" || bld?.state === "recording" ? bld.preview : undefined;
+  const chosen = (buildId && builds.find((b) => b.buildId === buildId)) || latest;
+  const url = chosen?.url ?? building?.url;
+  const origin = url ? safeOrigin(url) : undefined;
+  return {
+    target: "application",
+    status: url ? "ready" : "preparing",
+    buildId: chosen?.buildId ?? building?.buildId,
+    url,
+    origin,
+    verifiedAt: chosen?.verifiedAt,
+    // Org Brain names no screens; the app's start page is the one screen.
+    screens: [{ id: "home", name: "Home", path: "/" }],
+    newerBuildInProgress: !!chosen && !!building && !builds.some((b) => b.buildId === building.buildId),
+    builds: builds.map((b) => ({ buildId: b.buildId, verifiedAt: b.verifiedAt })),
+    latestBuildId: latest?.buildId,
+  };
+}
+
+function safeOrigin(url: string): string | undefined {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return undefined;
+  }
 }
 
 export function toMembers(view: WireProjectView): ProjectMember[] {
