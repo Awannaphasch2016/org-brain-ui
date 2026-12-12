@@ -148,6 +148,29 @@ export type WireMessage = {
 };
 
 /**
+ * A step's open card (`steps[k].card`, #107) shows in its conversation even when no card message
+ * names it: the step's latest card message without an id takes it, or the card gets a message of
+ * its own at the time it was posted.
+ */
+export function withOpenCards(messages: WireMessage[], steps: Pick<WireStep, "key" | "card">[]): WireMessage[] {
+  const out = [...messages];
+  for (const step of steps) {
+    const card = step.card;
+    if (!card?.id || out.some((m) => m.cardId === card.id)) continue;
+    const unnamed = out.filter((m) => m.kind === "card" && !m.cardId && m.step === step.key).at(-1);
+    if (unnamed) {
+      out[out.indexOf(unnamed)] = { ...unnamed, cardId: card.id };
+      continue;
+    }
+    const at = card.postedAt ?? out.filter((m) => m.step === step.key).at(-1)?.createdAt ?? NO_DATE;
+    const i = out.findIndex((m) => (m.createdAt ?? "") > at);
+    const msg: WireMessage = { id: `card-${card.id}`, step: step.key, author: { kind: "agent", name: "" }, kind: "card", body: "", createdAt: at, cardId: card.id };
+    out.splice(i < 0 ? out.length : i, 0, msg);
+  }
+  return out;
+}
+
+/**
  * Agent questions (web-api.md §2; the step runner's too, org-brain #506/#508): the option labelled
  * "(Recommended)" is the suggestion when Org Brain names none, and an open question counts as
  * answered once someone replies after it in the same step, since the reply is what answers it.
@@ -471,10 +494,11 @@ export function toMessage(projectId: string, m: WireMessage): Message | null {
     kind,
     // The web keeps "system" status lines for warnings; Org Brain's system lines are ordinary progress.
     author:
-      m.author.kind === "agent" || (m.author.kind === "system" && kind === "status")
-        ? { type: "ai" }
-        : m.author.kind === "user" && m.author.userId
-          ? { type: "user", userId: m.author.userId, ...(m.author.name && { name: m.author.name }) }
+      // A reply is always a person's (#107), even when Org Brain sends no user id for it.
+      m.author.kind === "user" || m.kind === "reply"
+        ? { type: "user", userId: m.author.userId ?? "", ...(m.author.name && { name: m.author.name }) }
+        : m.author.kind === "agent" || (m.author.kind === "system" && kind === "status")
+          ? { type: "ai" }
           : { type: "system" },
     content: m.body,
     createdAt: dateOr(m.createdAt),
@@ -504,7 +528,9 @@ export function toQuestion(projectId: string, m: WireMessage): Question | null {
   const q = m.question;
   const id = q?.id ?? m.questionId;
   if (!id) return null;
-  const type = QUESTION_TYPE[q?.type ?? "free_text"] ?? "free_text";
+  // A question that comes with options is answered by picking one (#107), whatever its type says.
+  const named = QUESTION_TYPE[q?.type ?? "free_text"] ?? "free_text";
+  const type: QuestionType = q?.options?.length && named === "free_text" ? "single_choice" : named;
   const recommended: AnswerValue | undefined = q?.recommendedOptionId
     ? type === "multi_choice"
       ? { type: "multi_choice", optionIds: [q.recommendedOptionId] }

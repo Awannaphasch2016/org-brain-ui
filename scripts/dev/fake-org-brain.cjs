@@ -66,7 +66,7 @@ function postCard(step) {
   s.state = "in_review";
   s.card = { id, pullRequest: card.pullRequest, headSha: "abc", postedAt: card.postedAt };
   project.status = "in_review";
-  push({ step, author: { kind: "agent", name: "Org Brain" }, kind: "card", body: card.summary, cardId: id });
+  push({ step, author: { kind: "agent", name: "Org Brain" }, kind: "card", body: card.summary, ...(process.env.FAKE_NO_CARD_ID === "1" ? {} : { cardId: id }) });
   stepEvent(step, "in_review");
 }
 function startStep(i) {

@@ -43,6 +43,7 @@ import {
   policyOf,
   toPreview,
   withAgentQuestions,
+  withOpenCards,
   toStages,
   toSummary,
   type WireCard,
@@ -193,6 +194,8 @@ const RUN_STATES: Record<string, AgentRunStatus> = {
   starting: "starting",
   running: "running",
   waiting: "waiting_for_answer",
+  // A card or question is open (org-brain #509): nothing is running, and nothing to retry.
+  decision: "finished",
   stalled: "may_have_stopped",
   failed: "failed",
   workflow_unknown: "stopped_before_start",
@@ -549,7 +552,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         if (m.step) current = m.step;
         else m.step = current ?? (await projectView(id)).currentStep;
       }
-      const unique = withAgentQuestions(sorted);
+      const unique = withOpenCards(withAgentQuestions(sorted), (await projectView(id)).steps);
       for (const m of unique) {
         const qid = m.questionId ?? m.question?.id;
         if (qid) questionProjects.set(qid, id);
