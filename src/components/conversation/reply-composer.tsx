@@ -114,7 +114,7 @@ export function FileChips({
  * card, or may have stopped / failed (a reply continues it). Off, with the
  * reason, only while an approval card waits.
  */
-export function ReplyComposer({ state, run, undelivered }: { state: ReplyState; run: AgentRun | null; undelivered?: boolean }) {
+export function ReplyComposer({ state, run, undelivered, notStarted }: { state: ReplyState; run: AgentRun | null; undelivered?: boolean; notStarted?: boolean }) {
   const { t } = useI18n();
   const services = useServices();
   const ws = useWorkspace();
@@ -193,7 +193,9 @@ export function ReplyComposer({ state, run, undelivered }: { state: ReplyState; 
       ? t("reply.hintWaiting")
       : run && ["may_have_stopped", "failed", "stopped_before_start"].includes(run.status)
         ? t("reply.hintStopped")
-        : t("reply.hintReplied");
+        : notStarted
+          ? t("reply.hintNotStarted")
+          : t("reply.hintReplied");
   const reasonId = "reply-composer-reason";
 
   return (

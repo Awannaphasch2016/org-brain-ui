@@ -92,6 +92,9 @@ const previewOf = (s) => {
   return last ? { url: last.url, buildId: last.buildId, builds: [...builds] } : undefined;
 };
 
+// FAKE_IDLE=1: the TOR step hasn't started (no run, no messages) until someone replies (#104).
+const IDLE = { waiting: process.env.FAKE_IDLE === "1" };
+
 const view = () => ({
   id: project.id, name: project.name, workflow: "iso", repository: project.repository, status: project.status,
   currentStep: KEYS[project.current], registerSha: "r1", createdAt: "2026-12-12T00:00:00Z", updatedAt: now(),
@@ -101,7 +104,7 @@ const view = () => ({
     approvers: [{ userId: ME.id, name: ME.name }], canDecide: s.state === "in_review",
     preview: previewOf(s),
   })),
-  run: { state: project.status === "running" ? "running" : "done", step: KEYS[project.current], since: now(), canRetry: false, canCheck: false },
+  run: IDLE.waiting ? null : { state: project.status === "running" ? "running" : "done", step: KEYS[project.current], since: now(), canRetry: false, canCheck: false },
 });
 
 function send(res, status, body) {
@@ -194,6 +197,12 @@ const server = http.createServer(async (req, res) => {
   if ((m = p.match(/^\/web\/projects\/[^/]+\/replies$/)) && req.method === "POST") {
     const body = await readBody(req);
     const step = KEYS[project.current];
+    if (IDLE.waiting) {
+      IDLE.waiting = false;
+      push({ step: null, author: { kind: "user", userId: "U0SLACK123", name: ME.name }, kind: "reply", body: body.text });
+      setTimeout(() => startStep(0), 300);
+      return send(res, 202, { started: true });
+    }
     push({ step, author: { kind: "user", userId: ME.id, name: ME.name }, kind: "reply", body: body.text });
     const open = [...questions.values()].find((q) => q.step === step && q.question.status === "open");
     if (open) {
@@ -214,6 +223,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  startStep(0);
+  if (!IDLE.waiting) startStep(0);
   console.log(`fake Org Brain on ${PORT}`);
 });

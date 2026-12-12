@@ -110,7 +110,9 @@ export function ConversationPanel({ className }: { className?: string } = {}) {
 
   const streaming = messages.some((m) => m.streaming);
   const currentStep = !ws.historical && project.currentStage === ws.stage;
-  const working = currentStep && (project.status === "running" || project.status === "finalizing");
+  // No agent run and nothing posted yet: the step hasn't started, so don't claim the AI is working (#104).
+  const notStarted = run === null && messages.length === 0;
+  const working = currentStep && !notStarted && (project.status === "running" || project.status === "finalizing");
   const recording = currentStep ? stages.find((s) => s.key === ws.stage)?.recording : undefined;
   const showRun = Boolean(currentStep && run && run.step === ws.stage && run.status !== "finished" && data);
 
@@ -154,7 +156,7 @@ export function ConversationPanel({ className }: { className?: string } = {}) {
           {t("conversation.newMessages")}
         </button>
       )}
-      {currentStep && !recording && data && run !== undefined && <ReplyComposer state={replyState(run, data, ws.stage, streaming)} run={run} undelivered={Object.values(data.reviews).some((r) => r.stage === ws.stage && r.revisionNotDelivered)} />}
+      {currentStep && !recording && data && run !== undefined && <ReplyComposer state={replyState(run, data, ws.stage, streaming)} run={run} notStarted={notStarted} undelivered={Object.values(data.reviews).some((r) => r.stage === ws.stage && r.revisionNotDelivered)} />}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>

@@ -304,7 +304,8 @@ export type MessageKind =
   | "completion"
   | "finalization";
 
-export type MessageAuthor = { type: "ai" } | { type: "system" } | { type: "user"; userId: UserId };
+/** `name`: the author's name as the server sent it, shown when the id isn't a known member (real data, #104). */
+export type MessageAuthor = { type: "ai" } | { type: "system" } | { type: "user"; userId: UserId; name?: string };
 
 export interface Message {
   id: MessageId;

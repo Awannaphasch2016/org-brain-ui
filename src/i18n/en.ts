@@ -215,6 +215,7 @@ export const en = {
     hintWaiting: "The agent is waiting for an answer to its question above. Answer it in the card; a reply here is passed to the agent as well.",
     hintReplied: "The agent replied without a card. Send an instruction, or \"continue\", to go on.",
     hintStopped: "A reply continues the agent's work from where it stopped.",
+    hintNotStarted: "The agent hasn't started this step yet. Send \"continue\" to start it.",
     hintRevisionNotDelivered: "Your revision request did not reach the agent. A reply sends it again, with anything you add.",
     blockedByCard: "This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card.",
     running: "The agent is working. A message you send now goes to it while it works.",
