@@ -79,6 +79,8 @@ export type WireStep = {
   title?: string;
   state: "waiting" | "active" | "in_review" | "recording" | "recording_blocked" | "approved" | "needs_review" | "rejected";
   round?: number;
+  /** Review rounds within the step: 2 after one Request revision (org-brain #514). */
+  reviewRound?: number;
   blockedReason?: string;
   document?: { path: string; name: string };
   approvedAt?: string | null;
@@ -244,7 +246,8 @@ export type WireCard = {
   headSha: string;
   postedAt: string;
   summary: string;
-  document?: { path: string; title: string; url: string };
+  /** `text` on an open card (org-brain #514): the document at the card's commit, up to 500 KB. */
+  document?: { path: string; title: string; url: string; text?: string };
   links?: { label: string; url: string }[];
   readiness: {
     state: "running" | "passed" | "failed";
@@ -692,7 +695,7 @@ export function toReview(projectId: string, card: WireCard, step: WireStep | und
     projectId,
     stage: card.step,
     kind: card.step === "cls" ? "closure" : "stage",
-    round: step?.round ?? 1,
+    round: step?.reviewRound ?? 1,
     status,
     summary: card.summary,
     requiredDocumentIds: [],
@@ -711,6 +714,7 @@ export function toReview(projectId: string, card: WireCard, step: WireStep | und
     changesSinceLastRound: [],
     changedDocumentIds: [],
     ...(facts.length && { facts }),
+    ...(card.document?.text && { document: { title: card.document.title, text: card.document.text } }),
     ...(card.defects && { defects: card.defects }),
     policy,
     eligibleReviewerIds: (step?.approvers ?? []).map((a) => a.userId),

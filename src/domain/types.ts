@@ -614,6 +614,8 @@ export interface Review {
   featureIssues?: FeatureIssue[];
   /** The card's facts, as on the Slack card (Feature-issue plan, Release and Closure). */
   facts?: ReviewFact[];
+  /** The step's document at the card's commit, to read in the app (#111; org-brain #514). */
+  document?: { title: string; text: string };
   /**
    * Testing card only: open code defects from the report (D12). Approving with an open
    * major or critical defect sets Build and Testing aside and starts a defect-fix build.

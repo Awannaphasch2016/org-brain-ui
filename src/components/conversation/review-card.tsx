@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Markdown } from "@/components/common/markdown";
 import { useRouter } from "next/navigation";
 import { useCallback, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import {
   ClipboardCheck,
   ExternalLink,
   FilePen,
+  ChevronDown,
   FileText,
   Info,
   Loader2,
@@ -191,10 +193,11 @@ export function ReviewCard({ review: r }: { review: Review }) {
           </div>
         )}
 
-        <div>
-          <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("review.deliverables")}</h4>
-          <ul className="divide-y rounded-md border">
-            {r.requiredDocumentIds.map((d) => (
+        {r.requiredDocumentIds.length > 0 && (
+          <div>
+            <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("review.deliverables")}</h4>
+            <ul className="divide-y rounded-md border">
+              {r.requiredDocumentIds.map((d) => (
               <li key={d}>
                 <Link href={ws.documentHref(d)} className="flex items-center gap-2.5 px-3 py-2 text-sm hover:bg-muted/60">
                   <FileText className="size-4 shrink-0 text-primary" aria-hidden />
@@ -204,9 +207,10 @@ export function ReviewCard({ review: r }: { review: Review }) {
                   )}
                 </Link>
               </li>
-            ))}
-          </ul>
-        </div>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {r.facts && r.facts.length > 0 && (
           <div>
@@ -229,6 +233,19 @@ export function ReviewCard({ review: r }: { review: Review }) {
               ))}
             </dl>
           </div>
+        )}
+
+        {r.document && (
+          <details className="group rounded-md border" data-testid="review-document">
+            <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium hover:bg-muted/60">
+              <FileText className="size-4 shrink-0 text-primary" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{t("review.readDocument", { title: r.document.title })}</span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <div className="max-h-[28rem] overflow-y-auto border-t px-4 py-3 text-sm">
+              <Markdown>{r.document.text}</Markdown>
+            </div>
+          </details>
         )}
 
         {r.featureIssues && (
