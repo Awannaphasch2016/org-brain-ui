@@ -416,7 +416,7 @@ With the http adapter (Vercel production builds since #100, or `NEXT_PUBLIC_WEWE
 | Project, stages, members, approvers | `GET /web/projects/:id`, `steps[]` |
 | Conversation | `GET /web/projects/:id/messages`, every page, kept for a moment; live through `/stream/projects/:id` |
 | Questions | the `kind: "question"` messages; an answer is sent as a reply, with the chosen option's **label** as its text (Org Brain, #95) |
-| Step-runner questions (org-brain #506) | `kind: "question"` with `structured: { interactionId, options }` instead of `question`: a single-choice question (the "(Recommended)" option is the suggestion), answered like the others; it counts as answered once a reply follows it in the same step |
+| Agent questions, the step runner's too (org-brain #506, #508) | `question: { id, prompt, type, options }`; when Org Brain names no suggestion, the "(Recommended)" option is it; an open question counts as answered once a reply follows it in the same step |
 | Replies without a step (#104) | filed under the step of the message before them, else the project's current step; an author id that isn't a known member shows the author's name |
 | Cards | `GET /web/projects/:id/cards/:cardId`; the card's document and links show as facts, linking to GitHub |
 | Step rules | the project view's `stagePolicies[step]`, else `approvalPolicy`, else "any" |

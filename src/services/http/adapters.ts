@@ -42,7 +42,7 @@ import {
   workingOrganization,
   policyOf,
   toPreview,
-  withStepRunnerQuestions,
+  withAgentQuestions,
   toStages,
   toSummary,
   type WireCard,
@@ -549,7 +549,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         if (m.step) current = m.step;
         else m.step = current ?? (await projectView(id)).currentStep;
       }
-      const unique = withStepRunnerQuestions(sorted);
+      const unique = withAgentQuestions(sorted);
       for (const m of unique) {
         const qid = m.questionId ?? m.question?.id;
         if (qid) questionProjects.set(qid, id);
