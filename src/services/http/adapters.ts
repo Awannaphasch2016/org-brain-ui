@@ -40,6 +40,7 @@ import {
   toReview,
   toSession,
   workingOrganization,
+  toPreview,
   toStages,
   toSummary,
   type WireCard,
@@ -631,6 +632,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
           emit([
             { type: "stage.updated", projectId, stage: step },
             { type: "project.updated", projectId },
+            { type: "preview.updated", projectId },
           ]);
         });
         source.addEventListener("run", () => emit([{ type: "run.updated", projectId, runId: "" }]));
@@ -857,7 +859,8 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       download: (id, nid) => blobCall(`/projects/${enc(id)}/inputs/${enc(nid)}/download`),
     },
     previews: {
-      get: (id, target, buildId) => call("GET", `/projects/${enc(id)}/previews/${target}${buildId ? `?build=${enc(buildId)}` : ""}`),
+      // From the project view's steps[].preview (org-brain #501); there is no preview route.
+      get: async (id, _target, buildId) => toPreview(await projectView(id), buildId),
     },
     code: {
       getTree: (id) => call("GET", `/projects/${enc(id)}/code/tree`),
