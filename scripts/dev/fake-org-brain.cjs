@@ -93,7 +93,9 @@ const previewOf = (s) => {
 };
 
 // FAKE_IDLE=1: the TOR step hasn't started (no run, no messages) until someone replies (#104).
-const IDLE = { waiting: process.env.FAKE_IDLE === "1" };
+const IDLE = { waiting: process.env.FAKE_IDLE === "1", next: null };
+// FAKE_WAIT_NEXT=1: after TOR is approved, Project plan is current but `waiting`, with a run and no session, until someone replies (#113).
+const WAIT_NEXT = process.env.FAKE_WAIT_NEXT === "1";
 
 const view = () => ({
   id: project.id, name: project.name, workflow: "iso", repository: project.repository, status: project.status,
@@ -104,7 +106,7 @@ const view = () => ({
     approvers: [{ userId: ME.id, name: ME.name }], canDecide: s.state === "in_review",
     preview: previewOf(s),
   })),
-  run: IDLE.waiting ? null : { state: project.status === "running" ? "running" : "done", step: KEYS[project.current], since: now(), canRetry: false, canCheck: false },
+  run: IDLE.waiting ? null : IDLE.next !== null ? { state: "waiting", step: KEYS[IDLE.next], since: now(), lastActivityAt: null, sessionId: null, canRetry: false, canCheck: false } : { state: project.status === "running" ? "running" : "done", step: KEYS[project.current], since: now(), canRetry: false, canCheck: false },
 });
 
 function send(res, status, body) {
@@ -185,6 +187,11 @@ const server = http.createServer(async (req, res) => {
         if (i === KEYS.length - 1) {
           project.status = "completed";
           stepEvent(c.step, "approved");
+        } else if (WAIT_NEXT && i === 0) {
+          IDLE.next = 1;
+          project.current = 1;
+          project.status = "running";
+          stepEvent(KEYS[1], "waiting");
         } else startStep(i + 1);
       }, 400);
     } else if (body.action === "revise") {
@@ -197,6 +204,13 @@ const server = http.createServer(async (req, res) => {
   if ((m = p.match(/^\/web\/projects\/[^/]+\/replies$/)) && req.method === "POST") {
     const body = await readBody(req);
     const step = KEYS[project.current];
+    if (IDLE.next !== null) {
+      const i = IDLE.next;
+      IDLE.next = null;
+      push({ step: KEYS[i], author: { kind: "user", userId: ME.id, name: ME.name }, kind: "reply", body: body.text });
+      setTimeout(() => startStep(i), 300);
+      return send(res, 202, { started: true });
+    }
     if (IDLE.waiting) {
       IDLE.waiting = false;
       push({ step: null, author: { kind: "user", userId: "U0SLACK123", name: ME.name }, kind: "reply", body: body.text });

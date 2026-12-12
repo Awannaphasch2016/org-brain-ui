@@ -427,6 +427,7 @@ With the http adapter (Vercel production builds since #100, or `NEXT_PUBLIC_WEWE
 | Raw author ids (#111) | a reply whose name is a raw id shows the approver's name for that id, else no name |
 | Decisions (#111) | an accepted decision shows on the card at once, until the card read says the same (at most 5 minutes) |
 | Rounds (#111) | each card a step posts is a round, oldest first, when `steps[k].round` is lower |
+| Current step `waiting` (#113) | the current step is open, not locked: its page shows the reply box and "Send \"continue\" to start it"; the project shows "Waiting for input"; a `waiting` run with no messages counts as not started |
 | Cards | `GET /web/projects/:id/cards/:cardId`; the card's document and links show as facts, linking to GitHub |
 | Step rules | the project view's `stagePolicies[step]`, else `approvalPolicy`, else "any" |
 | Approvals so far | an open card's `approvals: [{ userId, at }]` (org-brain #504), each an `approved` decision: "Approvals: n of m" and each approver's line |

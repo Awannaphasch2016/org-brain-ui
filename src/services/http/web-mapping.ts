@@ -361,8 +361,10 @@ export function toAttention(w: WireWaiting): AttentionItem {
 }
 
 /** One step of the project view → the web's StageState (D11 recording, D12 round and needs-review). */
-export function toStageState(step: WireStep, index: number, at: string): StageState {
-  const status: StageState["status"] = step.state === "approved" ? "completed" : step.state === "waiting" ? "locked" : "active";
+export function toStageState(step: WireStep, index: number, at: string, currentStep?: StageKey): StageState {
+  // The current step is open even while it waits to start (#113): its page has the reply box, so "continue" starts it.
+  const status: StageState["status"] =
+    step.state === "approved" ? "completed" : step.state === "waiting" && step.key !== currentStep ? "locked" : "active";
   return {
     key: step.key,
     number: index + 1,
@@ -402,7 +404,7 @@ function tabsOf(s: WireStep): WorkspaceTab[] {
 export function toStages(view: WireProjectView): StageView[] {
   const at = view.updatedAt ?? new Date().toISOString();
   return orderedSteps(view).map((s, i) => ({
-    ...toStageState(s, i, at),
+    ...toStageState(s, i, at, view.currentStep),
     tabs: tabsOf(s),
   }));
 }
@@ -490,7 +492,11 @@ export function toProject(view: WireProjectView, summary?: ProjectSummary): Proj
     id: view.id,
     name: view.name ?? summary?.name ?? view.id,
     description: view.description ?? summary?.description,
-    status: toProjectStatus(view.status),
+    // A current step that hasn't started waits for someone to say "continue" (#113), not for the AI.
+    status:
+      toProjectStatus(view.status) === "running" && view.steps.find((s) => s.key === view.currentStep)?.state === "waiting"
+        ? "waiting_for_human"
+        : toProjectStatus(view.status),
     currentStage: isStageKey(view.currentStep) ? view.currentStep : "tor",
     createdAt: view.createdAt ?? summary?.createdAt ?? at,
     updatedAt: at,
@@ -500,7 +506,7 @@ export function toProject(view: WireProjectView, summary?: ProjectSummary): Proj
     approvalPolicy: view.approvalPolicy ?? "any",
     stagePolicies,
     stageApprovers,
-    stages: orderedSteps(view).map((s, i) => toStageState(s, i, at)),
+    stages: orderedSteps(view).map((s, i) => toStageState(s, i, at, view.currentStep)),
   };
 }
 
