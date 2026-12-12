@@ -35,7 +35,7 @@ At the bottom of the **current** step's conversation (never on a past step, neve
 |---|---|---|---|
 | `card` | an approval card on this step is `pending` (TR-X-18) | lock icon, orange: "This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card." | off; placeholder "Replies are off while the card waits" |
 | `running` | the run is `starting` or `running`, or an AI message is streaming | spinner, grey: "The agent is working. A message you send now goes to it while it works." | on; placeholder "Message the agent while it works…"; the message goes to the running agent, as in Slack (TR-TM-01) |
-| `open`, run `waiting_for_answer` | the agent asked a question | "The agent is waiting for an answer to its question above. Answer it in the card; a reply here is passed to the agent as well." | on; placeholder "Reply to the agent…" |
+| `open`, run `waiting_for_answer` or an open question in the step (#113) | the agent asked a question | "The agent is waiting for an answer to its question above. Answer it in the card: a reply here counts as that answer." The "continue" hint is not shown while a question is open. | on; placeholder "Reply to the agent…" |
 | `open`, run `may_have_stopped` / `failed` / `stopped_before_start` | the run stopped | "A reply continues the agent's work from where it stopped." | on |
 | `open`, otherwise | the agent replied without a card (AR-06), or there is no run | "The agent replied without a card. Send an instruction, or "continue", to go on." | on |
 

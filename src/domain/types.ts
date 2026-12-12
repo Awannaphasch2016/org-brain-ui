@@ -452,6 +452,8 @@ export interface Answer {
   value: AnswerValue;
   attachmentIds: InputNodeId[];
   answeredBy: UserId;
+  /** The answerer's name, when the id isn't a known member (agent questions on real data, #113). */
+  answeredByName?: string;
   answeredAt: ISODateString;
   /** Present when produced by mock simulation of another member, never by a real user. */
   simulated?: boolean;

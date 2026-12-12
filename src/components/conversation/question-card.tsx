@@ -296,7 +296,7 @@ export function QuestionCard({ question: q, nested }: { question: Question; nest
           <AttachmentList ids={q.answer.attachmentIds} nodeById={nodeById} />
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <span>
-              {t("question.answeredBy", { name: answeredBy?.name ?? "—" })}
+              {t("question.answeredBy", { name: answeredBy?.name ?? q.answer?.answeredByName ?? "—" })}
               {q.answer.simulated && <span className="ml-1.5 rounded bg-muted px-1 text-[10px]">{t("common.simulated")}</span>}
             </span>
             {q.status === "locked" ? (

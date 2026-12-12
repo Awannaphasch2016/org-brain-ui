@@ -129,6 +129,7 @@ export type WireQuestion = {
     text?: string;
     optionIds?: string[];
     answeredBy: string;
+    answeredByName?: string;
     answeredAt: string;
   };
 };
@@ -209,6 +210,7 @@ export function withAgentQuestions(messages: WireMessage[]): WireMessage[] {
         answer: {
           ...(chosen ? { optionIds: [chosen.id] } : { text: reply.body }),
           answeredBy: reply.author.userId ?? "",
+          ...(reply.author.name && { answeredByName: reply.author.name }),
           answeredAt: reply.createdAt,
         },
       }),
@@ -573,7 +575,14 @@ export function toQuestion(projectId: string, m: WireMessage): Question | null {
   if (!id) return null;
   // A question that comes with options is answered by picking one (#107), whatever its type says.
   const named = QUESTION_TYPE[q?.type ?? "free_text"] ?? "free_text";
-  const type: QuestionType = q?.options?.length && named === "free_text" ? "single_choice" : named;
+  // …and one without options is answered in words (#113), whatever its type says.
+  const type: QuestionType = q?.options?.length
+    ? named === "free_text"
+      ? "single_choice"
+      : named
+    : named === "single_choice" || named === "multi_choice"
+      ? "free_text"
+      : named;
   const recommended: AnswerValue | undefined = q?.recommendedOptionId
     ? type === "multi_choice"
       ? { type: "multi_choice", optionIds: [q.recommendedOptionId] }
@@ -596,6 +605,7 @@ export function toQuestion(projectId: string, m: WireMessage): Question | null {
           : { type: "free_text", text: q.answer.text ?? "" }) as AnswerValue,
         attachmentIds: [],
         answeredBy: q.answer.answeredBy,
+        ...(q.answer.answeredByName && { answeredByName: q.answer.answeredByName }),
         answeredAt: q.answer.answeredAt,
       }
     : undefined;
