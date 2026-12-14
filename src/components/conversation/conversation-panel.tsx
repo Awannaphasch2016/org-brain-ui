@@ -15,6 +15,7 @@ import { ConversationTimeline } from "./conversation-timeline";
 import { RunStatusLine, useCurrentRun } from "./run-status-line";
 import { ReplyComposer, replyState } from "./reply-composer";
 import { RecordingNotice } from "./recording-notice";
+import { answerableWhileCardWaits } from "./question-card";
 
 export interface ConversationData {
   messages: Message[];
@@ -112,9 +113,11 @@ export function ConversationPanel({ className }: { className?: string } = {}) {
   const currentStep = !ws.historical && project.currentStage === ws.stage;
   // Nothing posted and nothing running (#104, #113: Org Brain may send a `waiting` run with no session).
   // A question waiting in this step: a reply answers it (#113), so the composer says so instead of "continue".
-  // Not while a card waits: an answer then would not reach the agent, so nothing is "waiting for an answer below" (#125).
+  // While a card waits only an answer by option reaches the agent; other questions aren't "waiting for an answer below" (#125).
   const cardWaits = Object.values(data?.reviews ?? {}).some((r) => r.stage === ws.stage && r.status === "pending");
-  const openQuestion = !cardWaits && Object.values(data?.questions ?? {}).some((q) => q.stage === ws.stage && q.status === "open");
+  const openQuestion = Object.values(data?.questions ?? {}).some(
+    (q) => q.stage === ws.stage && q.status === "open" && (!cardWaits || answerableWhileCardWaits(q)),
+  );
   const notStarted = !openQuestion && messages.length === 0 && (!run || (run.status !== "running" && run.status !== "starting"));
   // A run that has ended (`done`, final) isn't working, even while the project says it runs (#118).
   // Nor is one `waiting` with no question here to answer: its turn is over (#118).
