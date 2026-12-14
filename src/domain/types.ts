@@ -1016,6 +1016,7 @@ export interface DelegateGrantInput {
 /** A key is returned once, when the agent is registered or a new key is issued, and never again. */
 export interface DelegateKey {
   key: string;
+}
 
 /**
  * Platform agents: the named AI workers that build and run Org Brain itself

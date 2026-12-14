@@ -154,7 +154,8 @@ function TaskTitle({ title, url, className }: { title: string; url: string | nul
   return (
     <a href={url} target="_blank" rel="noreferrer" className={cn("underline-offset-2 hover:underline", className)}>
       {title}
-      <ExternalLink className="ml-1 inline size-3.5 align-[-2px] text-muted-foreground" aria-hidden />
+      {"\u00A0"}
+      <ExternalLink className="inline size-3.5 align-[-2px] text-muted-foreground" aria-hidden />
       <span className="sr-only"> {t("platformAgents.opensNewTab")}</span>
     </a>
   );
