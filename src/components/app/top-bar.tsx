@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignOutButton, useUser } from "@clerk/nextjs";
-import { Bot, Check, ChartColumn, FlaskConical, Globe, Home, Inbox, LogOut, Menu } from "lucide-react";
+import { Bot, Check, ChartColumn, FlaskConical, Globe, Home, Inbox, LogOut, Menu, Users } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
@@ -39,7 +39,7 @@ export function TopBar() {
     // Organization admins only: the cost dashboard shows each person's spend.
     ...(session.capabilities.includes("org.manage") ? [{ href: "/costs", label: t("nav.costs"), Icon: ChartColumn, active: pathname.startsWith("/costs"), count: 0 }] : []),
     // Every signed-in person (owner, 15 Dec 2026): who in Org Brain's own team of AI workers is doing what.
-    { href: "/platform-agents", label: t("nav.platformAgents"), Icon: Bot, active: pathname.startsWith("/platform-agents"), count: 0 },
+    { href: "/platform-agents", label: t("nav.platformAgents"), Icon: Users, active: pathname.startsWith("/platform-agents"), count: 0 },
   ];
   const locales: { id: Locale; label: string }[] = [
     { id: "en", label: "English" },
