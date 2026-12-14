@@ -415,7 +415,7 @@ With the http adapter (Vercel production builds since #100, or `NEXT_PUBLIC_WEWE
 | Web service | From |
 |---|---|
 | Session | `GET /web/me?org=` (the chosen organization's capabilities) |
-| Project list, Waiting on You | `GET /web/projects` (`projects`, `waitingOnYou`); asked again every 20 s |
+| Project list, Waiting on You | `GET /web/projects` (`projects`, `waitingOnYou`); asked again every 60 s while the tab is visible, and once when it becomes visible again (#134) |
 | Project, stages, members, approvers | `GET /web/projects/:id`, `steps[]` |
 | Conversation | `GET /web/projects/:id/messages`, every page, kept for a moment; live through `/stream/projects/:id` |
 | Questions | the `kind: "question"` messages; an answer is sent as a reply, with the chosen option's **label** as its text (Org Brain, #95) |
@@ -478,4 +478,4 @@ For the Platform agents page (`/platform-agents`, Figma screens 33, 33b, 33c). A
 - `needsYou`: tasks an agent put on hold and marked as waiting for the owner. The banner is absent when the list is empty.
 - `403 not_invited` for a signed-in person with no Org Brain user record; `503 unavailable` when the agent bus is not connected.
 
-The page reloads every 30 seconds. With the mock adapter it shows sample agents; `NEXT_PUBLIC_WEWEBPLUS_HTTP_SERVICES=platformAgents` serves this one service from Org Brain, as `costs` does.
+The page reloads every 30 seconds while the tab is visible, and once when it becomes visible again (#134). With the mock adapter it shows sample agents; `NEXT_PUBLIC_WEWEBPLUS_HTTP_SERVICES=platformAgents` serves this one service from Org Brain, as `costs` does.

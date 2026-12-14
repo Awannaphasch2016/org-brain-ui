@@ -8,6 +8,7 @@ import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
 import { ErrorState, LoadingState } from "@/components/common/states";
 import { cn } from "@/lib/utils";
+import { everyWhileVisible } from "@/lib/visible-interval";
 
 /** The page reloads itself this often; a platform agent's heartbeat is 30 s. */
 const REFRESH_MS = 30_000;
@@ -31,10 +32,7 @@ export function PlatformAgentsPage() {
   const { data, error, loading, reload } = useLive(
     () => services.platformAgents.get(),
     [],
-    (onChange) => {
-      const timer = setInterval(onChange, REFRESH_MS);
-      return () => clearInterval(timer);
-    },
+    (onChange) => everyWhileVisible(onChange, REFRESH_MS),
   );
 
   return (

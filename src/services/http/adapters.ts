@@ -56,6 +56,7 @@ import {
   type WireProjectView,
 } from "./web-mapping";
 import { grantBody, keyOf, toDelegateAgent, toDelegateAgents, toDelegateGrant } from "./delegate-mapping";
+import { everyWhileVisible } from "@/lib/visible-interval";
 
 /** A person a setup may add to its team (web-api.md §6). */
 type WireCandidate = { userId: string; name: string; role: string | null };
@@ -758,13 +759,26 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     };
   }
 
-  /** Org Brain has no list-wide event: Home and Waiting on You ask again every 20 seconds. */
+  /**
+   * Org Brain has no list-wide event: Home and Waiting on You ask again every 60 seconds,
+   * only while the tab is visible, and once at once when it becomes visible again (#134).
+   * Every listener shares one timer, so one tick drops the list once and re-reads it once.
+   */
+  const pollListeners = new Set<() => void>();
+  let stopPolling: (() => void) | null = null;
   const poll = (listener: () => void) => {
-    const t = setInterval(() => {
+    pollListeners.add(listener);
+    stopPolling ??= everyWhileVisible(() => {
       listCache.clear();
-      listener();
-    }, 20_000);
-    return () => clearInterval(t);
+      pollListeners.forEach((l) => l());
+    }, 60_000);
+    return () => {
+      pollListeners.delete(listener);
+      if (pollListeners.size === 0) {
+        stopPolling?.();
+        stopPolling = null;
+      }
+    };
   };
 
   const notOnOrgBrain = (what: string) => () =>
