@@ -56,7 +56,7 @@ export function DelegatesPage() {
   const { t } = useI18n();
   const services = useServices();
   const { session } = useSession();
-  const { data: agents, error, loading, reload } = useLive(
+  const { data: rawAgents, error, loading, reload } = useLive(
     () => services.delegates.list(),
     [],
     (onChange) => {
@@ -64,8 +64,11 @@ export function DelegatesPage() {
       return () => clearInterval(timer);
     },
   );
+  // Org Brain may name a project by id only; the person's project list gives its name.
+  const { data: projects } = useLive(() => services.projects.list().catch(() => []), []);
   const [key, setKey] = useState<{ agentName: string; key: string } | null>(null);
 
+  const agents = withProjectNames(rawAgents, projects);
   const mine = agents?.filter((a) => !a.owner || a.owner.id === session.user.id) ?? [];
   const others = agents?.filter((a) => a.owner && a.owner.id !== session.user.id) ?? [];
   const byOwner = new Map<string, DelegateAgent[]>();
@@ -123,6 +126,14 @@ export function DelegatesPage() {
       {key && <KeyPanel agentName={key.agentName} secret={key.key} onClosed={() => setKey(null)} />}
     </main>
   );
+}
+
+function withProjectNames(agents: DelegateAgent[] | undefined, projects: { id: string; name: string }[] | undefined) {
+  if (!agents || !projects?.length) return agents;
+  const names = new Map(projects.map((p) => [p.id, p.name]));
+  const named = <T extends { project: { id: string; name: string } | null }>(x: T): T =>
+    x.project && x.project.name === x.project.id && names.has(x.project.id) ? { ...x, project: { id: x.project.id, name: names.get(x.project.id)! } } : x;
+  return agents.map((a) => ({ ...a, grants: a.grants.map(named), decisions: a.decisions.map(named) }));
 }
 
 function Card({ children, className, ...rest }: { children: ReactNode; className?: string } & React.HTMLAttributes<HTMLElement>) {
@@ -460,7 +471,7 @@ function DecisionRow({ decision: d }: { decision: DelegateDecision }) {
     <li className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 px-3 py-2">
       <div className="min-w-0">
         <p className={cn(d.refused && "text-destructive")}>
-          {d.refused ? t("delegates.refusedWhat", { what }) : what}
+          {d.refused ? t("delegates.refusedWhat", { action: d.action ? actionWords(t, d.action) : "—" }) : what}
           {where && <span className="text-muted-foreground"> · {where}</span>}
         </p>
         {d.refused && d.reason && <p className="mt-0.5 text-xs text-muted-foreground">{t("delegates.refusedReason", { reason: d.reason })}</p>}

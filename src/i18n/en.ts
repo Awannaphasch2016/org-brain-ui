@@ -885,7 +885,7 @@ export const en = {
       design_restart: "Restarted the UI/UX design",
       other: "Decided ({action})",
     },
-    refusedWhat: "Refused: {what}",
+    refusedWhat: "Tried to {action}: refused",
     refusedReason: "Org Brain's reason: {reason}",
     form: {
       project: "Project",

@@ -887,7 +887,7 @@ export const th: Dictionary = {
       design_restart: "เริ่มการออกแบบ UI/UX ใหม่แล้ว",
       other: "ตัดสินแล้ว ({action})",
     },
-    refusedWhat: "ถูกปฏิเสธ: {what}",
+    refusedWhat: "พยายาม{action} แต่ถูกปฏิเสธ",
     refusedReason: "เหตุผลจาก Org Brain: {reason}",
     form: {
       project: "โครงการ",
