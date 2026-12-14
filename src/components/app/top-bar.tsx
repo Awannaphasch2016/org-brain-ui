@@ -38,6 +38,8 @@ export function TopBar() {
     { href: "/delegate-agents", label: t("nav.delegates"), Icon: Bot, active: pathname.startsWith("/delegate-agents"), count: 0 },
     // Organization admins only: the cost dashboard shows each person's spend.
     ...(session.capabilities.includes("org.manage") ? [{ href: "/costs", label: t("nav.costs"), Icon: ChartColumn, active: pathname.startsWith("/costs"), count: 0 }] : []),
+    // Every signed-in person (owner, 15 Dec 2026): who in Org Brain's own team of AI workers is doing what.
+    { href: "/platform-agents", label: t("nav.platformAgents"), Icon: Bot, active: pathname.startsWith("/platform-agents"), count: 0 },
   ];
   const locales: { id: Locale; label: string }[] = [
     { id: "en", label: "English" },
@@ -98,7 +100,7 @@ export function TopBar() {
         ))}
       </nav>
       <div className="ml-auto flex items-center gap-1 md:gap-2">
-        {services.adapter === "mock" && !(pathname.startsWith("/costs") && services.live?.includes("costs")) && (
+        {services.adapter === "mock" && !(pathname.startsWith("/costs") && services.live?.includes("costs")) && !(pathname.startsWith("/platform-agents") && services.live?.includes("platformAgents")) && (
           <Tooltip>
             <TooltipTrigger asChild>
               <span

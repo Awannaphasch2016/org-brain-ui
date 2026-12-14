@@ -988,6 +988,10 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       list: async () => ((await projectList()).waitingOnYou ?? []).map(toAttention),
       subscribe: poll,
     },
+    platformAgents: {
+      // GET /web/platform-agents (web-api.md §10): no organization, the agents work on Org Brain itself.
+      get: () => call("GET", "/web/platform-agents"),
+    },
     costs: {
       get: (orgId, range) => {
         const query = new URLSearchParams();

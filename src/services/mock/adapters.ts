@@ -6,6 +6,7 @@
  * notifications) are SIMULATED and say so in user-facing text.
  */
 import { mockCostReport } from "./costs";
+import { mockPlatformAgents } from "./platform-agents";
 import {
   STAGE_KEYS,
   type AgentRun,
@@ -1170,6 +1171,9 @@ export function createMockServices(): WeWebPlusServices {
       },
     },
 
+    platformAgents: {
+      get: () => latency(mockPlatformAgents(), 150),
+    },
     costs: {
       async get(orgId, range) {
         const db = getDb();

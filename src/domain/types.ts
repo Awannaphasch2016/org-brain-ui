@@ -1016,4 +1016,35 @@ export interface DelegateGrantInput {
 /** A key is returned once, when the agent is registered or a new key is issued, and never again. */
 export interface DelegateKey {
   key: string;
+
+/**
+ * Platform agents: the named AI workers that build and run Org Brain itself
+ * (org-brain GLOSSARY.md). Not the delegate agents an organization registers.
+ * From `GET /web/platform-agents` (web-api.md §10).
+ */
+export type PlatformAgentState = "working" | "idle" | "silent" | "no_session";
+
+export interface PlatformAgent {
+  name: string;
+  role: string | null;
+  state: PlatformAgentState;
+  /** The task it has claimed; null unless `state` is "working". */
+  task: { id: string; title: string; url: string | null; since: ISODateString } | null;
+  /** Its latest progress note on that task. */
+  note: { text: string; at: ISODateString } | null;
+  lastFinished: { title: string; at: ISODateString } | null;
+  /** Since when it has had nothing claimed (idle) or has been gone (silent, no_session). */
+  since: ISODateString | null;
+  /** Tasks waiting in its queue, and tasks it put on hold. */
+  waiting: number;
+  onHold: number;
+}
+
+export interface PlatformAgentsReport {
+  updatedAt: ISODateString;
+  agents: PlatformAgent[];
+  /** Tasks on hold that wait for the owner. */
+  needsYou: { id: string; title: string; url: string | null; agent: string; since: ISODateString | null; reason: string }[];
+  /** Tasks in a queue that no session has taken. */
+  unclaimed: { count: number; oldestAt: ISODateString | null };
 }
