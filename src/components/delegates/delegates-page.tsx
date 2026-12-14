@@ -43,10 +43,12 @@ const REFRESH_MS = 30_000;
 /** Org Brain's refusal, shown as returned (#129); the generic wording only when it sent none. */
 function refusalOf(t: TFunction, error: unknown) {
   if (!isServiceError(error) || error.code === "unavailable") return errorMessage(t, error);
-  // Org Brain's delegate routes answer `{ error: { code, reason } }`, the reason a sentence (#129).
+  // Org Brain's delegate routes answer `{ error: { code, message, reason? } }`: show `message` (#129).
+  // Only when it sent none does the message hold the bare HTTP status text; then a sentence reason, if any.
+  const bare = !error.message || /^(Bad Request|Unauthorized|Forbidden|Not Found|Conflict|Unprocessable Content|Unprocessable Entity)$/i.test(error.message);
   const reason = error.details?.reason;
-  if (reason && /\s/.test(reason)) return reason;
-  return error.message || errorMessage(t, error);
+  if (bare && reason && /\s/.test(reason)) return reason;
+  return bare ? errorMessage(t, error) : error.message;
 }
 
 /**
