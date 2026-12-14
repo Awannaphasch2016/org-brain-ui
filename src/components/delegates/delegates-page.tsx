@@ -2,7 +2,7 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Bot, Check, Copy, KeyRound, Loader2, Plus, ShieldOff, TriangleAlert } from "lucide-react";
+import { Bot, Check, ClipboardCheck, KeyRound, Loader2, Plus, TriangleAlert, X } from "lucide-react";
 import {
   DELEGATE_ACTIONS,
   STAGE_KEYS,
@@ -233,7 +233,7 @@ function KeyPanel({ agentName, secret, onClosed }: { agentName: string; secret: 
               }
             }}
           >
-            {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+            {copied ? <Check aria-hidden /> : <ClipboardCheck aria-hidden />}
             {copied ? t("delegates.copied") : t("delegates.copy")}
           </Button>
         </div>
@@ -311,7 +311,7 @@ function AgentCard({ agent, own, onChanged, onKey }: { agent: DelegateAgent; own
                 })
               }
             >
-              <ShieldOff aria-hidden />
+              <X aria-hidden />
               {t("delegates.disable")}
             </Button>
           </div>
