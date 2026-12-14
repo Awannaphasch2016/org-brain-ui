@@ -36,6 +36,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
+import { everyWhileVisible } from "@/lib/visible-interval";
 
 /** How often the page reads the agents again, so a delegate agent's new decisions appear (#129). */
 const REFRESH_MS = 30_000;
@@ -65,10 +66,7 @@ export function DelegatesPage() {
   const { data: rawAgents, error, loading, reload } = useLive(
     () => services.delegates.list(),
     [],
-    (onChange) => {
-      const timer = setInterval(onChange, REFRESH_MS);
-      return () => clearInterval(timer);
-    },
+    (onChange) => everyWhileVisible(onChange, REFRESH_MS),
   );
   // Org Brain may name a project by id only; the person's project list gives its name.
   const { data: projects } = useLive(() => services.projects.list().catch(() => []), []);
