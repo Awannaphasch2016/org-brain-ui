@@ -24,6 +24,10 @@ import type {
   CreateProjectInput,
   SetupConnections,
   CurrentSession,
+  DelegateAgent,
+  DelegateGrant,
+  DelegateGrantInput,
+  DelegateKey,
   DeliverableStructure,
   DocumentContent,
   DocumentId,
@@ -276,6 +280,24 @@ export interface CostService {
   infra?(organizationId: OrganizationId, range?: CostRange): Promise<InfraCostReport>;
 }
 
+/**
+ * Delegate agents (#129): AI agents a person registered and gave some of their own
+ * gate decisions to. Every member manages their own; `list` returns only the
+ * caller's, or every member's for an admin. Refusals (403 and others) arrive as
+ * ServiceError with Org Brain's message, which the page shows as returned.
+ */
+export interface DelegateAgentService {
+  list(): Promise<DelegateAgent[]>;
+  /** The key is returned here once and never again. */
+  register(name: string): Promise<{ agent: DelegateAgent; key: string }>;
+  /** A new key for the agent, returned once. */
+  newKey(agentId: string): Promise<DelegateKey>;
+  grant(agentId: string, input: DelegateGrantInput): Promise<DelegateGrant>;
+  revoke(grantId: string): Promise<void>;
+  /** Permanent: the agent can decide nothing more and its keys stop working. */
+  disable(agentId: string): Promise<void>;
+}
+
 export interface SystemService {
   getConnectionState(): ConnectionState;
   subscribeConnection(listener: (state: ConnectionState) => void): Unsubscribe;
@@ -311,6 +333,7 @@ export interface WeWebPlusServices {
   handoff: HandoffService;
   attention: AttentionService;
   costs: CostService;
+  delegates: DelegateAgentService;
   system: SystemService;
   localization: LocalizationService;
 }

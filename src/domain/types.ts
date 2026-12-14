@@ -952,3 +952,68 @@ export interface InfraCostReport {
   /** Vercel projects named like this organization's apps that match no project. */
   unattributed: { vercelProjects: number };
 }
+
+// ---------------------------------------------------------------------------
+// Delegate agents (#129)
+// ---------------------------------------------------------------------------
+// A delegate agent is an AI agent a person registered and gave some of their own
+// gate decisions to, through a key and grants; its decisions count as that
+// person's (org-brain GLOSSARY.md). Every member may register their own; an
+// admin also sees every member's, and may disable them or take their grants back.
+
+/** What a grant lets a delegate agent do on a gate card. */
+export type DelegateAction = "approve" | "reject" | "revise" | "design.restart";
+export const DELEGATE_ACTIONS: readonly DelegateAction[] = ["approve", "reject", "revise", "design.restart"];
+
+export interface DelegateGrant {
+  id: string;
+  /** The one project the grant covers; null with `newProjects`. */
+  project: { id: ProjectId; name: string } | null;
+  /** Covers every project started after the grant was given. */
+  newProjects: boolean;
+  /** The steps covered; empty means every step. Org Brain step ids the web does not know are kept as given. */
+  steps: (StageKey | string)[];
+  actions: (DelegateAction | string)[];
+  expiresAt: ISODateString | null;
+  createdAt?: ISODateString;
+  /** Set once the grant was taken back. */
+  revokedAt?: ISODateString | null;
+}
+
+/** One of an agent's latest decisions, or a decision Org Brain refused. */
+export interface DelegateDecision {
+  id: string;
+  at: ISODateString;
+  project: { id: ProjectId; name: string } | null;
+  step: StageKey | string | null;
+  action: DelegateAction | string | null;
+  refused: boolean;
+  /** Org Brain's reason for a refusal, shown as returned. */
+  reason?: string;
+}
+
+export interface DelegateAgent {
+  id: string;
+  name: string;
+  /** Who registered it; the person its decisions count as. */
+  owner: { id: UserId; name: string } | null;
+  disabled: boolean;
+  createdAt?: ISODateString;
+  grants: DelegateGrant[];
+  /** The latest decisions and refusals, newest first (Org Brain sends up to 20). */
+  decisions: DelegateDecision[];
+}
+
+export interface DelegateGrantInput {
+  /** A project id, or "new" for every project started from now on. */
+  project: ProjectId | "new";
+  /** Empty for every step. */
+  steps: StageKey[];
+  actions: DelegateAction[];
+  expiresAt: ISODateString;
+}
+
+/** A key is returned once, when the agent is registered or a new key is issued, and never again. */
+export interface DelegateKey {
+  key: string;
+}

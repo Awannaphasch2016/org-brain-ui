@@ -2,7 +2,7 @@
  * MOCK ONLY — entry point for the simulated backend.
  */
 import type { WeWebPlusServices } from "../contracts";
-import { createMockServices, failNextCreate, setProjectCreate, setSetupConnection, simulateOutage } from "./adapters";
+import { createMockServices, delegateDecision, failNextCreate, setProjectCreate, setSetupConnection, simulateOutage } from "./adapters";
 import { getDb, registerSeed, resetDb } from "./db";
 import { blockNextRecording, openDefectsOnNextTesting, failNextRevisionDelivery, skipNextIndependentReview, failNextChecks, failNextFinalization, forceRunState, raceNextDecision, replaceCard, simulateFailure, startEngine } from "./engine";
 import { createSeed } from "./seed";
@@ -34,6 +34,7 @@ export function initMockBackend(): WeWebPlusServices {
       //   __wewebplus.setProjectCreate(false)      the current user's role may not start projects (D7); reload to see it
       //   __wewebplus.setSetupConnection(kind, ok)  setup's connection check: "slack", "github" or "knowledge" connected (true) or failed (SU-02)
       //   __wewebplus.failNextCreate()             the next setup Create fails once, with nothing made (SU-12)
+      //   __wewebplus.delegateDecision(agentId, refusal?)  the delegate agent records a decision (or a refusal with that reason) (#129)
       //   __wewebplus.services                     the mock service adapters (test scripting)
       (window as unknown as { __wewebplus: unknown }).__wewebplus = {
         reset: resetDb,
@@ -53,6 +54,7 @@ export function initMockBackend(): WeWebPlusServices {
         setProjectCreate,
         setSetupConnection,
         failNextCreate,
+        delegateDecision,
         services,
       };
     }

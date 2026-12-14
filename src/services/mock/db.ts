@@ -10,6 +10,7 @@ import {
   type AgentRun,
   type Capability,
   type CodeFile,
+  type DelegateAgent,
   type ConversationEvent,
   type DocumentContent,
   type GitHubRepository,
@@ -139,6 +140,8 @@ export interface MockDb {
   runs: Record<string, MockRun>;
   /** Decision idempotency keys (D8): the result recorded for each key, returned again on a repeat. */
   decisionKeys: Record<string, { reviewId: string; result: Review }>;
+  /** Delegate agents (#129). Absent in older stored data: seeded on first read. Keys are never stored, as in Org Brain. */
+  delegates?: DelegateAgent[];
   seq: number;
 }
 

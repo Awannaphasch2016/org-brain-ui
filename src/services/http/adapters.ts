@@ -55,6 +55,7 @@ import {
   type WireProjectList,
   type WireProjectView,
 } from "./web-mapping";
+import { grantBody, keyOf, toDelegateAgent, toDelegateAgents, toDelegateGrant } from "./delegate-mapping";
 
 /** A person a setup may add to its team (web-api.md §6). */
 type WireCandidate = { userId: string; name: string; role: string | null };
@@ -1018,6 +1019,25 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
             name: o.name,
           })),
         };
+      },
+    },
+    // Delegate agents (#129): every call with the Clerk token and ?org= (delegate-mapping.ts).
+    delegates: {
+      list: async () => toDelegateAgents(await call("GET", await withOrg("/web/agents"))),
+      register: async (name) => {
+        const made = await call<{ agent?: unknown; key?: unknown }>("POST", await withOrg("/web/agents"), { name });
+        return { agent: toDelegateAgent(made.agent ?? made), key: keyOf(made) };
+      },
+      newKey: async (agentId) => ({ key: keyOf(await call("POST", await withOrg(`/web/agents/${enc(agentId)}/keys`), {})) }),
+      grant: async (agentId, input) => {
+        const made = await call<{ grant?: unknown }>("POST", await withOrg(`/web/agents/${enc(agentId)}/grants`), grantBody(input));
+        return toDelegateGrant(made?.grant ?? made);
+      },
+      revoke: async (grantId) => {
+        await call("POST", await withOrg(`/web/agent-grants/${enc(grantId)}/revoke`), {});
+      },
+      disable: async (agentId) => {
+        await call("POST", await withOrg(`/web/agents/${enc(agentId)}/disable`), {});
       },
     },
     system: {

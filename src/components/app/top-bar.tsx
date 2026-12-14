@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignOutButton, useUser } from "@clerk/nextjs";
-import { Check, ChartColumn, FlaskConical, Globe, Home, Inbox, LogOut, Menu } from "lucide-react";
+import { Bot, Check, ChartColumn, FlaskConical, Globe, Home, Inbox, LogOut, Menu } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
@@ -34,6 +34,8 @@ export function TopBar() {
   const links = [
     { href: "/", label: t("nav.home"), Icon: Home, active: pathname === "/" },
     { href: "/waiting", label: t("nav.waiting"), Icon: Inbox, active: pathname.startsWith("/waiting"), count: pending },
+    // Every member may register their own delegate agents (#129).
+    { href: "/delegate-agents", label: t("nav.delegates"), Icon: Bot, active: pathname.startsWith("/delegate-agents"), count: 0 },
     // Organization admins only: the cost dashboard shows each person's spend.
     ...(session.capabilities.includes("org.manage") ? [{ href: "/costs", label: t("nav.costs"), Icon: ChartColumn, active: pathname.startsWith("/costs"), count: 0 }] : []),
   ];

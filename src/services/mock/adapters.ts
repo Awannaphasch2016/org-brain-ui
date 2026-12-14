@@ -14,6 +14,8 @@ import {
   type CodeTreeNode,
   type ConnectionState,
   type ConversationEvent,
+  type DelegateAgent,
+  type DelegateGrant,
   type DeliverableFolder,
   type DocumentContent,
   type DocumentSummary,
@@ -124,6 +126,76 @@ function requireOrgAdmin(db: MockDb, orgId: string) {
   guardOnline();
   if (orgId !== db.organization.id) throw new ServiceError("not_found", "Organization not found");
   if (!orgCapabilities(db).includes("org.manage")) throw new ServiceError("permission", "Only organization admins can do this");
+}
+
+// ---------------------------------------------------------------------------
+// Delegate agents (#129): the same rules as Org Brain. Every member manages their
+// own; an admin also sees every member's and may disable them or take grants back.
+// ---------------------------------------------------------------------------
+
+const newDelegateKey = () =>
+  `obd_${Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+
+/** The stored delegate agents; the first read seeds one belonging to another member, for the admin view. */
+function delegates(db: MockDb): DelegateAgent[] {
+  if (!db.delegates) {
+    const other = db.users.find((u) => u.id !== me(db));
+    const firstProject = Object.values(db.projects)[0];
+    const day = 86_400_000;
+    db.delegates = other
+      ? [
+          {
+            id: "dag_seed",
+            name: "Review helper",
+            owner: { id: other.id, name: other.name },
+            disabled: false,
+            createdAt: new Date(Date.now() - 3 * day).toISOString(),
+            grants: firstProject
+              ? [
+                  {
+                    id: "dgr_seed",
+                    project: { id: firstProject.id, name: firstProject.name },
+                    newProjects: false,
+                    steps: ["srs", "arc"],
+                    actions: ["approve", "revise"],
+                    expiresAt: new Date(Date.now() + 14 * day).toISOString(),
+                    createdAt: new Date(Date.now() - 3 * day).toISOString(),
+                    revokedAt: null,
+                  },
+                ]
+              : [],
+            decisions: [],
+          },
+        ]
+      : [];
+  }
+  return db.delegates;
+}
+
+function delegate(db: MockDb, agentId: string): DelegateAgent {
+  const agent = delegates(db).find((a) => a.id === agentId);
+  const admin = orgCapabilities(db).includes("org.manage");
+  if (!agent || (!admin && agent.owner?.id !== me(db))) throw new ServiceError("not_found", "Delegate agent not found");
+  return agent;
+}
+
+/** Mock test helper: the agent records a decision on the first project (or a refusal with Org Brain's reason). */
+export function delegateDecision(agentId: string, refusal?: string) {
+  const db = getDb();
+  const agent = delegates(db).find((a) => a.id === agentId);
+  if (!agent) return;
+  const p = Object.values(db.projects)[0];
+  agent.decisions.unshift({
+    id: nextId("ddc"),
+    at: nowIso(),
+    project: p ? { id: p.id, name: p.name } : null,
+    step: p?.currentStage ?? "arc",
+    action: "approve",
+    refused: !!refusal,
+    ...(refusal && { reason: refusal }),
+  });
+  agent.decisions = agent.decisions.slice(0, 20);
+  flush();
 }
 
 const TERMINAL = new Set(["completed", "cancelled", "rejected"]);
@@ -1104,6 +1176,81 @@ export function createMockServices(): WeWebPlusServices {
         // Same rule as Org Brain: only an admin of this organization, and only its own runs.
         requireOrgAdmin(db, orgId);
         return latency(mockCostReport(db, range?.since, new Date()), 200);
+      },
+    },
+    delegates: {
+      async list() {
+        guardOnline();
+        const db = getDb();
+        const admin = orgCapabilities(db).includes("org.manage");
+        return latency(clone(delegates(db).filter((a) => admin || a.owner?.id === me(db))), 150);
+      },
+      async register(name) {
+        guardOnline();
+        const db = getDb();
+        if (!name.trim()) throw new ServiceError("validation", "Give the delegate agent a name", { fieldErrors: { name: "required" } });
+        const user = db.users.find((u) => u.id === me(db))!;
+        const agent: DelegateAgent = {
+          id: nextId("dag"),
+          name: name.trim(),
+          owner: { id: user.id, name: user.name },
+          disabled: false,
+          createdAt: nowIso(),
+          grants: [],
+          decisions: [],
+        };
+        delegates(db).push(agent);
+        flush();
+        return latency({ agent: clone(agent), key: newDelegateKey() }, 200);
+      },
+      async newKey(agentId) {
+        guardOnline();
+        const db = getDb();
+        const agent = delegate(db, agentId);
+        if (agent.owner?.id !== me(db)) throw new ServiceError("permission", "Only the person who registered this delegate agent can issue its keys");
+        if (agent.disabled) throw new ServiceError("conflict", "This delegate agent is disabled");
+        return latency({ key: newDelegateKey() }, 200);
+      },
+      async grant(agentId, input) {
+        guardOnline();
+        const db = getDb();
+        const agent = delegate(db, agentId);
+        if (agent.owner?.id !== me(db)) throw new ServiceError("permission", "You can only give grants to a delegate agent you registered");
+        if (agent.disabled) throw new ServiceError("conflict", "This delegate agent is disabled");
+        if (!input.actions.length) throw new ServiceError("validation", "Choose at least one decision", { fieldErrors: { actions: "required" } });
+        if (!(new Date(input.expiresAt).getTime() > Date.now())) throw new ServiceError("validation", "The expiry must be in the future", { fieldErrors: { expiresAt: "past" } });
+        const p = input.project === "new" ? null : project(db, input.project);
+        const grant: DelegateGrant = {
+          id: nextId("dgr"),
+          project: p ? { id: p.id, name: p.name } : null,
+          newProjects: input.project === "new",
+          steps: [...input.steps],
+          actions: [...input.actions],
+          expiresAt: input.expiresAt,
+          createdAt: nowIso(),
+          revokedAt: null,
+        };
+        agent.grants.push(grant);
+        flush();
+        return latency(clone(grant), 200);
+      },
+      async revoke(grantId) {
+        guardOnline();
+        const db = getDb();
+        const agent = delegates(db).find((a) => a.grants.some((g) => g.id === grantId));
+        const grant = agent && delegate(db, agent.id).grants.find((g) => g.id === grantId);
+        if (!grant) throw new ServiceError("not_found", "Grant not found");
+        grant.revokedAt ??= nowIso();
+        flush();
+        await latency(undefined, 150);
+      },
+      async disable(agentId) {
+        guardOnline();
+        const db = getDb();
+        const agent = delegate(db, agentId);
+        agent.disabled = true;
+        flush();
+        await latency(undefined, 150);
       },
     },
     system: {
