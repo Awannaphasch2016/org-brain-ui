@@ -42,7 +42,11 @@ const REFRESH_MS = 30_000;
 
 /** Org Brain's refusal, shown as returned (#129); the generic wording only when it sent none. */
 function refusalOf(t: TFunction, error: unknown) {
-  return isServiceError(error) && error.message && error.code !== "unavailable" ? error.message : errorMessage(t, error);
+  if (!isServiceError(error) || error.code === "unavailable") return errorMessage(t, error);
+  // Org Brain's delegate routes answer `{ error: { code, reason } }`, the reason a sentence (#129).
+  const reason = error.details?.reason;
+  if (reason && /\s/.test(reason)) return reason;
+  return error.message || errorMessage(t, error);
 }
 
 /**

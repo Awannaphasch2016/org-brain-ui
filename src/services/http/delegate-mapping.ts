@@ -58,16 +58,27 @@ function stepsOf(o: Obj): (StageKey | string)[] {
   return list.includes("*") ? [] : list.map(webStep);
 }
 
+/** Org Brain returns a grant's actions as permission names (`phase.approve`); the web keeps the short ones. */
+const ACTION: Record<string, string> = {
+  "phase.approve": "approve",
+  "phase.reject": "reject",
+  "phase.request_revision": "revise",
+  request_revision: "revise",
+};
+const actionOf = (a: string) => ACTION[a] ?? a;
+
 export function toDelegateGrant(raw: unknown): DelegateGrant {
   const o = isObj(raw) ? raw : {};
   const project = projectOf(o);
   const actions = pick(o, "actions");
+  const covers = str(pick(o, "covers", "scope"));
   return {
     id: str(pick(o, "id", "grantId")) ?? "",
     project,
-    newProjects: pick(o, "newProjects") === true || (!project && pick(o, "scope") === "new_projects"),
+    // `covers: "new-projects"` with `project: null` (Org Brain's GET /web/agents, #129).
+    newProjects: pick(o, "newProjects") === true || (!project && (covers === "new-projects" || covers === "new_projects")),
     steps: stepsOf(o),
-    actions: Array.isArray(actions) ? actions.map(str).filter((x): x is string => !!x) : [],
+    actions: Array.isArray(actions) ? [...new Set(actions.map(str).filter((x): x is string => !!x).map(actionOf))] : [],
     expiresAt: str(pick(o, "expiresAt", "expires_at")) ?? null,
     createdAt: str(pick(o, "createdAt", "created_at")),
     revokedAt: str(pick(o, "revokedAt", "revoked_at")) ?? null,
@@ -86,7 +97,7 @@ export function toDelegateDecision(raw: unknown, index: number): DelegateDecisio
     at: str(pick(o, "at", "createdAt", "decidedAt", "created_at")) ?? new Date(0).toISOString(),
     project: projectOf(o),
     step: step ? webStep(step) : null,
-    action: str(pick(o, "action")) ?? null,
+    action: ((a) => (a ? actionOf(a) : null))(str(pick(o, "action"))),
     refused,
     reason: isObj(reason) ? str(pick(reason, "message", "reason")) : str(reason),
   };
@@ -95,7 +106,8 @@ export function toDelegateDecision(raw: unknown, index: number): DelegateDecisio
 export function toDelegateAgent(raw: unknown): DelegateAgent {
   const o = isObj(raw) ? raw : {};
   const owner = pick(o, "owner", "principal", "user");
-  const ownerId = isObj(owner) ? str(pick(owner, "id", "userId")) : (str(owner) ?? str(pick(o, "ownerId", "principalUserId", "userId")));
+  // `owner: { id, name }` (org-brain #567); before it, only `createdBy` (an id).
+  const ownerId = isObj(owner) ? str(pick(owner, "id", "userId")) : (str(owner) ?? str(pick(o, "ownerId", "createdBy", "principalUserId", "userId")));
   const ownerName = (isObj(owner) ? str(pick(owner, "name", "displayName")) : undefined) ?? str(pick(o, "ownerName", "principalName"));
   const status = str(pick(o, "status", "state"))?.toLowerCase();
   const grants = pick(o, "grants");
