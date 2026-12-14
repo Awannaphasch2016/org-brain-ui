@@ -450,3 +450,32 @@ With the http adapter (Vercel production builds since #100, or `NEXT_PUBLIC_WEWE
 **Organizations.** Someone in two or more organizations chooses one in the account menu (Figma board 32). It is kept in this browser (`wewebplus.org`) and sent as `?org=`. The ISO run uses the one whose Slack, GitHub and Knowledge connections pass (Org Brain, #95: `WeWebPlus`).
 
 **Trying it locally.** `node scripts/dev/fake-org-brain.cjs` plays one run, TOR → Closure, on port 4010. Start the app with `NEXT_PUBLIC_WEWEBPLUS_ADAPTER=http WEWEBPLUS_API_ORIGIN=http://localhost:4010`. With `scripts/dev/local-auth-bypass.py`, also replace the `auth` import in `src/app/stream/projects/[id]/route.ts` with a stub that returns a token, and give the page a loaded `window.Clerk` (the adapter waits for it).
+
+## 10. Platform agents: `GET /web/platform-agents` (org-brain #565)
+
+For the Platform agents page (`/platform-agents`, Figma screens 33, 33b, 33c). A **platform agent** is a named AI worker that builds and runs Org Brain itself (org-brain `GLOSSARY.md`); it is not a delegate agent (`/web/agents`) and not a phase agent. Read-only, and for every signed-in person with an Org Brain user record (owner, 15 Dec 2026). No `?org=`: platform agents work on Org Brain, not on one organization's projects.
+
+```ts
+{
+  updatedAt: string;
+  agents: {
+    name: string;
+    role: string | null;
+    state: "working" | "idle" | "silent" | "no_session";
+    task: { id: string; title: string; url: string | null; since: string } | null; // only when working
+    note: { text: string; at: string } | null;                                     // its latest progress note
+    lastFinished: { title: string; at: string } | null;
+    since: string | null;       // idle: since when nothing is claimed; silent, no_session: last heard from
+    waiting: number;            // tasks in its queue
+    onHold: number;             // tasks it put on hold
+  }[];
+  needsYou: { id: string; title: string; url: string | null; agent: string; since: string | null; reason: string }[];
+  unclaimed: { count: number; oldestAt: string | null };
+}
+```
+
+- `silent`: the agent has a session that sent no heartbeat for two minutes. Its claimed task is withheld, because a claim says nothing while its agent does not answer.
+- `needsYou`: tasks an agent put on hold and marked as waiting for the owner. The banner is absent when the list is empty.
+- `403 not_invited` for a signed-in person with no Org Brain user record; `503 unavailable` when the agent bus is not connected.
+
+The page reloads every 30 seconds. With the mock adapter it shows sample agents; `NEXT_PUBLIC_WEWEBPLUS_HTTP_SERVICES=platformAgents` serves this one service from Org Brain, as `costs` does.
