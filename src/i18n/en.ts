@@ -629,6 +629,24 @@ export const en = {
     created: "{name} created",
     check_private: "Private",
   },
+  gate: {
+    signedInAs: "Signed in as",
+    signOut: "Sign out",
+    signInAgain: "Sign in again",
+    tryAgain: "Try again",
+    no_access: {
+      title: "You don't have access to this workspace",
+      body: "You're signed in, but no organization in Org Brain has invited this account yet. Ask an organization admin for an invitation link, or sign out and use another account.",
+    },
+    signed_out: {
+      title: "Your sign-in has expired",
+      body: "Org Brain did not accept your sign-in. Sign in again to continue where you were.",
+    },
+    unreachable: {
+      title: "Org Brain can't be reached right now",
+      body: "Nothing was lost. Check your connection and try again in a moment.",
+    },
+  },
   connection: {
     title: "Connection lost",
     body: "WeWebPlus can't reach the server. The app will restore automatically when the connection returns.",
