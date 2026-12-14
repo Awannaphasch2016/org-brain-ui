@@ -33,6 +33,14 @@ import { cn } from "@/lib/utils";
 import { ReferenceList } from "./reference-chip";
 import type { ConversationData } from "./conversation-panel";
 
+/**
+ * While a card waits on the step, Org Brain still takes an answer that is exactly one of
+ * the question's options (#125, org-brain #578): a single choice with no note and no files.
+ */
+export function answerableWhileCardWaits(q: Question): boolean {
+  return q.type === "single_choice" && (q.options?.length ?? 0) > 0;
+}
+
 export function QuestionGroup({ ids, data, title }: { ids: string[]; data: ConversationData; title?: string }) {
   const { t } = useI18n();
   const questions = ids.map((id) => data.questions[id]).filter(Boolean);
@@ -88,7 +96,9 @@ export function QuestionCard({ question: q, nested, cardWaits }: { question: Que
   // A question with nobody named (agent questions on real data, #111) is anyone's to answer who may answer.
   const assigned = q.assigneeIds.length === 0 || q.assigneeIds.includes(session.user.id);
   const mayAnswer = can("question.answer") && assigned && !ws.historical;
-  const canAnswer = mayAnswer && !cardWaits;
+  // While a card waits, only a bare option goes through (#125).
+  const optionOnly = Boolean(cardWaits) && answerableWhileCardWaits(q);
+  const canAnswer = mayAnswer && (!cardWaits || optionOnly);
   const [editing, setEditing] = useState(q.status === "open");
   const [value, setValue] = useState<AnswerValue | undefined>(q.answer?.value);
   const [note, setNote] = useState(noteOf(q.answer?.value));
@@ -154,12 +164,12 @@ export function QuestionCard({ question: q, nested, cardWaits }: { question: Que
   };
 
   const submit = async () => {
-    const v = value ? withNote(value, note) : undefined;
+    const v = value ? withNote(value, optionOnly ? "" : note) : undefined;
     if (!v || (v.type === "free_text" && !v.text.trim())) return setError(q.type === "free_text" ? t("question.errorRequired") : t("question.errorChoose"));
     if (v.type === "multi_choice" && v.optionIds.length === 0) return setError(t("question.errorChooseMany"));
     setSubmitting(true);
     try {
-      await services.questions.submitAnswer(q.id, { value: v, attachmentIds: attachments });
+      await services.questions.submitAnswer(q.id, { value: v, attachmentIds: optionOnly ? [] : attachments });
       dirty.current = false;
       setEditing(false);
     } catch (e) {
@@ -232,6 +242,12 @@ export function QuestionCard({ question: q, nested, cardWaits }: { question: Que
               {t("question.canAnswer")}
             </p>
           )}
+          {optionOnly && (
+            <p role="status" className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning-soft px-3 py-2 text-sm">
+              <Lock className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+              {t("question.optionsOnlyWhileCard")}
+            </p>
+          )}
           {q.recommended && (
             <div className="flex items-center justify-between gap-3 rounded-md border border-primary/15 bg-info-soft px-3 py-2">
               <p className="min-w-0 text-xs text-accent-foreground">
@@ -244,7 +260,7 @@ export function QuestionCard({ question: q, nested, cardWaits }: { question: Que
             </div>
           )}
           <AnswerInput q={q} value={value} onChange={change} uid={uid} invalid={Boolean(error)} />
-          {q.type !== "free_text" && (
+          {q.type !== "free_text" && !optionOnly && (
             <div>
               <Label htmlFor={`${uid}-note`} className="mb-1 text-xs text-muted-foreground">
                 {t("question.note")}
@@ -261,7 +277,7 @@ export function QuestionCard({ question: q, nested, cardWaits }: { question: Que
               />
             </div>
           )}
-          {q.allowAttachments && (
+          {q.allowAttachments && !optionOnly && (
             <div>
               <input ref={fileRef} type="file" multiple className="sr-only" id={`${uid}-files`} onChange={(e) => onFiles(e.target.files)} />
               <Button type="button" variant="outline" size="sm" onClick={() => fileRef.current?.click()} disabled={uploading}>
@@ -270,7 +286,7 @@ export function QuestionCard({ question: q, nested, cardWaits }: { question: Que
               </Button>
             </div>
           )}
-          <AttachmentList ids={attachments} nodeById={nodeById} onRemove={(id) => { dirty.current = true; setAttachments((a) => a.filter((x) => x !== id)); }} />
+          {!optionOnly && <AttachmentList ids={attachments} nodeById={nodeById} onRemove={(id) => { dirty.current = true; setAttachments((a) => a.filter((x) => x !== id)); }} />}
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

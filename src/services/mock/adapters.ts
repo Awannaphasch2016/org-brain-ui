@@ -773,6 +773,9 @@ export function createMockServices(): WeWebPlusServices {
         if (v.type === "single_choice" && !q.options?.some((o) => o.id === v.optionId)) throw new ServiceError("validation", "Choose an option", { fieldErrors: { answer: "required" } });
         if (v.type === "multi_choice" && !v.optionIds.length) throw new ServiceError("validation", "Choose at least one option", { fieldErrors: { answer: "min_one" } });
         for (const a of input.attachmentIds) if (!db.inputs[a]) throw new ServiceError("validation", "Attachment not found");
+        // As Org Brain (org-brain #578): while a card waits, only a bare option goes through.
+        if (cardWaiting(db, q.projectId) && !(v.type === "single_choice" && !v.note && input.attachmentIds.length === 0))
+          throw new ServiceError("conflict", "This step is waiting for a decision on its card", { reason: "reply_blocked_by_card" });
         q.answer = { value: v, attachmentIds: input.attachmentIds, answeredBy: me(db), answeredAt: nowIso() };
         q.status = "answered";
         q.updatedAt = nowIso();
