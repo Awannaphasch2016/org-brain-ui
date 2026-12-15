@@ -1002,6 +1002,10 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       list: async () => ((await projectList()).waitingOnYou ?? []).map(toAttention),
       subscribe: poll,
     },
+    // GET /web/spend (#142): no organization, it is the company's own spend. 403 unless a platform owner.
+    spend: {
+      get: () => call("GET", "/web/spend"),
+    },
     platformAgents: {
       // GET /web/platform-agents (web-api.md §10): no organization, the agents work on Org Brain itself.
       get: () => call("GET", "/web/platform-agents"),

@@ -39,7 +39,8 @@ export const JOB_ROLES = ["PM", "SA", "AE", "Dev"] as const;
 export type JobRole = (typeof JOB_ROLES)[number];
 
 /** Organization-level capabilities, computed by the backend. */
-export type OrganizationCapability = "project.create" | "org.manage";
+/** `spend.view`: a platform owner, who may see the company's vendor spend (#142). */
+export type OrganizationCapability = "project.create" | "org.manage" | "spend.view";
 
 export interface User {
   id: UserId;
@@ -1048,4 +1049,54 @@ export interface PlatformAgentsReport {
   needsYou: { id: string; title: string; url: string | null; agent: string; since: ISODateString | null; reason: string }[];
   /** Tasks in a queue that no session has taken. */
   unclaimed: { count: number; oldestAt: ISODateString | null };
+}
+
+// ---------------------------------------------------------------------------
+// Spend (#142): what the company pays each vendor. Platform owners only.
+// ---------------------------------------------------------------------------
+
+/** A day in the billing calendar, `YYYY-MM-DD`. */
+export type BillingDate = string;
+
+export interface SpendForecastBound {
+  amount: number;
+  /** The assumption behind it, e.g. "7-day average holds". */
+  rule: string;
+}
+
+export interface SpendVendorDay {
+  date: BillingDate;
+  total: number;
+  byService?: Record<string, number>;
+}
+
+export interface SpendVendor {
+  id: string;
+  name: string;
+  connected: boolean;
+  spent?: number;
+  /** 0 to 1. */
+  share?: number;
+  credit?: { included: number; usedUpOn: BillingDate | null } | null;
+  daily?: SpendVendorDay[];
+  estimated?: boolean;
+}
+
+/** From `GET /web/spend` (org-brain-ui #142). All amounts in US dollars. */
+export interface SpendReport {
+  updatedAt: ISODateString;
+  period: { start: BillingDate; end: BillingDate; today: BillingDate };
+  budget: number | null;
+  total: {
+    spent: number;
+    forecast: { low: SpendForecastBound; high: SpendForecastBound };
+    average10d: number;
+    yesterday: number;
+    /** The 10 days before yesterday, oldest first. */
+    previous10: { date: BillingDate; amount: number }[];
+  };
+  daily: { date: BillingDate; total: number; estimated: boolean }[];
+  vendors: SpendVendor[];
+  changes: { date: BillingDate; vendorId: string; text: string; amount: number | null }[];
+  sources: { vendorId: string; source: string; estimated: boolean }[];
 }

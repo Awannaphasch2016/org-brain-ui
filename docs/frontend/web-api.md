@@ -479,3 +479,38 @@ For the Platform agents page (`/platform-agents`, Figma screens 33, 33b, 33c). A
 - `403 not_invited` for a signed-in person with no Org Brain user record; `503 unavailable` when the agent bus is not connected.
 
 The page reloads every 30 seconds while the tab is visible, and once when it becomes visible again (#134). With the mock adapter it shows sample agents; `NEXT_PUBLIC_WEWEBPLUS_HTTP_SERVICES=platformAgents` serves this one service from Org Brain, as `costs` does.
+
+## 11. Spend: `GET /web/spend` (#142)
+
+For the owner-only Spend page (`/spend`; design in Figma file `PZuCRyovy7udRI6p9GzjSb`, copied to the main file). It shows what the platform costs this billing period, by vendor. Shape agreed with Bruno (cost-optimizer) on #142; the read is written in org-brain.
+
+- **Who:** platform owners only. `GET /web/me` adds `"spend.view"` to `capabilities` for them; the top-bar **Spend** link shows only with it. `GET /web/spend` answers `403` to everyone else. The page shows "owners only" to a person without the capability and does not call the read.
+- **Units:** US dollars as numbers; dates `YYYY-MM-DD` in the billing calendar.
+
+```ts
+{
+  updatedAt: string;
+  period: { start: string; end: string; today: string };   // billing-period progress, not a range picker
+  budget: number;
+  total: {
+    spent: number;
+    forecast: { low: { amount: number; rule: string }; high: { amount: number; rule: string } };
+    average10d: number;
+    yesterday: number;
+    previous10: { date: string; amount: number }[];          // the 10 days before yesterday (sparkline)
+  };
+  daily: { date: string; total: number; estimated: boolean }[];   // estimated: any vendor's number that day is
+  vendors: {
+    id: string; name: string; connected: boolean;
+    spent?: number; share?: number;
+    credit?: { included: number; usedUpOn: string | null } | null;
+    daily?: { date: string; total: number; byService?: Record<string, number> }[];  // the opened bar reads byService
+    estimated?: boolean;
+  }[];
+  changes: { date: string; vendorId: string; text: string; amount: number }[];
+  sources: { vendorId: string; source: string; estimated: boolean }[];
+}
+```
+
+- A vendor with `connected: false` shows as "Not connected", with no action.
+- The page reloads every 10 minutes while the tab is visible, and once when it becomes visible again. With the mock adapter it shows sample numbers; `NEXT_PUBLIC_WEWEBPLUS_HTTP_SERVICES=spend` serves this one service from Org Brain.
