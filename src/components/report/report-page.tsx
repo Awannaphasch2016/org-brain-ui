@@ -10,6 +10,10 @@ import { ErrorState, LoadingState } from "@/components/common/states";
 import { cn } from "@/lib/utils";
 import { everyWhileVisible } from "@/lib/visible-interval";
 
+/** "12 Dec 2026", as on Costs, Spend and Platform agents, whatever the browser's locale (#151). */
+const formatDate = (iso: string, locale: string) =>
+  new Intl.DateTimeFormat(locale === "th" ? "th-TH" : "en-GB", { dateStyle: "medium" }).format(new Date(iso));
+
 /** The page reloads itself this often. */
 const REFRESH_MS = 60_000;
 
@@ -30,7 +34,7 @@ const STATUS_STYLE: Record<string, { dot: string; text: string }> = {
  * Goal-first (owner, 15 Dec 2026; Figma DAH5IhsHvgvFHPNayzKgew, "R2 · Goal-first"). Platform owners only.
  */
 export function ReportPage() {
-  const { t, relativeTime } = useI18n();
+  const { t, relativeTime, locale } = useI18n();
   const services = useServices();
   const { data, error, loading, reload } = useLive(
     () => services.report.get(),
@@ -45,7 +49,7 @@ export function ReportPage() {
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight">{t("report.title")}</h1>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              {data ? t("report.period", { since: new Date(data.since).toLocaleDateString(), until: new Date(data.until).toLocaleDateString() }) : t("report.subtitle")}
+              {data ? t("report.period", { since: formatDate(data.since, locale), until: formatDate(data.until, locale) }) : t("report.subtitle")}
             </p>
           </div>
           {data ? (
