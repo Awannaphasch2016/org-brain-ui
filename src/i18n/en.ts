@@ -188,7 +188,7 @@ export const en = {
     busUnavailable: "The agent bus can't be read right now, so this list is unknown.",
     nothingNeedsYou: "Nothing waits for you.",
     waiting: "waiting since {time}",
-    open: "Open",
+    opensInNewTab: "(opens in a new tab)",
     goalsTitle: "Active goals · {n}",
     goalsSubtitle: "Progress read from GitHub {time}",
     goalsNone: "No goal reading yet.",
