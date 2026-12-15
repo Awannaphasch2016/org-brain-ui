@@ -514,3 +514,18 @@ For the owner-only Spend page (`/spend`; design in Figma file `PZuCRyovy7udRI6p9
 
 - A vendor with `connected: false` shows as "Not connected", with no action.
 - The page reloads every 10 minutes while the tab is visible, and once when it becomes visible again. With the mock adapter it shows sample numbers; `NEXT_PUBLIC_WEWEBPLUS_HTTP_SERVICES=spend` serves this one service from Org Brain.
+
+## 12. Report: `GET /web/report` (org-brain #569)
+
+For the owner-only Report page (`/report`; Figma screen 36, from the design "R2 · Goal-first" in file `DAH5IhsHvgvFHPNayzKgew`). It shows the owner's goals, what needs the owner, and where model spend went.
+
+- **Who:** platform owners only. `GET /web/me` adds `"report.read"` to `capabilities` for them, and the top-bar **Report** link shows only with it. Anyone else gets `403` from the read, and the page shows "You don't have access to this".
+- **Optional query:** `?since=&until=` (ISO times). Without them, Org Brain picks the period.
+
+The shape is `ReportView` in `src/domain/types.ts`:
+- `needsYou`: the Platform agents list (section 10), or `null` when the agent bus can't be read;
+- `platformAgents`: counts per state and the unclaimed queue, or `null`;
+- `goals`: `{ takenAt, active[], done[] }`, where each goal has `priority`, `deadline`, `closed`/`total` tasks, `status { kind, text }` and its `open` items;
+- `spend`: `totalUsd`, `calls`, `subagentUsd`, `subagentShare`, `byPhaseAgent[]` (own calls and subagents), `drivers[]` and `notCounted[]`.
+
+The page reloads every minute while the tab is visible. With the mock adapter it shows sample figures; `NEXT_PUBLIC_WEWEBPLUS_HTTP_SERVICES=report` serves this one service from Org Brain.

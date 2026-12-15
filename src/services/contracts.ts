@@ -15,6 +15,7 @@ import type {
   AttentionItem,
   PlatformAgentsReport,
   SpendReport,
+  ReportView,
   CodeFile,
   CodeTreeNode,
   CostRange,
@@ -310,6 +311,11 @@ export interface SpendService {
   get(): Promise<SpendReport>;
 }
 
+/** Read-only: the owner's Report page (platform owners only). */
+export interface ReportService {
+  get(range?: { since?: string; until?: string }): Promise<ReportView>;
+}
+
 export interface SystemService {
   getConnectionState(): ConnectionState;
   subscribeConnection(listener: (state: ConnectionState) => void): Unsubscribe;
@@ -326,7 +332,7 @@ export interface LocalizationService {
 export interface WeWebPlusServices {
   adapter: "mock" | "http";
   /** Services served by Org Brain while `adapter` is "mock" (see services/index.ts). */
-  live?: readonly ("costs" | "platformAgents" | "spend")[];
+  live?: readonly ("costs" | "platformAgents" | "spend" | "report")[];
   projects: ProjectService;
   setup: SetupService;
   membership: MembershipService;
@@ -348,6 +354,7 @@ export interface WeWebPlusServices {
   delegates: DelegateAgentService;
   platformAgents: PlatformAgentService;
   spend: SpendService;
+  report: ReportService;
   system: SystemService;
   localization: LocalizationService;
 }
