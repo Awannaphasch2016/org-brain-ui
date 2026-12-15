@@ -975,6 +975,9 @@ export const NEW_PROJECT_ACTIONS: readonly DelegateAction[] = ["project.create"]
 
 export interface DelegateGrant {
   id: string;
+  /** Owner, 2026-12-15: by default a delegate agent may do everything its owner may, on every project
+   * (Org Brain `covers: "all"`). Project, steps and actions then say nothing. */
+  everything?: boolean;
   /** The one project the grant covers; null with `newProjects`. */
   project: { id: ProjectId; name: string } | null;
   /** Covers every project started after the grant was given. */
@@ -1013,6 +1016,8 @@ export interface DelegateAgent {
 }
 
 export interface DelegateGrantInput {
+  /** Everything the person may do, on every project; project, steps and actions are then not sent. */
+  everything?: boolean;
   /** A project id, or "new" for every project started from now on. */
   project: ProjectId | "new";
   /** Empty for every step. */
