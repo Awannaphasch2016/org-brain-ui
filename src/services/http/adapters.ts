@@ -90,7 +90,7 @@ const STATUS_TO_CODE: Record<number, ServiceErrorCode> = {
 
 type ClerkGlobal = {
   loaded?: boolean;
-  session?: { getToken(): Promise<string | null> } | null;
+  session?: { getToken(options?: { skipCache?: boolean }): Promise<string | null> } | null;
 };
 const clerkOf = () => (window as unknown as { Clerk?: ClerkGlobal }).Clerk;
 
@@ -105,11 +105,26 @@ async function loadedClerk(): Promise<ClerkGlobal | undefined> {
   return clerkOf();
 }
 
-/** The signed-in user's Clerk session token, sent to Org Brain as `Authorization: Bearer`. */
-async function authorization(): Promise<Record<string, string>> {
+/**
+ * Straight after sign-in, Clerk can report itself loaded before the new session is active,
+ * so the first requests went without a token and got 401 (#147). App pages are signed-in
+ * only, so wait up to 3 s for the session.
+ */
+async function activeSession(clerk: ClerkGlobal | undefined) {
+  for (let waited = 0; waited < 3_000 && clerk && !clerk.session; waited += 100) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return clerk?.session ?? undefined;
+}
+
+/**
+ * The signed-in user's Clerk session token, sent to Org Brain as `Authorization: Bearer`.
+ * `fresh` skips Clerk's token cache, for the one retry after a 401.
+ */
+async function authorization(fresh = false): Promise<Record<string, string>> {
   if (typeof window === "undefined") return {};
-  const clerk = await loadedClerk();
-  const token = await clerk?.session?.getToken().catch(() => null);
+  const session = await activeSession(await loadedClerk());
+  const token = await session?.getToken(fresh ? { skipCache: true } : undefined).catch(() => null);
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -264,10 +279,9 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
   };
 
   async function call<T>(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>): Promise<T> {
-    let res: Response;
-    try {
-      const auth = { ...(await authorization()), ...extraHeaders };
-      res = await fetch(`${baseUrl}${path}`, {
+    const send = async (fresh: boolean) => {
+      const auth = { ...(await authorization(fresh)), ...extraHeaders };
+      return fetch(`${baseUrl}${path}`, {
         method,
         credentials: "include",
         // Every read is live: a card read straight after a decision must not come from the browser's cache (#111).
@@ -275,6 +289,13 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         headers: body instanceof FormData ? auth : { ...auth, "Content-Type": "application/json" },
         body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
       });
+    };
+    let res: Response;
+    try {
+      res = await send(false);
+      // A 401 just after sign-in can carry a token from before the session was active (#147).
+      // Org Brain refused it unread, so ask once more with a fresh token.
+      if (res.status === 401) res = await send(true);
     } catch {
       consecutiveFailures += 1;
       if (consecutiveFailures >= 3 && connection === "online") {
