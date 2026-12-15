@@ -28,8 +28,14 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
       { status: 401 },
     );
 
-  const org = new URL(request.url).searchParams.get("org");
-  const target = `${ORG_BRAIN_API}/web/projects/${encodeURIComponent(id)}/events${org ? `?org=${encodeURIComponent(org)}` : ""}`;
+  const params = new URL(request.url).searchParams;
+  // `after`: the last message the page has read, so Org Brain sends only newer ones (#148).
+  const query = new URLSearchParams();
+  for (const key of ["org", "after"]) {
+    const value = params.get(key);
+    if (value) query.set(key, value);
+  }
+  const target = `${ORG_BRAIN_API}/web/projects/${encodeURIComponent(id)}/events${query.size ? `?${query}` : ""}`;
   const lastEventId = request.headers.get("last-event-id");
   const upstream = await fetch(target, {
     headers: {

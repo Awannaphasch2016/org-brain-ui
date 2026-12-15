@@ -596,6 +596,8 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
   const rawMessages = new Map<ProjectId, WireMessage[]>();
   /** How many of the newest messages a refresh reads again, to catch late changes to them. */
   const REREAD = 200;
+  /** The newest `seq` read for a project, or 0. */
+  const lastSeq = (id: ProjectId) => (rawMessages.get(id) ?? []).reduce((max, m) => Math.max(max, m.seq ?? 0), 0);
   const projectMessages = (id: ProjectId) =>
     cached(messageCache, id, async () => {
       const known = rawMessages.get(id) ?? [];
@@ -713,9 +715,19 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     let entry = streams.get(projectId);
     if (!entry) {
       const listeners = new Set<(e: ConversationEvent) => void>();
+      // Events come in bursts (a reconnect, a run's replies): drop what is kept and tell the
+      // listeners once per burst, each distinct event once, not once per message (#148).
+      const pending = new Map<string, ConversationEvent>();
+      let flush: ReturnType<typeof setTimeout> | null = null;
       const emit = (events: ConversationEvent[]) => {
-        forget(projectId);
-        for (const e of events) listeners.forEach((l) => l(e));
+        for (const e of events) pending.set(JSON.stringify(e), e);
+        flush ??= setTimeout(() => {
+          flush = null;
+          const burst = [...pending.values()];
+          pending.clear();
+          forget(projectId);
+          for (const e of burst) listeners.forEach((l) => l(e));
+        }, 250);
       };
       // The organization is known once /web/me has answered; until then, events wait.
       let source: EventSource | null = null;
@@ -724,6 +736,8 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         source.addEventListener("message", (e) => {
           const m = JSON.parse((e as MessageEvent<string>).data) as WireMessage;
           if (m.kind === "event") return;
+          // Already read with the messages: nothing new to show.
+          if (m.seq !== undefined && m.seq <= lastSeq(projectId)) return;
           const events: ConversationEvent[] = [{ type: "message.created", projectId, messageId: m.id }];
           const qid = m.questionId ?? m.question?.id;
           if (qid)
@@ -754,9 +768,12 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         // The server ends the stream every few minutes; on reconnect, re-read the project once (web-api.md §5).
         source.addEventListener("open", () => emit([{ type: "project.updated", projectId }]));
       };
-      void session().then(({ organizationId }) => {
+      // Open the stream after the messages the page reads anyway, from the last one read, so
+      // Org Brain doesn't replay the whole history (web-api.md §5, #148).
+      void Promise.all([session(), projectMessages(projectId).catch(() => null)]).then(([{ organizationId }]) => {
         if (closed) return;
-        source = new EventSource(`/stream/projects/${enc(projectId)}?org=${enc(organizationId)}`);
+        const after = lastSeq(projectId);
+        source = new EventSource(`/stream/projects/${enc(projectId)}?org=${enc(organizationId)}${after > 0 ? `&after=${after}` : ""}`);
         listen(source);
       });
       entry = {
@@ -764,6 +781,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         close: () => {
           closed = true;
           source?.close();
+          if (flush) clearTimeout(flush);
         },
       };
       streams.set(projectId, entry);
