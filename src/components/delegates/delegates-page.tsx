@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Bot, Check, ClipboardCheck, KeyRound, Loader2, Plus, TriangleAlert, X } from "lucide-react";
 import {
   DELEGATE_ACTIONS,
+  NEW_PROJECT_ACTIONS,
   STAGE_KEYS,
   type DelegateAction,
   type DelegateAgent,
@@ -547,7 +548,14 @@ function GrantForm({ agent, onDone, onCancel }: { agent: DelegateAgent; onDone: 
         <Label htmlFor={`${id}-project`} className="mb-1.5">
           {t("delegates.form.project")}
         </Label>
-        <Select value={project} onValueChange={setProject}>
+        <Select
+          value={project}
+          onValueChange={(v) => {
+            setProject(v);
+            // Finishing a project's setup is given only for new projects (org-brain: 400 on one project).
+            if (v !== "new") setActions((x) => x.filter((a) => !NEW_PROJECT_ACTIONS.includes(a)));
+          }}
+        >
           <SelectTrigger id={`${id}-project`} className="w-full" data-testid="delegate-grant-project">
             <SelectValue placeholder={t("delegates.form.projectPlaceholder")} />
           </SelectTrigger>
@@ -587,7 +595,7 @@ function GrantForm({ agent, onDone, onCancel }: { agent: DelegateAgent; onDone: 
       <fieldset>
         <legend className="mb-1.5 text-sm font-medium">{t("delegates.form.actions")}</legend>
         <div className="space-y-2">
-          {DELEGATE_ACTIONS.map((a) => (
+          {DELEGATE_ACTIONS.filter((a) => project === "new" || !NEW_PROJECT_ACTIONS.includes(a)).map((a) => (
             <div key={a} className="flex items-center gap-2">
               <Checkbox id={`${id}-${a}`} checked={actions.includes(a)} onCheckedChange={(v) => setActions((x) => toggle(x, a, v === true))} />
               <Label htmlFor={`${id}-${a}`} className="font-normal">
