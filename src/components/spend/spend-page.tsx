@@ -159,7 +159,6 @@ function BillCard({ report, onOpen }: { report: SpendReport; onOpen: () => void 
           </div>
           <div className="mt-1.5 flex justify-between text-[11px]">
             <span className="text-primary">{t("spend.now", { amount: range(spent) })}</span>
-            <span className="text-warning">{t("spend.forecast")}</span>
             {report.budget != null ? <span>{t("spend.budget", { amount: range(report.budget) })}</span> : <span />}
           </div>
         </button>
