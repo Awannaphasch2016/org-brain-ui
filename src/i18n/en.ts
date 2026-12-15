@@ -353,6 +353,9 @@ export const en = {
     member: "Project member",
   },
   question: {
+    verdict: { recommended: "Recommended", good_if: "Good if", not_recommended: "Not recommended" },
+    goodIf: "Good if {text}",
+    warning: "Watch out",
     group: "{n} questions",
     answerHere: "Your answer",
     useSuggested: "Use suggested answer",

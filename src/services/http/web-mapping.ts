@@ -121,7 +121,7 @@ export type WireQuestion = {
   id: string;
   prompt: string;
   type: "free_text" | "single_choice" | "multi_choice" | "yes_no";
-  options?: { id: string; label: string; description?: string }[];
+  options?: { id: string; label: string; description?: string; verdict?: "recommended" | "good_if" | "not_recommended"; warning?: string }[];
   recommendedOptionId?: string;
   assigneeIds?: string[];
   status: "open" | "answered" | "closed" | string;

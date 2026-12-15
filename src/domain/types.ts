@@ -434,6 +434,10 @@ export interface QuestionOption {
   id: string;
   label: string;
   description?: string;
+  /** The phase agent's view of this choice (org-brain #586), only when it gave one. */
+  verdict?: "recommended" | "good_if" | "not_recommended";
+  /** What to watch out for if this option is chosen (org-brain #586). */
+  warning?: string;
 }
 
 export type AnswerValue =
