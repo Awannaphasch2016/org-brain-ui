@@ -39,7 +39,8 @@ export const JOB_ROLES = ["PM", "SA", "AE", "Dev"] as const;
 export type JobRole = (typeof JOB_ROLES)[number];
 
 /** Organization-level capabilities, computed by the backend. */
-export type OrganizationCapability = "project.create" | "org.manage";
+/** "report.read": a platform owner, who may open the Report page (org-brain lib/web-report.mjs). */
+export type OrganizationCapability = "project.create" | "org.manage" | "report.read";
 
 export interface User {
   id: UserId;
@@ -1048,4 +1049,64 @@ export interface PlatformAgentsReport {
   needsYou: { id: string; title: string; url: string | null; agent: string; since: ISODateString | null; reason: string }[];
   /** Tasks in a queue that no session has taken. */
   unclaimed: { count: number; oldestAt: ISODateString | null };
+}
+
+/**
+ * The Report page (owner, 15 Dec 2026; Figma "R2 · Goal-first"): the owner's
+ * goals, what needs the owner, and where model spend went.
+ * From `GET /web/report` (org-brain lib/web-report.mjs). Platform owners only.
+ */
+export type ReportGoalStatusKind = "waits_owner" | "waits_agent" | "idle" | "moving" | "done" | "unknown";
+
+export interface ReportGoal {
+  id: string;
+  name: string;
+  priority: "P1" | "P2" | "P3" | null;
+  deadline: string | null;
+  /** Tasks closed out of all tasks for the goal (GitHub, at the reading's time). */
+  closed: number;
+  total: number;
+  status: { kind: ReportGoalStatusKind | string; text: string };
+  lastActivityAt: ISODateString | null;
+  open: { ref: string; title: string; url: string | null }[];
+}
+
+export interface ReportSpendEntry {
+  agent: string;
+  calls: number;
+  inputTokens: number;
+  cachedTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  pricedCalls: number;
+}
+
+export interface ReportSpendGroup {
+  /** A phase agent, or "shared" for subagents that two phase agents use. */
+  agent: string;
+  costUsd: number;
+  ownUsd: number;
+  subagentUsd: number;
+  calls: number;
+  own?: ReportSpendEntry;
+  subagents: ReportSpendEntry[];
+}
+
+export interface ReportView {
+  updatedAt: ISODateString;
+  since: ISODateString;
+  until: ISODateString;
+  /** Null when the agent bus can't be read: unknown, not "nothing". */
+  needsYou: PlatformAgentsReport["needsYou"] | null;
+  platformAgents: { states: Record<PlatformAgentState, number>; unclaimed: PlatformAgentsReport["unclaimed"] } | null;
+  goals: { takenAt: ISODateString | null; active: ReportGoal[]; done: ReportGoal[] };
+  spend: {
+    totalUsd: number;
+    calls: number;
+    subagentUsd: number;
+    subagentShare: number;
+    byPhaseAgent: ReportSpendGroup[];
+    drivers: { agent: string; costUsd: number; calls: number; inputTokens: number; cachedTokens: number }[];
+    notCounted: string[];
+  };
 }

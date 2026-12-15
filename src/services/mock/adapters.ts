@@ -6,6 +6,7 @@
  * notifications) are SIMULATED and say so in user-facing text.
  */
 import { mockCostReport } from "./costs";
+import { mockReport } from "./report";
 import { mockPlatformAgents } from "./platform-agents";
 import {
   STAGE_KEYS,
@@ -80,7 +81,7 @@ function project(db: MockDb, pid: ProjectId): Project {
 function orgCapabilities(db: MockDb): OrganizationCapability[] {
   const caps: OrganizationCapability[] = [];
   if (!db.projectCreators || db.projectCreators.includes(me(db))) caps.push("project.create");
-  if ((db.orgAdmins ?? ["u_nida"]).includes(me(db))) caps.push("org.manage");
+  if ((db.orgAdmins ?? ["u_nida"]).includes(me(db))) caps.push("org.manage", "report.read");
   return caps;
 }
 
@@ -1176,6 +1177,9 @@ export function createMockServices(): WeWebPlusServices {
 
     platformAgents: {
       get: () => latency(mockPlatformAgents(), 150),
+    },
+    report: {
+      get: () => latency(mockReport(), 150),
     },
     costs: {
       async get(orgId, range) {
