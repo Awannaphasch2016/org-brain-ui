@@ -553,9 +553,9 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
   const FRESH_MS = 1500;
   type Cached<T> = { at: number; pending: boolean; value: Promise<T> };
   /** A load still in flight is shared, however long it takes (#122); a finished one, for FRESH_MS. */
-  const cached = <T>(store: Map<string, Cached<T>>, key: string, load: () => Promise<T>): Promise<T> => {
+  const cached = <T>(store: Map<string, Cached<T>>, key: string, load: () => Promise<T>, current = false): Promise<T> => {
     const hit = store.get(key);
-    if (hit && (hit.pending || Date.now() - hit.at < FRESH_MS)) return hit.value;
+    if (hit && (hit.pending || current || Date.now() - hit.at < FRESH_MS)) return hit.value;
     const value = load();
     const entry: Cached<T> = { at: Date.now(), pending: true, value };
     store.set(key, entry);
@@ -636,7 +636,10 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         if (m.cardId) reviewProjects.set(m.cardId, id);
       }
       return unique;
-    });
+    },
+    // While the project's stream is open, it sends every message after this read and each one
+    // drops the kept messages, so what is kept stays current: no re-read every FRESH_MS.
+    streams.get(id)?.live === true);
 
   const questionsOf = async (id: ProjectId): Promise<Question[]> => {
     const out = new Map<QuestionId, Question>();
@@ -705,7 +708,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
    * can't send the Clerk token, so it goes through this app's /stream route, which adds
    * it (web-api.md §5). Each event first drops what is kept of the project.
    */
-  const streams = new Map<ProjectId, { listeners: Set<(e: ConversationEvent) => void>; close: () => void }>();
+  const streams = new Map<ProjectId, { listeners: Set<(e: ConversationEvent) => void>; close: () => void; live: boolean }>();
   /** Tells this browser's open pages of a change it made itself, without waiting for the event stream. */
   const announce = (projectId: ProjectId, events: ConversationEvent[]) => {
     const entry = streams.get(projectId);
@@ -766,7 +769,16 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         });
         source.addEventListener("run", () => emit([{ type: "run.updated", projectId, runId: "" }]));
         // The server ends the stream every few minutes; on reconnect, re-read the project once (web-api.md §5).
-        source.addEventListener("open", () => emit([{ type: "project.updated", projectId }]));
+        // The first open comes straight after the page's own read, from its last message: nothing to re-read.
+        let opened = false;
+        source.addEventListener("open", () => {
+          if (opened) emit([{ type: "project.updated", projectId }]);
+          opened = true;
+          if (entry) entry.live = true;
+        });
+        source.addEventListener("error", () => {
+          if (entry) entry.live = false;
+        });
       };
       // Open the stream after the messages the page reads anyway, from the last one read, so
       // Org Brain doesn't replay the whole history (web-api.md §5, #148).
@@ -775,6 +787,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         const after = lastSeq(projectId);
         source = new EventSource(`/stream/projects/${enc(projectId)}?org=${enc(organizationId)}${after > 0 ? `&after=${after}` : ""}`);
         listen(source);
+        if (entry) entry.live = true;
       });
       entry = {
         listeners,
@@ -783,6 +796,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
           source?.close();
           if (flush) clearTimeout(flush);
         },
+        live: false,
       };
       streams.set(projectId, entry);
     }
