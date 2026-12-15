@@ -10,10 +10,11 @@ import {
   MessageCircleQuestion,
   Paperclip,
   Sparkles,
+  TriangleAlert,
   UserCheck,
   X,
 } from "lucide-react";
-import type { AnswerValue, InputNode, Question } from "@/domain/types";
+import type { AnswerValue, InputNode, Question, QuestionOption } from "@/domain/types";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useProjectLive } from "@/hooks/use-live";
@@ -441,10 +442,7 @@ function AnswerInput({
               className="flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2 font-normal has-data-[state=checked]:border-primary has-data-[state=checked]:bg-accent"
             >
               <RadioGroupItem id={`${uid}-${o.id}`} value={o.id} className="mt-0.5" />
-              <span>
-                <span className="text-sm font-medium">{o.label}</span>
-                {o.description && <span className="block text-xs text-muted-foreground">{o.description}</span>}
-              </span>
+              <OptionText option={o} />
             </Label>
           ))}
         </RadioGroup>
@@ -472,10 +470,7 @@ function AnswerInput({
                 }
                 className="mt-0.5"
               />
-              <span>
-                <span className="text-sm font-medium">{o.label}</span>
-                {o.description && <span className="block text-xs text-muted-foreground">{o.description}</span>}
-              </span>
+              <OptionText option={o} />
             </Label>
           ))}
         </fieldset>
@@ -533,5 +528,46 @@ function AttachmentList({
         );
       })}
     </ul>
+  );
+}
+
+/** An option's label, the phase agent's verdict, its description and any warning (org-brain #586), as Slack shows them. */
+function OptionText({ option }: { option: QuestionOption }) {
+  const { t } = useI18n();
+  const { verdict, description, warning } = option;
+  // A label that already says "(Recommended)" needs no second badge.
+  const showVerdict = verdict && !(verdict === "recommended" && /\(recommended\)/i.test(option.label));
+  return (
+    <span className="min-w-0">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span className="text-sm font-medium">{option.label}</span>
+        {showVerdict && (
+          <span
+            className={cn(
+              "rounded-full px-1.5 py-px text-[11px] font-medium",
+              verdict === "recommended" && "bg-success-soft text-success",
+              verdict === "good_if" && "bg-muted text-muted-foreground",
+              verdict === "not_recommended" && "bg-danger-soft text-destructive",
+            )}
+          >
+            {t(`question.verdict.${verdict}`)}
+          </span>
+        )}
+      </span>
+      {description && (
+        <span className="block text-xs text-muted-foreground">
+          {verdict === "good_if" && !/^good if/i.test(description) ? t("question.goodIf", { text: description }) : description}
+        </span>
+      )}
+      {warning && (
+        <span className="mt-0.5 flex items-start gap-1 text-xs text-warning">
+          <TriangleAlert className="mt-px size-3 shrink-0" aria-hidden />
+          <span>
+            <span className="sr-only">{t("question.warning")}: </span>
+            {warning}
+          </span>
+        </span>
+      )}
+    </span>
   );
 }

@@ -355,6 +355,9 @@ export const th: Dictionary = {
     member: "สมาชิกโครงการ",
   },
   question: {
+    verdict: { recommended: "แนะนำ", good_if: "เหมาะถ้า", not_recommended: "ไม่แนะนำ" },
+    goodIf: "เหมาะถ้า {text}",
+    warning: "ข้อควรระวัง",
     group: "{n} คำถาม",
     answerHere: "คำตอบของคุณ",
     useSuggested: "ใช้คำตอบที่แนะนำ",

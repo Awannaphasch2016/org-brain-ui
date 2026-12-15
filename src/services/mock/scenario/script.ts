@@ -39,7 +39,15 @@ export const QUESTIONS: Record<string, QuestionSpec> = {
       "เอกสารรับโครงการระบุกลุ่มผู้เยี่ยมชมทั้งชาวไทยและชาวต่างชาติ แต่ไม่ได้ระบุภาษาที่ต้องรองรับเมื่อเปิดใช้งาน ซึ่งมีผลต่อช่องข้อมูลใน CMS และโครงสร้าง URL",
       "The TOR describes both local and international visitors but does not state the launch languages. This affects content fields in the CMS and URL structure.",
     ),
-    options: [opt("th_en", "ภาษาไทยและภาษาอังกฤษ", "Thai and English"), opt("th", "ภาษาไทยเท่านั้น", "Thai only"), opt("en", "ภาษาอังกฤษเท่านั้น", "English only")],
+    options: [
+      { ...opt("th_en", "ภาษาไทยและภาษาอังกฤษ", "Thai and English"), verdict: "recommended" },
+      { ...opt("th", "ภาษาไทยเท่านั้น", "Thai only", "ผู้เยี่ยมชมส่วนใหญ่เป็นคนไทย", "most visitors are local"), verdict: "good_if" },
+      {
+        ...opt("en", "ภาษาอังกฤษเท่านั้น", "English only"),
+        verdict: "not_recommended",
+        warning: L("TOR ระบุผู้เยี่ยมชมชาวไทย จึงต้องแปลเนื้อหาเพิ่มภายหลัง", "The TOR names local visitors, so Thai content would have to be added later."),
+      },
+    ],
     recommended: { type: "single_choice", optionId: "th_en" },
   },
   "tor.ticketing": {
