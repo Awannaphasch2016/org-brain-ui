@@ -1245,6 +1245,8 @@ export function createMockServices(): WeWebPlusServices {
         if (agent.disabled) throw new ServiceError("conflict", "This delegate agent is disabled");
         if (!input.actions.length) throw new ServiceError("validation", "Choose at least one decision", { fieldErrors: { actions: "required" } });
         if (!(new Date(input.expiresAt).getTime() > Date.now())) throw new ServiceError("validation", "The expiry must be in the future", { fieldErrors: { expiresAt: "past" } });
+        if (input.project !== "new" && input.actions.includes("project.create"))
+          throw new ServiceError("validation", "Finishing a project's setup can be given only for new projects", { fieldErrors: { actions: "new_projects_only" } });
         const p = input.project === "new" ? null : project(db, input.project);
         const grant: DelegateGrant = {
           id: nextId("dgr"),
