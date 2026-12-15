@@ -7,6 +7,7 @@
  */
 import { mockCostReport } from "./costs";
 import { mockPlatformAgents } from "./platform-agents";
+import { mockSpend } from "./spend";
 import {
   STAGE_KEYS,
   type AgentRun,
@@ -81,6 +82,8 @@ function orgCapabilities(db: MockDb): OrganizationCapability[] {
   const caps: OrganizationCapability[] = [];
   if (!db.projectCreators || db.projectCreators.includes(me(db))) caps.push("project.create");
   if ((db.orgAdmins ?? ["u_nida"]).includes(me(db))) caps.push("org.manage");
+  // The mock's admin stands in for the platform owner (#142).
+  if ((db.orgAdmins ?? ["u_nida"]).includes(me(db))) caps.push("spend.view");
   return caps;
 }
 
@@ -1176,6 +1179,13 @@ export function createMockServices(): WeWebPlusServices {
 
     platformAgents: {
       get: () => latency(mockPlatformAgents(), 150),
+    },
+    spend: {
+      async get() {
+        const db = getDb();
+        if (!orgCapabilities(db).includes("spend.view")) throw new ServiceError("permission", "Only a platform owner can see spend");
+        return latency(mockSpend(), 150);
+      },
     },
     costs: {
       async get(orgId, range) {
