@@ -145,15 +145,19 @@ function NeedsYou({ report }: { report: ReportView }) {
                 <span className="text-sm font-semibold">{display(item.agent)}</span>
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-sm">{item.title}</p>
+                {/* Owner, 15 Dec 2026 (Figma DAH5IhsHvgvFHPNayzKgew, "R3", option A): the title is the link; a small ↗ says it opens elsewhere. */}
+                {item.url ? (
+                  <a href={item.url} target="_blank" rel="noreferrer" className="group text-sm underline-offset-2 hover:underline focus-visible:underline">
+                    {item.title}
+                    <ExternalLink className="ml-1 inline size-3.5 align-[-2px] text-muted-foreground group-hover:text-foreground" aria-hidden />
+                    <span className="sr-only"> {t("report.opensInNewTab")}</span>
+                  </a>
+                ) : (
+                  <p className="text-sm">{item.title}</p>
+                )}
                 {item.reason ? <p className="mt-0.5 text-xs text-muted-foreground">{item.reason}</p> : null}
               </div>
               {item.since ? <Pill tone="warning">{t("report.waiting", { time: relativeTime(item.since) })}</Pill> : null}
-              {item.url ? (
-                <a href={item.url} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 rounded-md border px-3 text-sm font-medium hover:bg-muted">
-                  {t("report.open")} <ExternalLink className="size-3.5" aria-hidden />
-                </a>
-              ) : null}
             </li>
           ))}
         </ul>

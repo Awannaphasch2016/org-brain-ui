@@ -190,7 +190,7 @@ export const th: Dictionary = {
     busUnavailable: "อ่าน agent bus ไม่ได้ในขณะนี้ จึงไม่ทราบรายการนี้",
     nothingNeedsYou: "ไม่มีอะไรรอคุณ",
     waiting: "รอตั้งแต่{time}",
-    open: "เปิด",
+    opensInNewTab: "(เปิดในแท็บใหม่)",
     goalsTitle: "เป้าหมายที่ดำเนินอยู่ · {n}",
     goalsSubtitle: "ความคืบหน้าอ่านจาก GitHub {time}",
     goalsNone: "ยังไม่มีการอ่านเป้าหมาย",
