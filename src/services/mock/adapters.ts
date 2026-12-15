@@ -6,6 +6,7 @@
  * notifications) are SIMULATED and say so in user-facing text.
  */
 import { mockCostReport } from "./costs";
+import { mockReport } from "./report";
 import { mockPlatformAgents } from "./platform-agents";
 import { mockSpend } from "./spend";
 import {
@@ -84,6 +85,7 @@ function orgCapabilities(db: MockDb): OrganizationCapability[] {
   if ((db.orgAdmins ?? ["u_nida"]).includes(me(db))) caps.push("org.manage");
   // The mock's admin stands in for the platform owner (#142).
   if ((db.orgAdmins ?? ["u_nida"]).includes(me(db))) caps.push("spend.view");
+  if ((db.orgAdmins ?? ["u_nida"]).includes(me(db))) caps.push("report.read");
   return caps;
 }
 
@@ -1185,6 +1187,13 @@ export function createMockServices(): WeWebPlusServices {
         const db = getDb();
         if (!orgCapabilities(db).includes("spend.view")) throw new ServiceError("permission", "Only a platform owner can see spend");
         return latency(mockSpend(), 150);
+      },
+    },
+    report: {
+      async get() {
+        const db = getDb();
+        if (!orgCapabilities(db).includes("report.read")) throw new ServiceError("permission", "Only a platform owner can open the report");
+        return latency(mockReport(), 150);
       },
     },
     costs: {

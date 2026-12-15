@@ -1010,6 +1010,16 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       // GET /web/platform-agents (web-api.md §10): no organization, the agents work on Org Brain itself.
       get: () => call("GET", "/web/platform-agents"),
     },
+    report: {
+      // GET /web/report (org-brain lib/web-report.mjs): platform owners only.
+      get: (range) => {
+        const query = new URLSearchParams();
+        if (range?.since) query.set("since", range.since);
+        if (range?.until) query.set("until", range.until);
+        const qs = query.toString();
+        return call("GET", `/web/report${qs ? `?${qs}` : ""}`);
+      },
+    },
     costs: {
       get: (orgId, range) => {
         const query = new URLSearchParams();

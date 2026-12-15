@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignOutButton, useUser } from "@clerk/nextjs";
-import { Bot, Check, ChartColumn, FlaskConical, Globe, Home, Inbox, LogOut, Menu, Users, Wallet } from "lucide-react";
+import { Bot, ChartColumn, Check, FileText, FlaskConical, Globe, Home, Inbox, LogOut, Menu, Users, Wallet } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
@@ -42,6 +42,8 @@ export function TopBar() {
     ...(session.capabilities.includes("spend.view") ? [{ href: "/spend", label: t("nav.spend"), Icon: Wallet, active: pathname.startsWith("/spend"), count: 0 }] : []),
     // Every signed-in person (owner, 15 Dec 2026): who in Org Brain's own team of AI workers is doing what.
     { href: "/platform-agents", label: t("nav.platformAgents"), Icon: Users, active: pathname.startsWith("/platform-agents"), count: 0 },
+    // Platform owners only (owner, 15 Dec 2026): goals, what needs the owner, and model spend.
+    ...(session.capabilities.includes("report.read") ? [{ href: "/report", label: t("nav.report"), Icon: FileText, active: pathname.startsWith("/report"), count: 0 }] : []),
   ];
   const locales: { id: Locale; label: string }[] = [
     { id: "en", label: "English" },
@@ -102,7 +104,7 @@ export function TopBar() {
         ))}
       </nav>
       <div className="ml-auto flex items-center gap-1 md:gap-2">
-        {services.adapter === "mock" && !(pathname.startsWith("/costs") && services.live?.includes("costs")) && !(pathname.startsWith("/platform-agents") && services.live?.includes("platformAgents")) && (
+        {services.adapter === "mock" && !(pathname.startsWith("/costs") && services.live?.includes("costs")) && !(pathname.startsWith("/platform-agents") && services.live?.includes("platformAgents")) && !(pathname.startsWith("/report") && services.live?.includes("report")) && (
           <Tooltip>
             <TooltipTrigger asChild>
               <span

@@ -314,7 +314,7 @@ export function toSession(me: WireMe, chosen: string | null = null): CurrentSess
       jobRole,
     },
     ...(me.organizations.length > 1 && { organizations: me.organizations.map((o) => ({ id: o.id, name: o.name, hasSlack: o.hasSlack ?? true })) }),
-    capabilities: me.capabilities.filter((c): c is CurrentSession["capabilities"][number] => c === "project.create" || c === "org.manage" || c === "spend.view"),
+    capabilities: me.capabilities.filter((c): c is CurrentSession["capabilities"][number] => c === "project.create" || c === "org.manage" || c === "spend.view" || c === "report.read"),
   };
 }
 
