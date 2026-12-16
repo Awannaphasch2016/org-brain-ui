@@ -18,11 +18,17 @@ const REFRESH_MS = 10 * 60_000;
 
 type Mode = "daily" | "running" | "calendar";
 
-/** Each vendor's colour: the design's Vercel blue and OpenRouter amber, then neutral tones. */
-const VENDOR_COLOR: Record<string, string> = { vercel: "var(--primary)", openrouter: "var(--color-amber-500)" };
-const OTHER_COLORS = ["var(--accent-foreground)", "var(--warning)", "var(--success)", "var(--muted-foreground)"];
-export const vendorColor = (vendors: SpendVendor[], id: string) =>
-  VENDOR_COLOR[id] ?? OTHER_COLORS[Math.max(0, vendors.filter((v) => !VENDOR_COLOR[v.id]).findIndex((v) => v.id === id)) % OTHER_COLORS.length];
+/**
+ * Each vendor's colour, from brand roles only: Vercel first, OpenRouter second, then
+ * the others in order. Neutral roles, so a vendor never borrows a status colour's meaning.
+ */
+const SERIES = ["var(--primary)", "var(--muted-foreground)", "var(--input)"];
+const VENDOR_ORDER = ["vercel", "openrouter"];
+export const vendorColor = (vendors: SpendVendor[], id: string) => {
+  const known = VENDOR_ORDER.indexOf(id);
+  const index = known >= 0 ? known : VENDOR_ORDER.length + Math.max(0, vendors.filter((v) => !VENDOR_ORDER.includes(v.id)).findIndex((v) => v.id === id));
+  return SERIES[index % SERIES.length];
+};
 
 /** "Dec 5" from "2026-12-05", in the billing calendar (no time zone shift). */
 function useDay() {
@@ -142,7 +148,7 @@ function BillCard({ report, onOpen }: { report: SpendReport; onOpen: () => void 
       <TooltipTrigger asChild>
         <button type="button" onClick={onOpen} className="group rounded-xl border bg-card p-4 text-left transition hover:border-primary hover:shadow-sm focus-visible:outline-2">
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />
+            <span className="size-1.5 rounded-full bg-attention" aria-hidden />
             {t("spend.bill")}
             <ChevronRight className="ml-auto size-3.5 text-primary opacity-0 group-hover:opacity-100" aria-hidden />
           </p>

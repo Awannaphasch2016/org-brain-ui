@@ -32,6 +32,48 @@ export interface Organization {
   name: string;
   /** The organization uses Org Brain in Slack, so its Slack members can be sent sign-in links. */
   hasSlack: boolean;
+  /** The organization's brand, when Org Brain serves it; until then the app picks a brand file by organization (src/brand). */
+  brand?: Brand;
+}
+
+/** The colour roles a brand sets. Each page uses a role, never a colour, so a brand changes the look and never the meaning. */
+export const COLOR_ROLES = [
+  "background",
+  "surface",
+  "foreground",
+  "primary",
+  "primary-foreground",
+  "muted",
+  "muted-foreground",
+  "accent",
+  "accent-foreground",
+  "border",
+  "input",
+  "destructive",
+  "danger-soft",
+  "success",
+  "success-soft",
+  "warning",
+  "warning-soft",
+  "info-soft",
+  "attention",
+] as const;
+export type ColorRole = (typeof COLOR_ROLES)[number];
+
+/**
+ * Brand: an organization's visual identity in Org Brain UI: the values for colour,
+ * typefaces, corner radius and rules that every page reads. Each organization has
+ * exactly one. Org Brain stores the same shape in organization_settings.
+ */
+export interface Brand {
+  /** Every colour role, as #rrggbb. */
+  color: Record<ColorRole, string>;
+  /** CSS font stacks: conversation text and page titles, the interface, and exact values (ids, addresses, codes). */
+  font: { conversation: string; interface: string; exact: string };
+  /** Base corner radius, e.g. "0.5rem". */
+  radius: string;
+  /** Section rules. */
+  rule: { weight: string; color: ColorRole };
 }
 
 /** Job roles an Org Brain organization assigns (web-api.md §1). */

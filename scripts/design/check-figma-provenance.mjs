@@ -83,8 +83,28 @@ async function main() {
   else warning(`${why} This run does not block on it, because ${files === null ? "it is not a pull request" : "the pull request does not change the UI"}.`);
 }
 
+/**
+ * Brand values taken from another Figma file (design/figma.json "brands") record that
+ * file and a saved version of it. That version must exist; the file is a design
+ * working file, so later edits to it only warn.
+ */
+async function brandSources() {
+  const { brands = {} } = readConfig();
+  for (const [name, b] of Object.entries(brands)) {
+    if (name.startsWith("$") || !b.fileKey) continue;
+    const { hit, latest } = await findVersion(b.fileKey, b.version);
+    if (!hit) {
+      error(`design/figma.json: brand ${name} names Figma version ${b.version}, which is not in the version history of https://www.figma.com/design/${b.fileKey}.`);
+      continue;
+    }
+    addSummary(`| Brand ${name} | \`${b.fileKey}\` version \`${b.version}\` (saved ${hit.created_at}), mode "${b.mode}" |`);
+    if (latest && latest.id !== b.version) warning(`Brand ${name}: its Figma file has a newer saved version (${latest.id}) than the one its values come from (${b.version}).`);
+  }
+}
+
 try {
   await main();
+  await brandSources();
 } catch (e) {
   error(e.message);
 }

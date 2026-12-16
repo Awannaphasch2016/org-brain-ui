@@ -3,8 +3,8 @@
 // design/figma.json holds a snapshot of the Figma colour variables (name, variable
 // id, sRGB value) at the recorded Figma version. Two checks use it:
 //
-//   --css    the snapshot matches the code: src/app/globals.css (:root) and, for
-//            tokens mapped to it, the Tailwind palette. No Figma access needed.
+//   --css    each brand file (src/brand) matches its snapshot, and globals.css sets
+//            no colour of its own. No Figma access needed.
 //   --figma  the snapshot matches Figma at the recorded version. Figma's variables
 //            API needs an Enterprise-only scope, so this reads the file instead:
 //            every paint bound to a variable carries that variable's resolved colour.
@@ -17,46 +17,47 @@ import { ROOT, addSummary, channelDelta, cssColorToHex, cssVariables, error, fig
 /** Allowed rounding difference per channel (0..255). */
 const TOLERANCE = 1;
 
-function codeValue(name, token, rootVars, tailwind) {
-  if (token.code?.startsWith("tailwind:")) {
-    const key = `color-${token.code.slice("tailwind:".length)}`;
-    return { source: `Tailwind --${key}`, value: tailwind[key] };
+function readBrand(file) {
+  return JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8"));
+}
+
+/** Each brand file's colours against the Figma snapshot it comes from. */
+function checkBrand(name, file, variables) {
+  const brand = readBrand(file);
+  const rows = [`| ${name} | Figma | ${file} |`, "|---|---|---|"];
+  for (const [role, token] of Object.entries(variables)) {
+    const value = brand.color?.[role];
+    if (value === undefined) {
+      error(`Figma token "${role}" has no colour in ${file}.`);
+      continue;
+    }
+    const hex = cssColorToHex(value);
+    if (!hex) {
+      error(`${file} colour "${role}" is "${value}", which this check cannot convert (supported: oklch(), #rrggbb).`);
+      continue;
+    }
+    const delta = channelDelta(hex, token.hex);
+    rows.push(`| ${role} | \`${token.hex}\` | \`${hex}\`${delta > TOLERANCE ? " **differs**" : ""} |`);
+    if (delta > TOLERANCE) error(`Brand ${name}, colour "${role}" differs: Figma ${token.hex}, ${file} ${hex}.`);
   }
-  return { source: `globals.css --${name}`, value: rootVars[name] };
+  for (const role of Object.keys(brand.color ?? {})) {
+    if (!(role in variables)) error(`${file} sets colour "${role}", which is not in its Figma snapshot in design/figma.json.`);
+  }
+  addSummary(rows.join("\n"));
 }
 
 function checkCss(cfg) {
   const css = fs.readFileSync(path.join(ROOT, "src/app/globals.css"), "utf8");
   const rootVars = cssVariables(css, ":root");
-  const twPath = path.join(ROOT, "node_modules/tailwindcss/theme.css");
-  const tailwind = fs.existsSync(twPath) ? cssVariables(fs.readFileSync(twPath, "utf8"), "@theme default") : {};
-  const { variables, codeOnly = [] } = cfg.tokens;
-  const rows = ["| Token | Figma | Code | Source |", "|---|---|---|---|"];
-
-  for (const [name, token] of Object.entries(variables)) {
-    const { source, value } = codeValue(name, token, rootVars, tailwind);
-    if (value === undefined) {
-      if (token.code?.startsWith("tailwind:") && !Object.keys(tailwind).length) error(`${source}: node_modules/tailwindcss is missing; run npm ci first.`);
-      else error(`Figma token "${name}" has no counterpart in the code (${source}). Add it to the code, or map it with "code" in design/figma.json.`);
-      continue;
-    }
-    const hex = cssColorToHex(value);
-    if (!hex) {
-      error(`${source} is "${value}", which this check cannot convert (supported: oklch(), #rrggbb).`);
-      continue;
-    }
-    const delta = channelDelta(hex, token.hex);
-    rows.push(`| ${name} | \`${token.hex}\` | \`${hex}\` | ${source}${delta > TOLERANCE ? " **differs**" : ""} |`);
-    if (delta > TOLERANCE) error(`Token "${name}" differs: Figma ${token.hex}, code ${hex} (${source} = ${value}).`);
-  }
-
-  const mapped = new Set(Object.keys(variables));
   for (const [name, value] of Object.entries(rootVars)) {
-    if (!cssColorToHex(value) || mapped.has(name) || codeOnly.includes(name)) continue;
-    error(`globals.css defines colour --${name}, which is not in Figma. Add it as a Figma variable (and to the snapshot), or list it in tokens.codeOnly in design/figma.json.`);
+    if (cssColorToHex(value)) error(`globals.css sets colour --${name}. Colours belong to the brand files (src/brand), not globals.css.`);
   }
-  addSummary(rows.join("\n"));
-  info(`Checked ${Object.keys(variables).length} Figma tokens against the code.`);
+  for (const [name, b] of Object.entries(cfg.brands ?? {})) {
+    if (name.startsWith("$")) continue;
+    const variables = b.source === "tokens" ? cfg.tokens.variables : b.variables;
+    checkBrand(name, b.file, variables);
+  }
+  info(`Checked the brand files against their Figma snapshots.`);
 }
 
 async function checkFigma(cfg) {
