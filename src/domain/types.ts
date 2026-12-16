@@ -968,8 +968,10 @@ export interface InfraCostReport {
 // admin also sees every member's, and may disable them or take their grants back.
 
 /** What a grant lets a delegate agent do on a gate card. */
-export type DelegateAction = "approve" | "reject" | "revise" | "design.restart" | "project.create";
-export const DELEGATE_ACTIONS: readonly DelegateAction[] = ["approve", "reject", "revise", "design.restart", "project.create"];
+// run.answer, run.check and run.retry: answer a phase agent's question, and the run line's Check now and
+// Try again (Org Brain lib/agent-delegation.mjs grants them; #1124 on the agent bus).
+export type DelegateAction = "approve" | "reject" | "revise" | "run.answer" | "run.check" | "run.retry" | "design.restart" | "project.create";
+export const DELEGATE_ACTIONS: readonly DelegateAction[] = ["approve", "reject", "revise", "run.answer", "run.check", "run.retry", "design.restart", "project.create"];
 /** Org Brain gives these only on a grant for new projects (`newProjects: true`); on one project it answers 400. */
 export const NEW_PROJECT_ACTIONS: readonly DelegateAction[] = ["project.create"];
 
