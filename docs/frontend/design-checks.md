@@ -10,6 +10,8 @@ which runs on pull requests to `master`, on pushes to `master`, and on demand.
 - `version`: the saved Figma version this commit matches, from the file's version history.
 - `tokens`: a snapshot of the Figma colour variables at that version (name, variable id, sRGB value).
   It is the WeWebPlus brand. `figmaName` gives the Figma name where it differs (`attention` is `amber-dot` in Figma).
+- `screens`: screens built from a design in another Figma file (the file, its saved version, the frames).
+  The provenance check confirms each version exists.
 - `brands`: where each brand file in `src/brand` takes its colours from. WeWebPlus uses `tokens`;
   Karant.ai records its own Figma file, saved version, collection and mode, with a snapshot of the values.
 

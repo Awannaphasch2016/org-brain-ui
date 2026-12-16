@@ -28,8 +28,9 @@ export function TopBar() {
   const { session } = useSession();
   const { user: signedInUser } = useUser();
   const pathname = usePathname();
-  const { data: items } = useLive(() => services.attention.list(), [], (cb) => services.attention.subscribe(cb));
-  const pending = items?.filter((i) => i.state === "unanswered").length ?? 0;
+  // The same list as the Waiting on you page, so the count and the page agree.
+  const { data: items } = useLive(() => services.waiting.list(), [], (cb) => services.waiting.subscribe(cb));
+  const pending = items?.length ?? 0;
 
   const links = [
     { href: "/", label: t("nav.home"), Icon: Home, active: pathname === "/" },
@@ -72,7 +73,7 @@ export function TopBar() {
                 <Icon aria-hidden />
                 {label}
                 {count ? (
-                  <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
+                  <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-attention px-1.5 text-[11px] font-semibold text-primary-foreground">
                     {count}
                   </span>
                 ) : null}
@@ -95,7 +96,7 @@ export function TopBar() {
             <Icon className="size-4" aria-hidden />
             {label}
             {count ? (
-              <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
+              <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-attention px-1.5 text-[11px] font-semibold text-primary-foreground">
                 {count}
                 <span className="sr-only"> {t("home.pending", { n: count })}</span>
               </span>
