@@ -242,6 +242,8 @@ export const en = {
     titleOne: "One thing is waiting on you",
     titleMany: "{n} things are waiting on you",
     queue: "Waiting on you, longest-waiting first",
+    notAvailable: "Not available yet",
+    notAvailableHint: "Org Brain doesn't serve this list yet. Approvals still open from each project page.",
     emptyUnanswered: "You're all caught up.",
     kindQuestion: "Answer?",
     kindApproval: "Review?",

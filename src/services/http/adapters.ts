@@ -36,7 +36,6 @@ import { newIdempotencyKey } from "../idempotency";
 import {
   answerText,
   toAttention,
-  waitingFromProjectList,
   toMembers,
   toMessage,
   toProject,
@@ -1064,17 +1063,9 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     },
     waiting: {
       // GET /web/waiting (first release step 2): every organization the person belongs to, longest-waiting first.
-      // Until Org Brain serves it, the working organization's `waitingOnYou` from GET /web/projects.
-      list: async () => {
-        try {
-          return (await call<{ items: WaitingItem[] }>("GET", "/web/waiting")).items;
-        } catch (e) {
-          if (!(e instanceof ServiceError) || e.code !== "not_found") throw e;
-          const me = await session();
-          const org = { id: me.organizationId, name: me.organizationName };
-          return ((await projectList()).waitingOnYou ?? []).map((w) => waitingFromProjectList(w, org)).sort((a, b) => a.waitingSince.localeCompare(b.waitingSince));
-        }
-      },
+      // Until Org Brain serves it, the 404 reaches the page, which says "not available yet": an
+      // empty list would wrongly say nothing waits.
+      list: async () => (await call<{ items: WaitingItem[] }>("GET", "/web/waiting")).items,
       subscribe: poll,
       // A question is answered as a reply to its project's phase agent, in the item's organization (as the project page does).
       answer: async (item, text) => {

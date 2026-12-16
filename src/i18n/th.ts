@@ -244,6 +244,8 @@ export const th: Dictionary = {
     titleOne: "มี 1 เรื่องรอคุณอยู่",
     titleMany: "มี {n} เรื่องรอคุณอยู่",
     queue: "เรื่องที่รอคุณ เรียงจากที่รอนานที่สุด",
+    notAvailable: "ยังใช้งานไม่ได้",
+    notAvailableHint: "Org Brain ยังไม่ให้บริการรายการนี้ เปิดรายการรออนุมัติได้จากหน้าโครงการแต่ละหน้า",
     emptyUnanswered: "ไม่มีรายการค้าง",
     kindQuestion: "ตอบ?",
     kindApproval: "ตรวจทาน?",
