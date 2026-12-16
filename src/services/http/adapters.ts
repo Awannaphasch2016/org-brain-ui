@@ -45,6 +45,7 @@ import {
   policyOf,
   toPreview,
   withAgentQuestions,
+  withMovedOnQuestions,
   withOpenCards,
   withAuthorNames,
   toStages,
@@ -628,8 +629,9 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         if (m.step) current = m.step;
         else m.step = current ?? (await projectView(id)).currentStep;
       }
-      const steps = (await projectView(id)).steps;
-      const unique = withAuthorNames(withOpenCards(withAgentQuestions(sorted), steps), steps);
+      const view = await projectView(id);
+      const steps = view.steps;
+      const unique = withAuthorNames(withOpenCards(withMovedOnQuestions(withAgentQuestions(sorted), (view as { run?: WireRun | null }).run), steps), steps);
       for (const m of unique) {
         const qid = m.questionId ?? m.question?.id;
         if (qid) questionProjects.set(qid, id);

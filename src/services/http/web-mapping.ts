@@ -221,6 +221,27 @@ export function withAgentQuestions(messages: WireMessage[]): WireMessage[] {
   });
 }
 
+/**
+ * #159: a question answered before Org Brain stored Slack answers as replies (org-brain #617) has no
+ * reply row, so it would stay open, with its answer controls live. Once the step's run has moved on
+ * after it (resumed after it was asked, or a later step runs), it no longer needs an answer.
+ */
+export function withMovedOnQuestions(messages: WireMessage[], run: { step: string; state?: string; status?: string; since?: string; startedAt?: string } | null | undefined): WireMessage[] {
+  if (!run) return messages;
+  const runIdx = STAGE_KEYS.indexOf(run.step as StageKey);
+  const state = run.state ?? run.status ?? "";
+  const since = Date.parse(run.since ?? run.startedAt ?? "");
+  if (runIdx < 0) return messages;
+  return messages.map((m) => {
+    const q = m.question;
+    if (m.kind !== "question" || !q || q.status === "answered" || q.status === "closed" || !m.step) return m;
+    const idx = STAGE_KEYS.indexOf(m.step);
+    const asked = Date.parse(m.createdAt);
+    const resumedAfter = idx === runIdx && !/^waiting/.test(state) && since > asked;
+    return idx < runIdx || resumedAfter ? { ...m, question: { ...q, status: "closed" as const } } : m;
+  });
+}
+
 /** A person's message: a reply, or text a person wrote. */
 export const isReply = (m: WireMessage) => m.kind === "reply" || (m.kind === "text" && m.author.kind === "user");
 
