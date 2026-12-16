@@ -7,6 +7,7 @@ import { ExternalLink } from "lucide-react";
 import type { WaitingItem } from "@/domain/types";
 import { useI18n, type TFunction } from "@/i18n";
 import { useServices } from "@/services/provider";
+import { ServiceError } from "@/services/errors";
 import { useLive } from "@/hooks/use-live";
 import { EmptyState, ErrorState, LoadingState, errorMessage } from "@/components/common/states";
 import { useSession } from "@/components/app/session";
@@ -49,6 +50,8 @@ export function WaitingPage() {
           </h1>
           {loading ? (
             <LoadingState />
+          ) : error instanceof ServiceError && error.code === "not_found" ? (
+            <EmptyState title={t("waiting.notAvailable")} hint={t("waiting.notAvailableHint")} className="mt-6 rounded-xl border bg-surface" />
           ) : error ? (
             <ErrorState error={error} onRetry={reload} />
           ) : items.length === 0 ? (
