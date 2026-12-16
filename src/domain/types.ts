@@ -880,6 +880,37 @@ export interface AttentionItem {
   activityAt: ISODateString;
 }
 
+/**
+ * Something waiting on the signed-in person, in any organization they belong to
+ * (GET /web/waiting, first release step 2). Longest-waiting first.
+ */
+export interface WaitingItem {
+  /** "card:<cardId>" | "question:<projectKey>:<seq>" | "agent:<workItemId>" */
+  id: string;
+  kind: "approval" | "question" | "agent_request";
+  /** Null for an agent request: platform agents work on Org Brain itself. */
+  organization: { id: OrganizationId; name: string } | null;
+  project: { id: ProjectId; name: string } | null;
+  step: StageKey | null;
+  /** One line, for the queue. */
+  summary: string;
+  waitingSince: ISODateString;
+  /** An approval's card. */
+  cardId?: ReviewId;
+  /** A phase agent's question. No options: the answer is free text. */
+  question?: {
+    id?: string;
+    prompt: string;
+    options: { id: string; label: string }[];
+    /** The phase agent that asked, e.g. "acceptance". */
+    askedBy: string;
+  };
+  /** An agent request: the platform agent asking, e.g. "pia". */
+  agent?: string;
+  /** An agent request: where the work lives. */
+  url?: string | null;
+}
+
 // ---------------------------------------------------------------------------
 // System
 // ---------------------------------------------------------------------------

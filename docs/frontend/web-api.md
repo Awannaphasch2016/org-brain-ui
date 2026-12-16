@@ -530,3 +530,12 @@ The shape is `ReportView` in `src/domain/types.ts`:
 - `spend`: `totalUsd`, `calls`, `subagentUsd`, `subagentShare`, `byPhaseAgent[]` (own calls and subagents), `drivers[]` and `notCounted[]`.
 
 The page reloads every minute while the tab is visible. With the mock adapter it shows sample figures; `NEXT_PUBLIC_WEWEBPLUS_HTTP_SERVICES=report` serves this one service from Org Brain.
+
+## Waiting on you: `GET /web/waiting` (first release, step 2)
+
+No `?org`: what waits on the signed-in person in every organization they belong to, longest-waiting first.
+`{ items: WaitingItem[] }`, with `WaitingItem` as in `src/domain/types.ts`: `kind` is `approval`
+(opens its card), `question` (answered on the page as a reply, `POST /web/projects/:id/replies?org=<item's organization>`)
+or `agent_request` (platform owners only; shows its agent and link). A question is open by the same rules
+as `withAgentQuestions` (#111, #159). Until Org Brain serves the route (404), the page falls back to the
+working organization's `waitingOnYou` from `GET /web/projects`, which has no question text, so it links to the project.

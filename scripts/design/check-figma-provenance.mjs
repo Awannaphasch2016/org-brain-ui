@@ -89,16 +89,16 @@ async function main() {
  * working file, so later edits to it only warn.
  */
 async function brandSources() {
-  const { brands = {} } = readConfig();
-  for (const [name, b] of Object.entries(brands)) {
+  const { brands = {}, screens = {} } = readConfig();
+  for (const [name, b] of [...Object.entries(brands), ...Object.entries(screens).map(([k, v]) => [`screen ${k}`, v])]) {
     if (name.startsWith("$") || !b.fileKey) continue;
     const { hit, latest } = await findVersion(b.fileKey, b.version);
     if (!hit) {
-      error(`design/figma.json: brand ${name} names Figma version ${b.version}, which is not in the version history of https://www.figma.com/design/${b.fileKey}.`);
+      error(`design/figma.json: ${name} names Figma version ${b.version}, which is not in the version history of https://www.figma.com/design/${b.fileKey}.`);
       continue;
     }
-    addSummary(`| Brand ${name} | \`${b.fileKey}\` version \`${b.version}\` (saved ${hit.created_at}), mode "${b.mode}" |`);
-    if (latest && latest.id !== b.version) warning(`Brand ${name}: its Figma file has a newer saved version (${latest.id}) than the one its values come from (${b.version}).`);
+    addSummary(`| ${name} | \`${b.fileKey}\` version \`${b.version}\` (saved ${hit.created_at})${b.mode ? `, mode "${b.mode}"` : ""} |`);
+    if (latest && latest.id !== b.version) warning(`${name}: its Figma file has a newer saved version (${latest.id}) than the one its values come from (${b.version}).`);
   }
 }
 

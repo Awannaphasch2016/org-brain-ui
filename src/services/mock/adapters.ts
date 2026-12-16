@@ -13,6 +13,8 @@ import {
   STAGE_KEYS,
   type AgentRun,
   type AttentionItem,
+  type AnswerValue,
+  type WaitingItem,
   type Capability,
   type CodeTreeNode,
   type ConnectionState,
@@ -260,6 +262,38 @@ function attentionItems(db: MockDb): AttentionItem[] {
     }
   }
   return items.sort((a, b) => b.activityAt.localeCompare(a.activityAt));
+}
+
+/** Waiting on you, as Org Brain's GET /web/waiting gives it: open questions and cards for me, longest-waiting first. */
+function waitingItems(db: MockDb): WaitingItem[] {
+  const uid = me(db);
+  const org = { id: db.organization.id, name: db.organization.name };
+  const items: WaitingItem[] = [];
+  for (const q of Object.values(db.questions)) {
+    const p = db.projects[q.projectId];
+    if (!p || q.status !== "open" || !q.assigneeIds.includes(uid)) continue;
+    const options =
+      q.type === "single_choice" || q.type === "multi_choice"
+        ? (q.options ?? []).map((o) => ({ id: o.id, label: o.label }))
+        : q.type === "yes_no"
+          ? [{ id: "yes", label: L("ใช่", "Yes") }, { id: "no", label: L("ไม่ใช่", "No") }]
+          : [];
+    items.push({ id: `question:${p.id}:${q.id}`, kind: "question", organization: org, project: { id: p.id, name: p.name }, step: q.stage, summary: q.title, waitingSince: q.createdAt, question: { id: q.id, prompt: q.prompt, options, askedBy: q.stage } });
+  }
+  for (const r of attentionItems(db)) {
+    if (r.kind !== "approval" || r.state !== "unanswered") continue;
+    items.push({ id: `card:${r.targetId}`, kind: "approval", organization: org, project: { id: r.projectId, name: r.projectName }, step: r.stage, summary: r.summary, waitingSince: r.activityAt, cardId: r.targetId });
+  }
+  return items.sort((a, b) => a.waitingSince.localeCompare(b.waitingSince));
+}
+
+/** A free-text or option answer from Waiting on you, as the question's own answer type. */
+function answerValue(q: MockQuestion, text: string): AnswerValue {
+  const option = q.options?.find((o) => o.label === text);
+  if (q.type === "single_choice") return option ? { type: "single_choice", optionId: option.id } : { type: "single_choice", optionId: q.options?.[0]?.id ?? "", note: text };
+  if (q.type === "multi_choice") return { type: "multi_choice", optionIds: option ? [option.id] : [q.options?.[0]?.id ?? ""], ...(option ? {} : { note: text }) };
+  if (q.type === "yes_no") return { type: "yes_no", value: text === L("ใช่", "Yes") };
+  return { type: "free_text", text };
 }
 
 function summary(db: MockDb, p: Project): ProjectSummary {
@@ -1176,6 +1210,31 @@ export function createMockServices(): WeWebPlusServices {
         return subscribeDb((e) => {
           if (["projects.changed", "question.updated", "review.updated", "db.reloaded"].includes(e.type)) listener();
         });
+      },
+    },
+
+    waiting: {
+      async list() {
+        guardOnline();
+        return latency(waitingItems(getDb()), 0);
+      },
+      subscribe(listener) {
+        return subscribeDb((e) => {
+          if (["projects.changed", "question.updated", "review.updated", "db.reloaded"].includes(e.type)) listener();
+        });
+      },
+      async answer(item, text) {
+        const db = getDb();
+        const q = item.question?.id ? db.questions[item.question.id] : undefined;
+        if (!q || q.status !== "open") throw new ServiceError("conflict", "This question is no longer open");
+        if (!text.trim()) throw new ServiceError("validation", "Answer is required", { fieldErrors: { answer: "required" } });
+        q.answer = { value: answerValue(q, text), attachmentIds: [], answeredBy: me(db), answeredAt: nowIso() };
+        q.status = "answered";
+        q.updatedAt = nowIso();
+        emit({ type: "question.updated", projectId: q.projectId, questionId: q.id });
+        emit({ type: "projects.changed" });
+        persist();
+        await latency(null);
       },
     },
 

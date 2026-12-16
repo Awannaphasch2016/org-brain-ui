@@ -11,6 +11,7 @@ import type {
   AgentRun,
   AgentRunStatus,
   ConnectionState,
+  WaitingItem,
   ConversationEvent,
   CreateProjectInput,
   JobRole,
@@ -35,6 +36,7 @@ import { newIdempotencyKey } from "../idempotency";
 import {
   answerText,
   toAttention,
+  waitingFromProjectList,
   toMembers,
   toMessage,
   toProject,
@@ -339,12 +341,15 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
    * The signed-in person's active organization, from GET /web/me, read once. Org Brain's
    * project and setup routes need it as `?org=<id>` (web-api.md §2, §6).
    */
-  let activeOrg: Promise<{ organizationId: string; userId: string }> | null = null;
+  let activeOrg: Promise<{ organizationId: string; organizationName: string; userId: string }> | null = null;
   /** The organization chosen in the account menu (#95), kept in this browser. */
   const chosenOrg = () => (typeof window !== "undefined" ? window.localStorage.getItem(ORG_KEY) : null);
   const session = () =>
     (activeOrg ??= call<WireMe>("GET", "/web/me").then(
-      (me) => ({ organizationId: workingOrganization(me, chosenOrg()), userId: me.user?.id ?? "" }),
+      (me) => {
+        const organizationId = workingOrganization(me, chosenOrg());
+        return { organizationId, organizationName: me.organizations.find((o) => o.id === organizationId)?.name ?? "", userId: me.user?.id ?? "" };
+      },
       (e) => {
         activeOrg = null;
         throw e;
@@ -1056,6 +1061,33 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       // `waitingOnYou` in GET /web/projects (web-api.md §2).
       list: async () => ((await projectList()).waitingOnYou ?? []).map(toAttention),
       subscribe: poll,
+    },
+    waiting: {
+      // GET /web/waiting (first release step 2): every organization the person belongs to, longest-waiting first.
+      // Until Org Brain serves it, the working organization's `waitingOnYou` from GET /web/projects.
+      list: async () => {
+        try {
+          return (await call<{ items: WaitingItem[] }>("GET", "/web/waiting")).items;
+        } catch (e) {
+          if (!(e instanceof ServiceError) || e.code !== "not_found") throw e;
+          const me = await session();
+          const org = { id: me.organizationId, name: me.organizationName };
+          return ((await projectList()).waitingOnYou ?? []).map((w) => waitingFromProjectList(w, org)).sort((a, b) => a.waitingSince.localeCompare(b.waitingSince));
+        }
+      },
+      subscribe: poll,
+      // A question is answered as a reply to its project's phase agent, in the item's organization (as the project page does).
+      answer: async (item, text) => {
+        if (item.kind !== "question" || !item.project || !item.organization) throw new ServiceError("validation", "Only a phase agent's question is answered here");
+        try {
+          await call("POST", `/web/projects/${enc(item.project.id)}/replies?org=${enc(item.organization.id)}`, { text });
+        } catch (e) {
+          if (!(e instanceof ServiceError)) throw e;
+          const reason = REPLY_REASONS[e.details?.reason ?? ""] ?? e.details?.reason;
+          throw new ServiceError(e.code, e.message, { ...e.details, reason });
+        }
+        forget(item.project.id);
+      },
     },
     // GET /web/spend (#142): no organization, it is the company's own spend. 403 unless a platform owner.
     spend: {

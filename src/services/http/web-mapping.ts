@@ -10,6 +10,7 @@ import {
   type AnswerValue,
   type ApprovalPolicy,
   type AttentionItem,
+  type WaitingItem,
   type CurrentSession,
   type JobRole,
   type Message,
@@ -399,6 +400,23 @@ export function toAttention(w: WireWaiting): AttentionItem {
     summary: w.summary ?? "",
     state: "unanswered",
     activityAt: dateOr(w.activityAt),
+  };
+}
+
+/**
+ * A `waitingOnYou` entry of GET /web/projects as a Waiting on you item, for an Org Brain
+ * without GET /web/waiting yet: it carries no question text, so the page links to the project.
+ */
+export function waitingFromProjectList(w: WireWaiting, organization: { id: string; name: string }): WaitingItem {
+  return {
+    id: w.kind === "approval" ? `card:${w.id}` : `question:${w.projectId}:${w.id}`,
+    kind: w.kind,
+    organization,
+    project: { id: w.projectId, name: w.projectName ?? w.projectId },
+    step: w.step,
+    summary: w.summary ?? "",
+    waitingSince: dateOr(w.activityAt),
+    ...(w.kind === "approval" && { cardId: w.id }),
   };
 }
 

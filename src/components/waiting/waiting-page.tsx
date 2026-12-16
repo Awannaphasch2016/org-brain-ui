@@ -1,103 +1,219 @@
 "use client";
 
 import Link from "next/link";
-import { CheckCircle2, ChevronRight, ClipboardCheck, Inbox, MessageCircleQuestion } from "lucide-react";
-import { STAGE_KEYS, type AttentionItem } from "@/domain/types";
-import { useI18n } from "@/i18n";
+import { useState } from "react";
+import { toast } from "sonner";
+import { ExternalLink } from "lucide-react";
+import type { WaitingItem } from "@/domain/types";
+import { useI18n, type TFunction } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
-import { EmptyState, ErrorState, LoadingState } from "@/components/common/states";
+import { EmptyState, ErrorState, LoadingState, errorMessage } from "@/components/common/states";
+import { useSession } from "@/components/app/session";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-export function attentionHref(item: AttentionItem) {
-  const param = item.kind === "question" ? "question" : "review";
-  return `/projects/${item.projectId}/stages/${item.stage}?${param}=${item.targetId}`;
+/** Where an item opens in its project: an approval's card, or the step a question waits in. */
+export function waitingHref(item: WaitingItem) {
+  if (!item.project || !item.step) return null;
+  const base = `/projects/${item.project.id}/stages/${item.step}`;
+  return item.kind === "approval" && item.cardId ? `${base}?review=${item.cardId}` : base;
+}
+
+const NUMBER_WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+function pageTitle(t: TFunction, locale: string, n: number) {
+  if (n === 0) return t("waiting.titleNone");
+  if (n === 1) return t("waiting.titleOne");
+  return t("waiting.titleMany", { n: locale === "en" && n < NUMBER_WORDS.length ? NUMBER_WORDS[n] : n });
 }
 
 export function WaitingPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const services = useServices();
-  const { data, error, loading, reload } = useLive(() => services.attention.list(), [], (cb) => services.attention.subscribe(cb));
-  const unanswered = data?.filter((i) => i.state === "unanswered") ?? [];
-  const answered = data?.filter((i) => i.state === "answered") ?? [];
+  const { data, error, loading, reload } = useLive(() => services.waiting.list(), [], (cb) => services.waiting.subscribe(cb));
+  // Answers sent from here leave the queue at once; Org Brain closes them when the phase agent moves on.
+  const [sent, setSent] = useState<string[]>([]);
+  const items = (data ?? []).filter((i) => !sent.includes(i.id));
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = items.find((i) => i.id === selectedId) ?? items[0] ?? null;
 
   return (
-    <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto bg-surface outline-none">
-      <div className="mx-auto max-w-4xl px-8 py-10">
-        <h1 className="text-2xl font-semibold tracking-tight">{t("waiting.title")}</h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t("waiting.subtitle")}</p>
-        {loading ? (
-          <LoadingState />
-        ) : error ? (
-          <ErrorState error={error} onRetry={reload} />
-        ) : (
-          <>
-            <Section title={t("waiting.unanswered")} items={unanswered} empty={t("waiting.emptyUnanswered")} />
-            <Section title={t("waiting.answered")} items={answered} empty={t("waiting.emptyAnswered")} muted />
-          </>
-        )}
+    <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto bg-background outline-none">
+      <div className="mx-auto grid max-w-7xl gap-8 px-8 py-10 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+        <section aria-labelledby="waiting-title">
+          <h1 id="waiting-title" className="text-3xl font-medium tracking-tight">
+            {loading || error ? t("waiting.title") : pageTitle(t, locale, items.length)}
+          </h1>
+          {loading ? (
+            <LoadingState />
+          ) : error ? (
+            <ErrorState error={error} onRetry={reload} />
+          ) : items.length === 0 ? (
+            <EmptyState title={t("waiting.emptyUnanswered")} className="mt-6 rounded-xl border bg-surface" />
+          ) : (
+            <Queue items={items} selected={selected} onSelect={setSelectedId} />
+          )}
+        </section>
+        {selected ? <ItemCard key={selected.id} item={selected} onSent={() => setSent((s) => [...s, selected.id])} /> : null}
       </div>
     </main>
   );
 }
 
-function Section({ title, items, empty, muted }: { title: string; items: AttentionItem[]; empty: string; muted?: boolean }) {
-  const { t, stageName, relativeTime, formatDateTime } = useI18n();
-  const id = `section-${title.replace(/\W+/g, "-")}`;
+function kindLabel(t: TFunction, item: WaitingItem) {
+  return item.kind === "question" ? t("waiting.kindQuestion") : item.kind === "approval" ? t("waiting.kindApproval") : t("waiting.kindAgent");
+}
+
+/** "Plant tracker · acceptance testing", or the platform agent for an agent request. */
+function placeOf(item: WaitingItem, stageName: (s: NonNullable<WaitingItem["step"]>) => string) {
+  if (item.project) return [item.project.name, item.step ? stageName(item.step) : null].filter(Boolean).join(" · ");
+  return item.agent ?? "";
+}
+
+function Queue({ items, selected, onSelect }: { items: WaitingItem[]; selected: WaitingItem | null; onSelect: (id: string) => void }) {
+  const { t, stageName, formatDateTime } = useI18n();
+  const { session } = useSession();
   return (
-    <section aria-labelledby={id} className="mt-8">
-      <h2 id={id} className="mb-3 flex items-center gap-2 text-sm font-semibold">
-        {title}
-        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{items.length}</span>
+    <ol aria-label={t("waiting.queue")} className="mt-6 border-t border-foreground/80">
+      {items.map((item, i) => {
+        const current = item.id === selected?.id;
+        const elsewhere = item.organization && item.organization.id !== session.organization.id;
+        return (
+          <li key={item.id} className="border-b">
+            <button
+              type="button"
+              aria-current={current ? "true" : undefined}
+              onClick={() => onSelect(item.id)}
+              className={cn("flex w-full gap-3 px-2.5 py-3.5 text-left transition hover:bg-muted/60 focus-visible:outline-offset-[-2px]", current && "bg-accent hover:bg-accent")}
+            >
+              <span aria-hidden className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-attention text-xs font-semibold text-primary-foreground">
+                {i + 1}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-start gap-3">
+                  <span className="flex-1 text-sm font-medium">{item.summary}</span>
+                  <span className="shrink-0 pt-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{kindLabel(t, item)}</span>
+                </span>
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  {placeOf(item, stageName)}
+                  {elsewhere ? ` · ${t("waiting.otherOrganization", { organization: item.organization!.name })}` : null}
+                </span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  <time dateTime={item.waitingSince}>{t("waiting.since", { time: formatDateTime(item.waitingSince) })}</time>
+                </span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function ItemCard({ item, onSent }: { item: WaitingItem; onSent: () => void }) {
+  const { t, stageName, formatDateTime } = useI18n();
+  const place = placeOf(item, stageName);
+  return (
+    <section aria-labelledby="waiting-item-title" className="self-start rounded-xl border bg-surface p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">{kindLabel(t, item)}</span>
+        <span className="text-xs text-muted-foreground">{t("waiting.header", { place, time: formatDateTime(item.waitingSince) })}</span>
+      </div>
+      <h2 id="waiting-item-title" className="mt-3 text-xl font-semibold leading-snug">
+        {item.question?.prompt ?? item.summary}
       </h2>
-      {items.length === 0 ? (
-        <EmptyState icon={muted ? Inbox : CheckCircle2} title={empty} className="rounded-xl border bg-card" />
+      {item.kind === "question" && item.question ? (
+        <AnswerForm item={item} onSent={onSent} />
+      ) : item.kind === "agent_request" ? (
+        <Footer hint={item.agent ? `${t("waiting.fromAgent", { agent: item.agent })}. ${t("waiting.agentHint")}` : t("waiting.agentHint")}>
+          {item.url ? (
+            <Button asChild variant="outline">
+              <a href={item.url} target="_blank" rel="noreferrer">
+                {t("waiting.openWork")}
+                <ExternalLink className="size-3.5" aria-hidden />
+              </a>
+            </Button>
+          ) : null}
+        </Footer>
       ) : (
-        <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-          {items.map((item) => {
-            const Icon = item.kind === "question" ? MessageCircleQuestion : ClipboardCheck;
-            return (
-              <li key={item.id}>
-                <Link
-                  href={attentionHref(item)}
-                  className="group flex items-center gap-4 px-4 py-3.5 transition hover:bg-muted/60 focus-visible:outline-offset-[-2px]"
-                >
-                  <span
-                    className={cn(
-                      "flex size-9 shrink-0 items-center justify-center rounded-lg",
-                      muted ? "bg-muted text-muted-foreground" : "bg-accent text-accent-foreground",
-                    )}
-                  >
-                    <Icon className="size-4.5" aria-hidden />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{item.summary}</span>
-                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                      {item.projectName} · {t("common.stage", { n: STAGE_KEYS.indexOf(item.stage) + 1 })} {stageName(item.stage)} ·{" "}
-                      {item.kind === "question" ? t("waiting.question") : t("waiting.approval")}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 flex-col items-end gap-1">
-                    <span
-                      className={cn(
-                        "rounded-full px-2 py-0.5 text-[11px] font-medium",
-                        muted ? "bg-success-soft text-success" : "bg-warning-soft text-warning",
-                      )}
-                    >
-                      {muted ? t("waiting.statusAnswered") : t("waiting.statusUnanswered")}
-                    </span>
-                    <time dateTime={item.activityAt} title={formatDateTime(item.activityAt)} className="text-xs text-muted-foreground">
-                      {relativeTime(item.activityAt)}
-                    </time>
-                  </span>
-                  <ChevronRight className="size-4 text-muted-foreground group-hover:text-foreground" aria-hidden />
-                  <span className="sr-only">{t("waiting.open")}</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <Footer hint={item.kind === "approval" ? t("waiting.cardHint") : t("waiting.projectHint")}>
+          {waitingHref(item) ? (
+            <Button asChild>
+              <Link href={waitingHref(item)!}>{item.kind === "approval" ? t("waiting.openCard") : t("waiting.openProject")}</Link>
+            </Button>
+          ) : null}
+        </Footer>
       )}
     </section>
+  );
+}
+
+function Footer({ hint, children }: { hint: string; children?: React.ReactNode }) {
+  return (
+    <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+      <p className="text-xs text-muted-foreground">{hint}</p>
+      {children}
+    </div>
+  );
+}
+
+const OWN = "__own__";
+
+function AnswerForm({ item, onSent }: { item: WaitingItem; onSent: () => void }) {
+  const { t } = useI18n();
+  const services = useServices();
+  const options = item.question!.options;
+  const [choice, setChoice] = useState<string>(options[0]?.id ?? OWN);
+  const [own, setOwn] = useState("");
+  const [sending, setSending] = useState(false);
+  const text = choice === OWN ? own.trim() : (options.find((o) => o.id === choice)?.label ?? "");
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (!text) return;
+    setSending(true);
+    try {
+      await services.waiting.answer(item, text);
+      toast.success(t("waiting.sent"));
+      onSent();
+    } catch (err) {
+      toast.error(errorMessage(t, err));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={send} className="mt-5">
+      {options.length === 0 ? (
+        <Textarea aria-label={t("waiting.answerPlaceholder")} placeholder={t("waiting.answerPlaceholder")} value={own} onChange={(e) => setOwn(e.target.value)} rows={4} />
+      ) : (
+        <fieldset className="space-y-2.5">
+          <legend className="sr-only">{item.question!.prompt}</legend>
+          {[...options, { id: OWN, label: t("waiting.ownAnswer") }].map((o) => {
+            const on = choice === o.id;
+            return (
+              <label key={o.id} className={cn("block cursor-pointer rounded-lg border bg-background px-4 py-3 transition", on && "border-primary bg-accent ring-1 ring-primary")}>
+                <span className="flex items-center gap-3 text-sm font-medium">
+                  <input type="radio" name="answer" value={o.id} checked={on} onChange={() => setChoice(o.id)} className="size-4 accent-[var(--primary)]" />
+                  {o.label}
+                </span>
+                {o.id === OWN && on ? (
+                  <Input autoFocus className="mt-2.5 bg-background" aria-label={t("waiting.ownPlaceholder")} placeholder={t("waiting.ownPlaceholder")} value={own} onChange={(e) => setOwn(e.target.value)} />
+                ) : null}
+              </label>
+            );
+          })}
+        </fieldset>
+      )}
+      <Footer hint={t("waiting.goesTo", { agent: item.question!.askedBy, project: item.project?.name ?? "" })}>
+        <Button type="submit" disabled={!text || sending}>
+          {t("waiting.send")}
+        </Button>
+      </Footer>
+    </form>
   );
 }

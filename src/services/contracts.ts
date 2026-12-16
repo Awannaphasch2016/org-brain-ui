@@ -13,6 +13,7 @@
 import type {
   AgentRun,
   AttentionItem,
+  WaitingItem,
   PlatformAgentsReport,
   SpendReport,
   ReportView,
@@ -256,6 +257,17 @@ export interface AttentionService {
   subscribe(listener: () => void): Unsubscribe;
 }
 
+/**
+ * Waiting on you (first release step 2): what waits on the signed-in person in
+ * every organization they belong to. A question is answered here, as a reply to
+ * its project's phase agent in the item's organization; an approval opens its card.
+ */
+export interface WaitingService {
+  list(): Promise<WaitingItem[]>;
+  subscribe(listener: () => void): Unsubscribe;
+  answer(item: WaitingItem, text: string): Promise<void>;
+}
+
 /** Admins only (`org.manage`): the ISO workflow cost dashboard's figures. Real data only: the mock answers with an empty report. */
 /** Who the Costs page is for, from Org Brain's own session (`GET /web/me`). */
 export interface CostScope {
@@ -350,6 +362,7 @@ export interface WeWebPlusServices {
   github: GitHubIntegrationService;
   handoff: HandoffService;
   attention: AttentionService;
+  waiting: WaitingService;
   costs: CostService;
   delegates: DelegateAgentService;
   platformAgents: PlatformAgentService;

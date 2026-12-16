@@ -28,6 +28,10 @@
     },
     "$comment": "WeWebPlus brand (src/brand/wewebplus.json) as Figma holds it in this file. 'attention' is still named amber-dot in Figma."
   },
+  "screens": {
+    "$comment": "Screens built from a design in another Figma file: the file, its saved version and the frames the code follows.",
+    "waiting": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2433741023615662824", "nodes": { "karant": "158:624", "wewebplus": "158:1294" }, "code": "src/components/waiting/waiting-page.tsx" }
+  },
   "brands": {
     "$comment": "Where each brand file's colours come from. CI checks each file against its snapshot (no Figma access needed) and that each source version exists in its Figma file.",
     "wewebplus": { "file": "src/brand/wewebplus.json", "source": "tokens" },
