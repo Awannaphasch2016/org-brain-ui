@@ -1,13 +1,8 @@
 import type { User } from "@/domain/types";
 import { cn } from "@/lib/utils";
 
-const PALETTE = [
-  "bg-blue-100 text-blue-800",
-  "bg-emerald-100 text-emerald-800",
-  "bg-amber-100 text-amber-900",
-  "bg-violet-100 text-violet-800",
-  "bg-rose-100 text-rose-800",
-];
+// Brand roles only: an avatar's colour tells people apart and means nothing, so it uses no status colour.
+const PALETTE = ["bg-accent text-accent-foreground", "bg-muted text-foreground", "bg-primary text-primary-foreground"];
 
 export function UserAvatar({ user, size = "sm", className }: { user?: User; size?: "xs" | "sm" | "md"; className?: string }) {
   const idx = user ? [...user.id].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length : 0;

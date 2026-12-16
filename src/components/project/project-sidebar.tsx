@@ -16,11 +16,11 @@ const COLLAPSE_KEY = "wewebplus.sidebar.collapsed";
 
 const DOT: Record<ProjectStatus, string> = {
   running: "bg-primary",
-  waiting_for_human: "bg-amber-500",
-  in_review: "bg-amber-500",
+  waiting_for_human: "bg-attention",
+  in_review: "bg-attention",
   recording: "bg-primary",
   finalizing: "bg-primary",
-  completed: "bg-emerald-600",
+  completed: "bg-success",
   failed: "bg-destructive",
   cancelled: "bg-muted-foreground/50",
   rejected: "bg-destructive",
@@ -134,10 +134,10 @@ export function ProjectSidebar({ activeProjectId }: { activeProjectId: string })
                   )}
                   {p.pendingForMe > 0 &&
                     (collapsed ? (
-                      <span className="absolute right-0.5 top-0.5 size-2.5 rounded-full bg-amber-500 ring-2 ring-surface" aria-hidden />
+                      <span className="absolute right-0.5 top-0.5 size-2.5 rounded-full bg-attention ring-2 ring-surface" aria-hidden />
                     ) : (
                       <span
-                        className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-900"
+                        className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-warning-soft px-1.5 text-[11px] font-semibold text-warning"
                         aria-label={t("sidebar.pending", { n: p.pendingForMe })}
                       >
                         {p.pendingForMe}

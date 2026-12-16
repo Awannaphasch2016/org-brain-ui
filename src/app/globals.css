@@ -2,14 +2,14 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* WeWebPlus is light-theme only. No dark variant is defined on purpose. */
+/* Both brands are light-theme only. No dark variant is defined on purpose. */
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans), var(--font-noto-thai), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --font-heading: var(--font-sans);
+  --font-sans: var(--font-interface), var(--font-noto-thai), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-exact), ui-monospace, monospace;
+  --font-heading: var(--font-conversation), var(--font-noto-thai), ui-serif, Georgia, serif;
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -33,6 +33,8 @@
   --color-warning-soft: var(--warning-soft);
   --color-info-soft: var(--info-soft);
   --color-danger-soft: var(--danger-soft);
+  --color-attention: var(--attention);
+  --color-rule: var(--rule-color);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -40,34 +42,10 @@
   --radius-2xl: calc(var(--radius) * 1.8);
 }
 
-:root {
-  --background: oklch(1 0 0);
-  --surface: oklch(0.985 0.002 250);
-  --foreground: oklch(0.21 0.02 260);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.02 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.02 260);
-  --primary: oklch(0.51 0.19 260);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.965 0.006 255);
-  --secondary-foreground: oklch(0.27 0.03 260);
-  --muted: oklch(0.966 0.004 255);
-  --muted-foreground: oklch(0.47 0.02 260);
-  --accent: oklch(0.955 0.025 255);
-  --accent-foreground: oklch(0.38 0.15 260);
-  --destructive: oklch(0.53 0.21 27);
-  --border: oklch(0.915 0.008 255);
-  --input: oklch(0.88 0.01 255);
-  --ring: oklch(0.58 0.17 260);
-  --success: oklch(0.5 0.13 155);
-  --success-soft: oklch(0.96 0.04 155);
-  --warning: oklch(0.52 0.13 70);
-  --warning-soft: oklch(0.97 0.05 85);
-  --info-soft: oklch(0.96 0.025 255);
-  --danger-soft: oklch(0.965 0.025 25);
-  --radius: 0.5rem;
-}
+/* No colour, font or radius values here: the brand sets them (src/brand). The
+   root layout writes the default brand for the first paint, and BrandProvider
+   writes the working organization's brand on <html>. */
+
 
 @layer base {
   * {
@@ -79,6 +57,10 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  /* Page titles use the brand's conversation typeface (Newsreader in Karant.ai, Geist in WeWebPlus). */
+  h1 {
+    font-family: var(--font-heading);
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {

@@ -55,7 +55,7 @@ If the question/review belongs to a different stage than the URL, nothing is foc
 | Search | Case-insensitive substring filter on project name; "No matching projects" when empty |
 | Link target | `/projects/:id/stages/:currentStage`; the active project has `aria-current="page"` |
 | Status | Colored dot per `ProjectStatus` (expanded mode) |
-| Pending indicator | Amber count badge with `pendingForMe` (expanded) or amber dot on the initial (collapsed) |
+| Pending indicator | Count badge (`warning` on `warning-soft`) with `pendingForMe` (expanded) or an `attention` dot on the initial (collapsed) |
 | Collapse | Toggle collapses to a 56 px icon rail showing each project's initial; state persisted in `localStorage["wewebplus.sidebar.collapsed"]` |
 | Tooltips | In the icon rail every item has a right-side tooltip and `aria-label`: "<name> — <status>, N waiting on you". The collapse/expand and "Create project" buttons have tooltips. |
 | Live | Reloads on `ProjectService.subscribeList` |

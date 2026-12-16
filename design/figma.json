@@ -24,8 +24,40 @@
       "warning": { "id": "VariableID:2:20", "hex": "#975800" },
       "warning-soft": { "id": "VariableID:2:21", "hex": "#fff3d0" },
       "info-soft": { "id": "VariableID:2:22", "hex": "#e7f3ff" },
-      "amber-dot": { "id": "VariableID:2:23", "hex": "#fe9a00", "code": "tailwind:amber-500" }
+      "attention": { "id": "VariableID:2:23", "hex": "#fe9a00", "figmaName": "amber-dot" }
     },
-    "codeOnly": ["card", "card-foreground", "popover", "popover-foreground", "secondary", "secondary-foreground", "ring"]
+    "$comment": "WeWebPlus brand (src/brand/wewebplus.json) as Figma holds it in this file. 'attention' is still named amber-dot in Figma."
+  },
+  "brands": {
+    "$comment": "Where each brand file's colours come from. CI checks each file against its snapshot (no Figma access needed) and that each source version exists in its Figma file.",
+    "wewebplus": { "file": "src/brand/wewebplus.json", "source": "tokens" },
+    "karant": {
+      "file": "src/brand/karant.json",
+      "fileKey": "MXynI8zZCtK7NHvYfduALX",
+      "version": "2433726245648923861",
+      "collection": "WeWebPlus Color",
+      "mode": "Karant.ai",
+      "variables": {
+        "background": { "id": "VariableID:13:3", "hex": "#fbf9f4" },
+        "surface": { "id": "VariableID:13:4", "hex": "#f6f3ec" },
+        "foreground": { "id": "VariableID:13:5", "hex": "#1a1714" },
+        "primary": { "id": "VariableID:13:6", "hex": "#1a1714" },
+        "primary-foreground": { "id": "VariableID:13:7", "hex": "#fbf9f4" },
+        "muted": { "id": "VariableID:13:8", "hex": "#efebe2" },
+        "muted-foreground": { "id": "VariableID:13:9", "hex": "#696258" },
+        "accent": { "id": "VariableID:13:10", "hex": "#efebe2" },
+        "accent-foreground": { "id": "VariableID:13:11", "hex": "#1a1714" },
+        "border": { "id": "VariableID:13:12", "hex": "#e0dacd" },
+        "input": { "id": "VariableID:13:13", "hex": "#d0c9bb" },
+        "destructive": { "id": "VariableID:13:14", "hex": "#d62a12" },
+        "danger-soft": { "id": "VariableID:13:15", "hex": "#fde4dc" },
+        "success": { "id": "VariableID:13:16", "hex": "#00804a" },
+        "success-soft": { "id": "VariableID:13:17", "hex": "#e2f0e4" },
+        "warning": { "id": "VariableID:13:18", "hex": "#d62a12" },
+        "warning-soft": { "id": "VariableID:13:19", "hex": "#fde4dc" },
+        "info-soft": { "id": "VariableID:13:20", "hex": "#efebe2" },
+        "attention": { "id": "VariableID:13:21", "hex": "#d62a12", "figmaName": "amber-dot" }
+      }
+    }
   }
 }

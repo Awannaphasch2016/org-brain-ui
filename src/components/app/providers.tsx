@@ -6,6 +6,7 @@ import { I18nProvider } from "@/i18n";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ConnectionGate } from "./connection-gate";
 import { SessionProvider } from "./session";
+import { BrandProvider } from "./brand-provider";
 import { AppSkeleton } from "./app-skeleton";
 
 /**
@@ -24,7 +25,9 @@ export function Providers({ children }: { children: ReactNode }) {
       <I18nProvider>
         <TooltipProvider delayDuration={300}>
           <ConnectionGate>
-            <SessionProvider fallback={<AppSkeleton />}>{children}</SessionProvider>
+            <SessionProvider fallback={<AppSkeleton />}>
+              <BrandProvider>{children}</BrandProvider>
+            </SessionProvider>
           </ConnectionGate>
         </TooltipProvider>
       </I18nProvider>

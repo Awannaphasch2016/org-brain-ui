@@ -137,7 +137,7 @@ function Report({ report, stale }: { report: PlatformAgentsReport; stale: boolea
 
       {report.unclaimed.count > 0 ? (
         <p className="flex flex-wrap items-center gap-x-2 text-sm" data-testid="platform-agents-unclaimed">
-          <span aria-hidden className="size-2 rounded-full bg-amber-500" />
+          <span aria-hidden className="size-2 rounded-full bg-attention" />
           <span className="font-medium">{t(report.unclaimed.count === 1 ? "platformAgents.unclaimedOne" : "platformAgents.unclaimedMany", { n: report.unclaimed.count })}</span>
           {report.unclaimed.oldestAt ? <span className="text-xs text-muted-foreground">· {t("platformAgents.oldest", { time: relativeTime(report.unclaimed.oldestAt) })}</span> : null}
         </p>

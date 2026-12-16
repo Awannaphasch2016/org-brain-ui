@@ -85,7 +85,7 @@ export function CodeExplorer() {
                 {t("code.readOnly")}
               </span>
             </div>
-            <pre className="flex-1 overflow-auto bg-[#fbfcfe] py-2 font-mono text-[12.5px] leading-5 scrollbar-thin" tabIndex={0} aria-label={file.path}>
+            <pre className="flex-1 overflow-auto bg-surface py-2 font-mono text-[12.5px] leading-5 scrollbar-thin" tabIndex={0} aria-label={file.path}>
               <code>
                 {lines.map((l, i) => (
                   <div key={i} className="flex">
