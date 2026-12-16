@@ -134,7 +134,6 @@ export const en = {
     mode: { daily: "Daily", running: "Running total", calendar: "Calendar" },
     bill: "Bill forecast",
     now: "{amount} now",
-    forecast: "forecast",
     budget: "{amount} budget",
     budgetLabel: "Budget",
     spentSoFar: "Spent so far",

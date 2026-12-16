@@ -136,7 +136,6 @@ export const th: Dictionary = {
     mode: { daily: "รายวัน", running: "ยอดสะสม", calendar: "ปฏิทิน" },
     bill: "ประมาณการบิล",
     now: "ตอนนี้ {amount}",
-    forecast: "ประมาณการ",
     budget: "งบ {amount}",
     budgetLabel: "งบประมาณ",
     spentSoFar: "ใช้ไปแล้ว",
