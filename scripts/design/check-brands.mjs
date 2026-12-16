@@ -1,7 +1,7 @@
 // Brand check. Runs before every build (package.json "prebuild") and in CI.
 //
 // Every brand file in src/brand must:
-//   - set all colour roles, as #rrggbb, and the fonts, radius and rule;
+//   - set all colour roles, as #rrggbb, and the fonts, mark, radius and rule;
 //   - give body text (foreground on background) at least 4.5:1 contrast (WCAG AA);
 //   - keep primary apart from every status colour, so the main action never reads as a status.
 //
@@ -44,6 +44,8 @@ for (const file of files) {
   }
   for (const role of Object.keys(color)) if (!ROLES.includes(role)) error(`${where}: "${role}" is not a colour role.`);
   for (const k of ["conversation", "interface", "exact"]) if (!brand.font?.[k]) error(`${where}: font.${k} is missing.`);
+  if (!brand.mark?.name) error(`${where}: mark.name is missing.`);
+  if (brand.mark?.logo && !fs.existsSync(path.join(ROOT, "public", brand.mark.logo))) error(`${where}: mark.logo ${brand.mark.logo} is not a file in public/.`);
   if (!brand.radius) error(`${where}: radius is missing.`);
   if (!brand.rule?.weight || !ROLES.includes(brand.rule?.color)) error(`${where}: rule needs a weight and a colour role.`);
   if (color.foreground && color.background) {
