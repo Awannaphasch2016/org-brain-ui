@@ -887,8 +887,8 @@ export interface AttentionItem {
 export interface WaitingItem {
   /** "card:<cardId>" | "question:<projectKey>:<seq>" | "agent:<workItemId>" */
   id: string;
-  kind: "approval" | "question" | "agent_request";
-  /** Null for an agent request: platform agents work on Org Brain itself. */
+  kind: "approval" | "question" | "platform_agent_request";
+  /** Null for a platform agent request: platform agents work on Org Brain itself. */
   organization: { id: OrganizationId; name: string } | null;
   project: { id: ProjectId; name: string } | null;
   step: StageKey | null;
@@ -905,9 +905,9 @@ export interface WaitingItem {
     /** The phase agent that asked, e.g. "acceptance". */
     askedBy: string;
   };
-  /** An agent request: the platform agent asking, e.g. "pia". */
-  agent?: string;
-  /** An agent request: where the work lives. */
+  /** A platform agent request: the platform agent asking, e.g. "pia". */
+  platformAgent?: string;
+  /** A platform agent request: where the work lives. */
   url?: string | null;
 }
 
