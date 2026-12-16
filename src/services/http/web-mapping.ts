@@ -184,16 +184,33 @@ export function withOpenCards(messages: WireMessage[], steps: Pick<WireStep, "ke
 export function withAgentQuestions(messages: WireMessage[]): WireMessage[] {
   // Each reply answers the oldest question of its step still waiting (#111): the step runner asks
   // one question at a time, and a batch is answered in order. Any status but answered or closed waits.
+  // #159: a question is armed once the run's `waiting` status event follows it; a later status event
+  // that is not `waiting` (running, done, decision…) means the run moved past it, answered or not, so
+  // it stops waiting and no later reply is taken as its answer (a restart message, for one).
   const waiting = new Map<string, number[]>();
+  const pending = new Map<string, number[]>();
   const answers = new Map<number, WireMessage>();
+  const movedOn = new Set<number>();
   messages.forEach((m, i) => {
     const step = m.step ?? "";
     if (m.kind === "question" && m.question && m.question.status !== "answered" && m.question.status !== "closed") {
       waiting.set(step, [...(waiting.get(step) ?? []), i]);
+      pending.set(step, [...(pending.get(step) ?? []), i]);
+    } else if (m.kind === "event") {
+      const state = m.body.trim().toLowerCase();
+      if (state === "waiting") pending.set(step, []);
+      else if (state) {
+        const armed = (waiting.get(step) ?? []).filter((q) => !(pending.get(step) ?? []).includes(q));
+        for (const q of armed) movedOn.add(q);
+        waiting.set(step, (waiting.get(step) ?? []).filter((q) => !armed.includes(q)));
+      }
     } else if (isReply(m)) {
       const queue = waiting.get(step);
       const q = queue?.shift();
-      if (q !== undefined) answers.set(q, m);
+      if (q !== undefined) {
+        answers.set(q, m);
+        pending.set(step, (pending.get(step) ?? []).filter((x) => x !== q));
+      }
     }
   });
   return messages.map((m, i) => {
@@ -202,6 +219,7 @@ export function withAgentQuestions(messages: WireMessage[]): WireMessage[] {
     const options = q.options ?? [];
     const recommended = q.recommendedOptionId ? undefined : options.find((o) => /\(recommended\)/i.test(o.label));
     const reply = answers.get(i);
+    if (movedOn.has(i)) return { ...m, questionId: m.questionId ?? q.id, question: { ...q, ...(recommended && { recommendedOptionId: recommended.id }), status: "closed" as const } };
     if (!recommended && !reply) return m;
     const chosen = reply && options.find((o) => o.label === reply.body.trim());
     const question: WireQuestion = {
@@ -223,22 +241,18 @@ export function withAgentQuestions(messages: WireMessage[]): WireMessage[] {
 
 /**
  * #159: a question answered before Org Brain stored Slack answers as replies (org-brain #617) has no
- * reply row, so it would stay open, with its answer controls live. Once the step's run has moved on
- * after it (resumed after it was asked, or a later step runs), it no longer needs an answer.
+ * reply row, so it would stay open, with its answer controls live. withAgentQuestions closes one the
+ * run moved past (its status events); this closes one whose step is over, a later step running.
  */
 export function withMovedOnQuestions(messages: WireMessage[], run: { step: string; state?: string; status?: string; since?: string; startedAt?: string } | null | undefined): WireMessage[] {
   if (!run) return messages;
   const runIdx = STAGE_KEYS.indexOf(run.step as StageKey);
-  const state = run.state ?? run.status ?? "";
-  const since = Date.parse(run.since ?? run.startedAt ?? "");
   if (runIdx < 0) return messages;
   return messages.map((m) => {
     const q = m.question;
     if (m.kind !== "question" || !q || q.status === "answered" || q.status === "closed" || !m.step) return m;
     const idx = STAGE_KEYS.indexOf(m.step);
-    const asked = Date.parse(m.createdAt);
-    const resumedAfter = idx === runIdx && !/^waiting/.test(state) && since > asked;
-    return idx < runIdx || resumedAfter ? { ...m, question: { ...q, status: "closed" as const } } : m;
+    return idx < runIdx ? { ...m, question: { ...q, status: "closed" as const } } : m;
   });
 }
 
