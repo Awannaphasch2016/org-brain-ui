@@ -26,5 +26,5 @@
     "exact": "var(--font-geist-mono)"
   },
   "radius": "0.5rem",
-  "rule": { "weight": "2px", "color": "foreground" }
+  "rule": { "weight": "1px", "color": "foreground" }
 }
