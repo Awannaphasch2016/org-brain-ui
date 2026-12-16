@@ -25,6 +25,7 @@
     "interface": "var(--font-geist-sans)",
     "exact": "var(--font-geist-mono)"
   },
+  "mark": { "name": "Karant.ai" },
   "radius": "0.5rem",
   "rule": { "weight": "1px", "color": "foreground" }
 }

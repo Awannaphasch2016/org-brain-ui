@@ -70,6 +70,8 @@ export interface Brand {
   color: Record<ColorRole, string>;
   /** CSS font stacks: conversation text and page titles, the interface, and exact values (ids, addresses, codes). */
   font: { conversation: string; interface: string; exact: string };
+  /** The name and logo the app shows for the organization. Without a logo, the name alone is the mark, set in the conversation typeface. */
+  mark: { name: string; logo?: string };
   /** Base corner radius, e.g. "0.5rem". */
   radius: string;
   /** Section rules. */
