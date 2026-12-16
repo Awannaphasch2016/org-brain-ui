@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -438,11 +439,13 @@ function list(locale: string, items: string[], type: "conjunction" | "disjunctio
 
 /** "Can approve or ask for a revision on Requirements and Architecture in Office plant tracker until 28 Dec 2026." */
 export function grantSentence(t: TFunction, locale: string, g: DelegateGrant, date: (iso: string, locale: string) => string) {
+  const until = g.expiresAt ? t("delegates.until", { date: date(g.expiresAt, locale) }) : t("delegates.noEnd");
+  if (g.everything) return t("delegates.everythingSentence", { until });
   return t("delegates.grantSentence", {
     actions: list(locale, g.actions.map((a) => actionWords(t, a)), "disjunction"),
     steps: g.steps.length ? t("delegates.onSteps", { steps: list(locale, g.steps.map((s) => stepName(t, s)), "conjunction") }) : t("delegates.onEveryStep"),
     where: g.newProjects || !g.project ? t("delegates.inNewProjects") : t("delegates.inProject", { project: g.project.name }),
-    until: g.expiresAt ? t("delegates.until", { date: date(g.expiresAt, locale) }) : t("delegates.noEnd"),
+    until,
   });
 }
 
@@ -500,6 +503,8 @@ function GrantForm({ agent, onDone, onCancel }: { agent: DelegateAgent; onDone: 
   const services = useServices();
   const id = useId();
   const { data: projects } = useLive(() => services.projects.list(), []);
+  // Owner, 2026-12-15: everything the person may do is the default; a scope is chosen only to limit it.
+  const [everything, setEverything] = useState(true);
   const [project, setProject] = useState<string>("");
   const [allSteps, setAllSteps] = useState(true);
   const [steps, setSteps] = useState<StageKey[]>([]);
@@ -511,10 +516,12 @@ function GrantForm({ agent, onDone, onCancel }: { agent: DelegateAgent; onDone: 
   const today = dateInput(new Date());
   // The end of the chosen day, in the person's own time zone.
   const expiresAt = until ? new Date(`${until}T23:59:59`).toISOString() : "";
-  const ready = !!project && actions.length > 0 && (allSteps || steps.length > 0) && !!until && until >= today;
+  const scoped = !!project && actions.length > 0 && (allSteps || steps.length > 0);
+  const ready = (everything || scoped) && !!until && until >= today;
   const preview: DelegateGrant | null = ready
     ? {
         id: "preview",
+        everything,
         project: project === "new" ? null : { id: project, name: projects?.find((p) => p.id === project)?.name ?? project },
         newProjects: project === "new",
         steps: allSteps ? [] : steps,
@@ -534,7 +541,10 @@ function GrantForm({ agent, onDone, onCancel }: { agent: DelegateAgent; onDone: 
         setBusy(true);
         setRefusal(null);
         try {
-          await services.delegates.grant(agent.id, { project, steps: allSteps ? [] : steps, actions, expiresAt });
+          await services.delegates.grant(
+            agent.id,
+            everything ? { everything: true, project: "new", steps: [], actions: [], expiresAt } : { project, steps: allSteps ? [] : steps, actions, expiresAt },
+          );
           toast.success(t("delegates.granted"));
           onDone();
         } catch (err) {
@@ -544,6 +554,32 @@ function GrantForm({ agent, onDone, onCancel }: { agent: DelegateAgent; onDone: 
         }
       }}
     >
+      <fieldset>
+        <legend className="mb-1.5 text-sm font-medium">{t("delegates.form.scope")}</legend>
+        <RadioGroup
+          value={everything ? "everything" : "limit"}
+          onValueChange={(v) => setEverything(v === "everything")}
+          className="gap-1.5"
+          data-testid="delegate-grant-scope"
+        >
+          {(["everything", "limit"] as const).map((v) => (
+            <Label
+              key={v}
+              htmlFor={`${id}-${v}`}
+              className="flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2 font-normal has-data-[state=checked]:border-primary has-data-[state=checked]:bg-accent"
+            >
+              <RadioGroupItem id={`${id}-${v}`} value={v} className="mt-0.5" data-testid={`delegate-grant-${v}`} />
+              <span>
+                <span className="block font-medium">{t(`delegates.form.${v}`)}</span>
+                <span className="block text-xs text-muted-foreground">{t(`delegates.form.${v}Hint`)}</span>
+              </span>
+            </Label>
+          ))}
+        </RadioGroup>
+      </fieldset>
+
+      {!everything && (
+        <div className="space-y-4" data-testid="delegate-grant-limits">
       <div>
         <Label htmlFor={`${id}-project`} className="mb-1.5">
           {t("delegates.form.project")}
@@ -605,6 +641,8 @@ function GrantForm({ agent, onDone, onCancel }: { agent: DelegateAgent; onDone: 
           ))}
         </div>
       </fieldset>
+        </div>
+      )}
 
       <div>
         <Label htmlFor={`${id}-until`} className="mb-1.5">

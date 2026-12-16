@@ -72,11 +72,13 @@ export function toDelegateGrant(raw: unknown): DelegateGrant {
   const project = projectOf(o);
   const actions = pick(o, "actions");
   const covers = str(pick(o, "covers", "scope"));
+  const everything = pick(o, "everything") === true || covers === "all";
   return {
     id: str(pick(o, "id", "grantId")) ?? "",
+    ...(everything ? { everything: true } : {}),
     project,
     // `covers: "new-projects"` with `project: null` (Org Brain's GET /web/agents, #129).
-    newProjects: pick(o, "newProjects") === true || (!project && (covers === "new-projects" || covers === "new_projects")),
+    newProjects: !everything && (pick(o, "newProjects") === true || (!project && (covers === "new-projects" || covers === "new_projects"))),
     steps: stepsOf(o),
     actions: Array.isArray(actions) ? [...new Set(actions.map(str).filter((x): x is string => !!x).map(actionOf))] : [],
     expiresAt: str(pick(o, "expiresAt", "expires_at")) ?? null,
@@ -136,6 +138,7 @@ export function keyOf(raw: unknown): string {
 
 /** The grant body Org Brain takes (#129). */
 export function grantBody(input: DelegateGrantInput) {
+  if (input.everything) return { everything: true, expiresAt: input.expiresAt };
   const phases = input.steps.length ? input.steps.map((s) => ORG_BRAIN_STEP[s]) : ["*"];
   return input.project === "new"
     ? { newProjects: true, phases, actions: input.actions, expiresAt: input.expiresAt }

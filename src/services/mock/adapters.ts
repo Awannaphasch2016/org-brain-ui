@@ -1243,17 +1243,18 @@ export function createMockServices(): WeWebPlusServices {
         const agent = delegate(db, agentId);
         if (agent.owner?.id !== me(db)) throw new ServiceError("permission", "You can only give grants to a delegate agent you registered");
         if (agent.disabled) throw new ServiceError("conflict", "This delegate agent is disabled");
-        if (!input.actions.length) throw new ServiceError("validation", "Choose at least one decision", { fieldErrors: { actions: "required" } });
+        if (!input.everything && !input.actions.length) throw new ServiceError("validation", "Choose at least one decision", { fieldErrors: { actions: "required" } });
         if (!(new Date(input.expiresAt).getTime() > Date.now())) throw new ServiceError("validation", "The expiry must be in the future", { fieldErrors: { expiresAt: "past" } });
-        if (input.project !== "new" && input.actions.includes("project.create"))
+        if (!input.everything && input.project !== "new" && input.actions.includes("project.create"))
           throw new ServiceError("validation", "Finishing a project's setup can be given only for new projects", { fieldErrors: { actions: "new_projects_only" } });
-        const p = input.project === "new" ? null : project(db, input.project);
+        const p = input.everything || input.project === "new" ? null : project(db, input.project);
         const grant: DelegateGrant = {
           id: nextId("dgr"),
+          ...(input.everything ? { everything: true } : {}),
           project: p ? { id: p.id, name: p.name } : null,
-          newProjects: input.project === "new",
-          steps: [...input.steps],
-          actions: [...input.actions],
+          newProjects: !input.everything && input.project === "new",
+          steps: input.everything ? [] : [...input.steps],
+          actions: input.everything ? [] : [...input.actions],
           expiresAt: input.expiresAt,
           createdAt: nowIso(),
           revokedAt: null,
