@@ -67,10 +67,10 @@ function kindLabel(t: TFunction, item: WaitingItem) {
   return item.kind === "question" ? t("waiting.kindQuestion") : item.kind === "approval" ? t("waiting.kindApproval") : t("waiting.kindAgent");
 }
 
-/** "Plant tracker · acceptance testing", or the platform agent for an agent request. */
+/** "Plant tracker · acceptance testing", or the platform agent for a platform agent request. */
 function placeOf(item: WaitingItem, stageName: (s: NonNullable<WaitingItem["step"]>) => string) {
   if (item.project) return [item.project.name, item.step ? stageName(item.step) : null].filter(Boolean).join(" · ");
-  return item.agent ?? "";
+  return item.platformAgent ?? "";
 }
 
 function Queue({ items, selected, onSelect }: { items: WaitingItem[]; selected: WaitingItem | null; onSelect: (id: string) => void }) {
@@ -127,8 +127,8 @@ function ItemCard({ item, onSent }: { item: WaitingItem; onSent: () => void }) {
       </h2>
       {item.kind === "question" && item.question ? (
         <AnswerForm item={item} onSent={onSent} />
-      ) : item.kind === "agent_request" ? (
-        <Footer hint={item.agent ? `${t("waiting.fromAgent", { agent: item.agent })}. ${t("waiting.agentHint")}` : t("waiting.agentHint")}>
+      ) : item.kind === "platform_agent_request" ? (
+        <Footer hint={item.platformAgent ? `${t("waiting.fromAgent", { agent: item.platformAgent })}. ${t("waiting.agentHint")}` : t("waiting.agentHint")}>
           {item.url ? (
             <Button asChild variant="outline">
               <a href={item.url} target="_blank" rel="noreferrer">
