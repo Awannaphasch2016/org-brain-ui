@@ -666,6 +666,7 @@ export const en = {
     size: "{n} KB",
   },
   preview: {
+    liveSite: "Live site",
     toolbar: "Preview toolbar",
     refresh: "Refresh preview",
     fullWidth: "Full-width view",

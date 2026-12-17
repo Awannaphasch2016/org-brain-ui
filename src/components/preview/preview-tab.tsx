@@ -124,7 +124,7 @@ function PreviewFrame({
     post({ type: "navigate", screenId: id });
   };
 
-  const buildLabel = t("preview.verifiedBuild", { id: info.buildId ?? "" });
+  const buildLabel = info.live ? t("preview.liveSite") : t("preview.verifiedBuild", { id: info.buildId ?? "" });
   const builds = info.builds ?? [];
   const latest = info.latestBuildId ?? info.buildId;
   const olderBuild = !!info.buildId && !!latest && info.buildId !== latest;
