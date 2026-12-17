@@ -38,7 +38,7 @@ export function HomeBriefing() {
  * to it (owner, 17 Dec: no claim without a record). A sentence whose record cannot be read is left out.
  */
 function HomeSummary() {
-  const { t, relativeTime } = useI18n();
+  const { t, relativeTime, locale } = useI18n();
   const services = useServices();
   const waiting = useSafe<WaitingItem[]>(
     () => services.waiting.list(),
@@ -95,7 +95,13 @@ function HomeSummary() {
           ? t("home.summary.noneWorking", { idle })
           : working.length === 1
             ? t("home.summary.oneWorking", { name: cap(working[0].name), doing: doingOf(working[0].task?.title ?? "", t), idle })
-            : t("home.summary.manyWorking", { names: working.map((a) => cap(a.name)).join(", "), idle }),
+            : t("home.summary.manyWorking", {
+                names: listOf(
+                  working.map((a) => cap(a.name)),
+                  locale,
+                ),
+                idle,
+              }),
     });
   }
   if (sentences.length === 0) return null;
@@ -114,6 +120,11 @@ function HomeSummary() {
 }
 
 /** A bus message's title reads "Message from Farah (farah)": say what the platform agent is doing instead. */
+/** "Farah and Uma", "Farah, Mei and Uma": the locale's own list format. */
+function listOf(names: string[], locale: string): string {
+  return new Intl.ListFormat(locale === "th" ? "th" : "en-GB", { style: "long", type: "conjunction" }).format(names);
+}
+
 function doingOf(title: string, t: TFunction): string {
   const from = /^Message from ([^(]+?)\s*(?:\(.*\))?$/.exec(title.trim())?.[1];
   return from ? t("home.summary.answering", { from }) : t("home.summary.workingOn", { task: title });
