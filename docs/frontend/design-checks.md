@@ -59,5 +59,10 @@ token with the scopes `file_content:read` and `file_versions:read`, from an acco
 that can view the file. Pull requests from forks never receive secrets, so the two
 Figma steps fail for them.
 
+Set it under Settings → Secrets and variables → Actions in this repository. A 403
+from Figma in either Figma step means the token is expired, revoked, missing a
+scope, or from an account that cannot view the file: make a new one and replace
+the secret.
+
 Run locally: `FIGMA_TOKEN=… node scripts/design/check-figma-provenance.mjs` and
 `node scripts/design/check-design-tokens.mjs` (`--css` needs no token).
