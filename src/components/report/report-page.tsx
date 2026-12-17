@@ -12,7 +12,7 @@ import { everyWhileVisible } from "@/lib/visible-interval";
 
 /** "12 Dec 2026", as on Costs, Spend and Platform agents, whatever the browser's locale (#151). */
 const formatDate = (iso: string, locale: string) =>
-  new Intl.DateTimeFormat(locale === "th" ? "th-TH" : "en-GB", { dateStyle: "medium" }).format(new Date(iso));
+  new Intl.DateTimeFormat(locale === "th" ? "th-TH" : "en-GB", { dateStyle: "medium", timeZone: "Asia/Bangkok" }).format(new Date(iso));
 
 /** The page reloads itself this often. */
 const REFRESH_MS = 60_000;

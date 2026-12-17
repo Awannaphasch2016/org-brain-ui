@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useI18n } from "@/i18n";
+import { useI18n, type TFunction } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
 import type { GoalsReport, PlatformAgentsReport, WaitingItem } from "@/domain/types";
@@ -94,7 +94,7 @@ function HomeSummary() {
         working.length === 0
           ? t("home.summary.noneWorking", { idle })
           : working.length === 1
-            ? t("home.summary.oneWorking", { name: cap(working[0].name), task: working[0].task?.title ?? "", idle })
+            ? t("home.summary.oneWorking", { name: cap(working[0].name), doing: doingOf(working[0].task?.title ?? "", t), idle })
             : t("home.summary.manyWorking", { names: working.map((a) => cap(a.name)).join(", "), idle }),
     });
   }
@@ -111,6 +111,12 @@ function HomeSummary() {
       ))}
     </p>
   );
+}
+
+/** A bus message's title reads "Message from Farah (farah)": say what the platform agent is doing instead. */
+function doingOf(title: string, t: TFunction): string {
+  const from = /^Message from ([^(]+?)\s*(?:\(.*\))?$/.exec(title.trim())?.[1];
+  return from ? t("home.summary.answering", { from }) : t("home.summary.workingOn", { task: title });
 }
 
 function useSafe<T>(load: () => Promise<T>, subscribe?: (onChange: () => void) => () => void) {
