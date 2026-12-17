@@ -143,6 +143,7 @@ const ACTION_STATUS: Record<DecisionAction, ReviewStatus> = {
 
 /** Error body: `{ error: { code, message, reason?, fieldErrors?, newestCardId? } }` (older endpoints send the fields flat). */
 type ErrorBody = {
+  code?: string;
   message?: string;
   reason?: string;
   fieldErrors?: Record<string, string>;
@@ -310,12 +311,14 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     consecutiveFailures = 0;
     if (!res.ok) {
       const raw = (await res.json().catch(() => ({}))) as ErrorBody & {
-        error?: ErrorBody;
+        error?: ErrorBody | boolean;
       };
-      const payload = raw.error ?? raw;
+      // A route Org Brain does not serve answers { error: true, status, message } from its router.
+      const payload: ErrorBody = typeof raw.error === "object" && raw.error ? raw.error : raw;
       throw new ServiceError(STATUS_TO_CODE[res.status] ?? "unavailable", payload.message ?? res.statusText, {
         fieldErrors: payload.fieldErrors,
         conflictId: payload.conflictId,
+        ...(typeof payload.code === "string" && { backendCode: payload.code }),
         reason: payload.reason,
         newestCardId: payload.newestCardId,
         files: payload.files,
@@ -1089,7 +1092,17 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       // GET /web/platform-agents (web-api.md §10): no organization, the agents work on Org Brain itself.
       get: () => call("GET", "/web/platform-agents"),
       // POST /web/platform-agents/:name/messages (first release step 3): platform owners only.
-      message: async (name, text) => (await call<{ message: PlatformAgentMessage }>("POST", `/web/platform-agents/${enc(name)}/messages`, { text })).message,
+      // A 404 without error.code "not_found" is Org Brain without the route yet (org-brain #625), not a missing agent.
+      message: async (name, text) => {
+        try {
+          return (await call<{ message: PlatformAgentMessage }>("POST", `/web/platform-agents/${enc(name)}/messages`, { text })).message;
+        } catch (e) {
+          if (e instanceof ServiceError && e.code === "not_found" && e.details?.backendCode !== "not_found") {
+            throw new ServiceError("not_found", "Messaging is not available yet", { ...e.details, reason: "not_available" });
+          }
+          throw e;
+        }
+      },
     },
     report: {
       // GET /web/report (org-brain lib/web-report.mjs): platform owners only.

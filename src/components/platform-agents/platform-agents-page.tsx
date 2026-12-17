@@ -290,6 +290,8 @@ function MessageForm({ agent, onCancel, onSent, onForbidden }: { agent: Platform
       if (isServiceError(error) && error.code === "permission") {
         onForbidden();
         toast.error(t("platformAgents.notOwner"));
+      } else if (isServiceError(error) && error.code === "not_found" && error.details?.reason === "not_available") {
+        toast.error(t("platformAgents.notAvailable"));
       } else if (isServiceError(error) && error.code === "not_found") {
         toast.error(t("platformAgents.gone", { name }));
       } else if (isServiceError(error) && error.code === "unavailable") {

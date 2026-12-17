@@ -245,6 +245,7 @@ export const en = {
     notOwner: "Only a platform owner can message a platform agent.",
     gone: "{name} has no session running now, so the message was not sent.",
     busDown: "The agent bus isn't connected right now. Try again in a minute.",
+    notAvailable: "Messaging is not available yet: Org Brain doesn't take messages from this page yet.",
     opensNewTab: "(opens in a new tab)",
   },
   waiting: {
