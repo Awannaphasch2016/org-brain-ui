@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/common/states
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/components/app/session";
 import { cn } from "@/lib/utils";
+import { HomeBriefing } from "@/components/home/home-briefing";
 
 export function HomePage() {
   const { t, stageName, relativeTime } = useI18n();
@@ -18,6 +19,8 @@ export function HomePage() {
   const { session } = useSession();
   // D7 (TR-X-01): without project.create the button is replaced by the reason; the server refuses anyway.
   const canCreate = session.capabilities.includes("project.create");
+  // A platform owner's Home opens with what needs them, the goals and the platform agents (first release step 6).
+  const owner = session.capabilities.includes("report.read");
   const { data, error, loading, reload } = useLive(
     () => services.projects.list(),
     [],
@@ -28,6 +31,7 @@ export function HomePage() {
   return (
     <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto bg-surface outline-none">
       <div className="mx-auto max-w-6xl px-8 py-10">
+        {owner && <HomeBriefing />}
         <div className="mb-8 flex items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">{t("home.title")}</h1>
