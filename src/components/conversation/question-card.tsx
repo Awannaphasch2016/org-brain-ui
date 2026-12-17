@@ -216,7 +216,7 @@ export function QuestionCard({ question: q, nested, cardWaits }: { question: Que
           <h4 id={`${uid}-title`} className="text-sm font-semibold">
             {q.title}
           </h4>
-          <p className="mt-1 text-sm text-foreground/90">{q.prompt}</p>
+          {promptBody(q) && <p className="mt-1 whitespace-pre-line text-sm text-foreground/90">{promptBody(q)}</p>}
         </div>
         <QuestionStatusPill q={q} />
       </div>
@@ -531,6 +531,15 @@ function AttachmentList({
   );
 }
 
+/**
+ * The prompt without its first line when that line is already the card's title
+ * (#180): Org Brain's question text starts with "Closure: question 1 of 2".
+ */
+export function promptBody(q: Pick<Question, "title" | "prompt">): string {
+  const [first, ...rest] = q.prompt.split("\n");
+  return first === q.title ? rest.join("\n").trim() : q.prompt;
+}
+
 /** An option's label, the phase agent's verdict, its description and any warning (org-brain #586), as Slack shows them. */
 function OptionText({ option }: { option: QuestionOption }) {
   const { t } = useI18n();
@@ -556,7 +565,7 @@ function OptionText({ option }: { option: QuestionOption }) {
       </span>
       {description && (
         <span className="block text-xs text-muted-foreground">
-          {verdict === "good_if" && !/^good if/i.test(description) ? t("question.goodIf", { text: description }) : description}
+          {verdict === "good_if" && !showVerdict && !/^good if/i.test(description) ? t("question.goodIf", { text: description }) : description}
         </span>
       )}
       {warning && (
