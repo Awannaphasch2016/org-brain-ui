@@ -205,9 +205,11 @@ export function ReplyComposer({
       ? t("reply.hintNotStarted")
       : openQuestion
         ? t("reply.hintWaiting")
-        : run && ["may_have_stopped", "failed", "stopped_before_start"].includes(run.status)
-          ? t("reply.hintStopped")
-          : t("reply.hintReplied");
+        : run && (run.status === "failed" || run.status === "stopped_before_start")
+          ? t("reply.hintFailed")
+          : run?.status === "may_have_stopped"
+            ? t("reply.hintStopped")
+            : t("reply.hintReplied");
   const reasonId = "reply-composer-reason";
 
   return (

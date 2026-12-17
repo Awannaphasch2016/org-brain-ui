@@ -15,6 +15,8 @@ import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 
 /** The current step's agent run, updated live by `run.updated` (D3). */
+const CREDENTIAL_ERROR = /\b(api key|credential|token)\b.*\b(expired|invalid|revoked|missing)\b|\bunauthori[sz]ed\b/i;
+
 export function useCurrentRun(projectId: ProjectId) {
   const services = useServices();
   return useProjectLive<AgentRun | null>(projectId, () => services.runs.getCurrent(projectId), [], ["run.updated", "stage.updated", "project.updated"]).data;
@@ -105,7 +107,8 @@ export function RunStatusLine({ run }: { run: AgentRun }) {
       tone = "danger";
       Icon = XCircle;
       text = t("run.failed", { step, error: (run.error ?? "").replace(/\.$/, "") });
-      note = canContinue ? t("run.pressTryAgain") : t("run.othersTryAgain");
+      // A credential error fails again on retry until an admin fixes the key (#200).
+      note = CREDENTIAL_ERROR.test(run.error ?? "") ? t("run.keyNeedsAdmin") : canContinue ? t("run.pressTryAgain") : t("run.othersTryAgain");
       button = "retry";
       break;
     case "stopped_before_start":
