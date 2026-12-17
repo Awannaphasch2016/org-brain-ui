@@ -31,7 +31,8 @@
   "screens": {
     "$comment": "Screens built from a design in another Figma file: the file, its saved version and the frames the code follows.",
     "waiting": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2433741023615662824", "nodes": { "karant": "158:624", "wewebplus": "158:1294" }, "code": "src/components/waiting/waiting-page.tsx" },
-    "goals": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2433741023615662824", "nodes": { "karant": "158:386", "wewebplus": "158:1056" }, "code": "src/components/goals/goals-page.tsx" }
+    "goals": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2433741023615662824", "nodes": { "karant": "158:386", "wewebplus": "158:1056" }, "code": "src/components/goals/goals-page.tsx" },
+    "home": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2433865548105583300", "nodes": { "karant": "158:8", "wewebplus": "158:199" }, "code": "src/components/home/home-briefing.tsx" }
   },
   "brands": {
     "$comment": "Where each brand file's colours come from. CI checks each file against its snapshot (no Figma access needed) and that each source version exists in its Figma file.",

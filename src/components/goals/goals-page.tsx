@@ -39,7 +39,8 @@ export function GoalsPage() {
     [owner],
     (onChange) => everyWhileVisible(onChange, REFRESH_MS),
   );
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // Home links to one goal with ?goal=<key> (first release step 6).
+  const [selectedKey, setSelectedKey] = useState<string | null>(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("goal")));
   // Judgments made here show at once; the next reload brings Org Brain's own record.
   const [judged, setJudged] = useState<Record<string, GoalJudgment>>({});
 
@@ -93,7 +94,7 @@ function withJudgments(goal: Goal, judged: Record<string, GoalJudgment>): Goal {
   return { ...goal, evidence, verified: evidence.filter((e) => e.state === "verified").length };
 }
 
-function Marks({ evidence, className }: { evidence: GoalEvidence[]; className?: string }) {
+export function Marks({ evidence, className }: { evidence: GoalEvidence[]; className?: string }) {
   return (
     <span aria-hidden className={cn("flex items-center gap-1", className)}>
       {evidence.map((e) => (
@@ -104,14 +105,14 @@ function Marks({ evidence, className }: { evidence: GoalEvidence[]; className?: 
 }
 
 /** nothing_yet: empty; produced: half; verified: full; rejected: full, in the danger colour. */
-function Mark({ state }: { state: EvidenceState }) {
+export function Mark({ state }: { state: EvidenceState }) {
   if (state === "produced") return <span className="size-2.5 rounded-full border border-success bg-[linear-gradient(90deg,var(--success)_50%,transparent_50%)]" />;
   if (state === "verified") return <span className="size-2.5 rounded-full bg-success" />;
   if (state === "rejected") return <span className="size-2.5 rounded-full bg-destructive" />;
   return <span className="size-2.5 rounded-full border border-muted-foreground/60" />;
 }
 
-function KindChip({ kind }: { kind: Goal["kind"] }) {
+export function KindChip({ kind }: { kind: Goal["kind"] }) {
   const { t } = useI18n();
   return <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{t(`goals.kind.${kind}`)}</span>;
 }
