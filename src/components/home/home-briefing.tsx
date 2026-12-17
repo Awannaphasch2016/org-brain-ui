@@ -22,6 +22,7 @@ export function HomeBriefing() {
     <section className="mb-10 grid gap-10 lg:grid-cols-[1fr_380px]" aria-label="briefing">
       <div className="min-w-0">
         <p className="text-xs text-muted-foreground">{formatDateTime(new Date().toISOString())}</p>
+        <HomeSummary />
         <HomeGoals />
       </div>
       <aside className="min-w-0 lg:border-l lg:pl-6">
@@ -29,6 +30,86 @@ export function HomeBriefing() {
         <AgentsRunning />
       </aside>
     </section>
+  );
+}
+
+/**
+ * The written summary above the goals. Every sentence is built from a record on this page and links
+ * to it (owner, 17 Dec: no claim without a record). A sentence whose record cannot be read is left out.
+ */
+function HomeSummary() {
+  const { t, relativeTime } = useI18n();
+  const services = useServices();
+  const waiting = useSafe<WaitingItem[]>(
+    () => services.waiting.list(),
+    (onChange) => services.waiting.subscribe(onChange),
+  ).data;
+  const goals = useSafe<GoalsReport>(() => services.goals.list()).data;
+  const agents = useSafe<PlatformAgentsReport>(() => services.platformAgents.get()).data;
+
+  const sentences: { key: string; href: string; text: string }[] = [];
+  if (waiting) {
+    const oldest = [...waiting].sort((a, b) => a.waitingSince.localeCompare(b.waitingSince))[0];
+    sentences.push(
+      oldest
+        ? {
+            key: "waiting",
+            href: waitingHref(oldest) ?? oldest.url ?? "/waiting",
+            text: t(waiting.length === 1 ? "home.summary.waitingOne" : "home.summary.waiting", {
+              n: waiting.length,
+              summary: oldest.summary,
+              project: oldest.project?.name ?? oldest.organization?.name ?? "",
+              time: relativeTime(oldest.waitingSince),
+            }),
+          }
+        : { key: "waiting", href: "/waiting", text: t("home.summary.nothingWaiting") },
+    );
+  }
+  if (goals && goals.goals.length > 0) {
+    const toJudge = goals.goals.flatMap((g) => g.evidence.filter((e) => e.state === "produced").map(() => g));
+    const verified = goals.goals.reduce((n, g) => n + g.verified, 0);
+    const total = goals.goals.reduce((n, g) => n + g.total, 0);
+    sentences.push(
+      toJudge.length > 0
+        ? {
+            key: "goals",
+            href: `/goals?goal=${toJudge[0].key}`,
+            text: t(toJudge.length === 1 ? "home.summary.toJudgeOne" : "home.summary.toJudge", { n: toJudge.length, number: toJudge[0].number, name: toJudge[0].name }),
+          }
+        : { key: "goals", href: "/goals", text: t("home.summary.goals", { verified, total, goals: goals.goals.length }) },
+    );
+  }
+  if (agents) {
+    const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+    const working = agents.agents.filter((a) => a.state === "working");
+    const idle =
+      agents.agents
+        .filter((a) => a.state === "idle")
+        .map((a) => cap(a.name))
+        .join(", ") || "—";
+    sentences.push({
+      key: "agents",
+      href: "/platform-agents",
+      text:
+        working.length === 0
+          ? t("home.summary.noneWorking", { idle })
+          : working.length === 1
+            ? t("home.summary.oneWorking", { name: cap(working[0].name), task: working[0].task?.title ?? "", idle })
+            : t("home.summary.manyWorking", { names: working.map((a) => cap(a.name)).join(", "), idle }),
+    });
+  }
+  if (sentences.length === 0) return null;
+  return (
+    <p className="mt-4 max-w-3xl text-[15px] leading-7" data-testid="home-summary">
+      {sentences.map((s, i) => (
+        <span key={s.key}>
+          {i > 0 && " "}
+          <Link href={s.href} className="underline decoration-muted-foreground/40 underline-offset-4 hover:decoration-foreground">
+            {s.text}
+          </Link>
+        </span>
+      ))}
+    </p>
   );
 }
 
@@ -59,7 +140,11 @@ function NeedsYou() {
             const where = [item.project?.name, item.step ? stageName(item.step) : null, t("home.waitingSince", { time: relativeTime(item.waitingSince) })].filter(Boolean).join(" · ");
             return (
               <li key={item.id} className="flex gap-3 border-b py-3">
-                <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold", i === 0 ? "bg-warning text-white" : "border text-muted-foreground")}>{i + 1}</span>
+                <span
+                  className={cn("flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold", i === 0 ? "bg-warning text-white" : "border text-muted-foreground")}
+                >
+                  {i + 1}
+                </span>
                 <span className="min-w-0">
                   <Link href={href} className="block text-sm font-medium hover:underline">
                     {item.summary}

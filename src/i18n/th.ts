@@ -116,6 +116,17 @@ export const th: Dictionary = {
     rejected: "ปฏิเสธแล้ว",
   },
   home: {
+    summary: {
+      waiting: "มี {n} เรื่องรอคุณ เรื่องที่รอนานที่สุดคือ “{summary}” ใน {project} รอมา {time}",
+      waitingOne: "มี 1 เรื่องรอคุณ: “{summary}” ใน {project} รอมา {time}",
+      nothingWaiting: "ไม่มีเรื่องใดรอคุณ",
+      toJudgeOne: "มีหลักฐาน 1 ชิ้นรอการตัดสินของคุณ ในเป้าหมาย {number} {name}",
+      toJudge: "มีหลักฐาน {n} ชิ้นรอการตัดสินของคุณ เริ่มที่เป้าหมาย {number} {name}",
+      goals: "หลักฐานที่ยืนยันแล้ว {verified} จาก {total} ชิ้น ใน {goals} เป้าหมาย",
+      noneWorking: "ไม่มี platform agent ทำงานอยู่ มี {idle} ตัวว่าง",
+      oneWorking: "{name} กำลังทำ “{task}” platform agent อื่นอีก {idle} ตัวว่าง",
+      manyWorking: "{names} กำลังทำงาน platform agent อื่นอีก {idle} ตัวว่าง",
+    },
     legend: { nothing_yet: "ยังไม่มี", produced: "มีแล้ว ยังไม่ตรวจ", verified: "ยืนยันแล้ว" },
     needsYou: "รอคุณอยู่",
     partUnavailable: "ยังอ่านส่วนนี้ไม่ได้ในขณะนี้",
