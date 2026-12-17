@@ -33,6 +33,8 @@ export class ServiceError extends Error {
       /** D6: the member whose ticks were refused, and the steps left with no approver. */
       userId?: string;
       stages?: string[];
+      /** Org Brain's own `error.code`, when its body had one. A 404 without it is a route Org Brain does not serve. */
+      backendCode?: string;
     },
   ) {
     super(message);
