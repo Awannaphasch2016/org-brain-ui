@@ -122,7 +122,7 @@ export function ConversationPanel({ className }: { className?: string } = {}) {
   // A run that has ended (`done`, final) isn't working, even while the project says it runs (#118).
   // Nor is one `waiting` with no question here to answer: its turn is over (#118).
   const idleWait = run?.status === "waiting_for_answer" && !openQuestion;
-  const working = currentStep && !notStarted && run?.status !== "finished" && !idleWait && (project.status === "running" || project.status === "finalizing");
+  const working = currentStep && !notStarted && run?.status !== "finished" && !idleWait && !openQuestion && (project.status === "running" || project.status === "finalizing");
   const recording = currentStep ? stages.find((s) => s.key === ws.stage)?.recording : undefined;
   // "Waiting for an answer below" only when there is a question below to answer (#118).
   const showRun = Boolean(currentStep && !notStarted && run && !idleWait && run.step === ws.stage && run.status !== "finished" && data);
