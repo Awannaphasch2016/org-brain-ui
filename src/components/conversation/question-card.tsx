@@ -89,14 +89,15 @@ export function QuestionCard({ question: q, nested, cardWaits }: { question: Que
   const { t } = useI18n();
   const services = useServices();
   const ws = useWorkspace();
-  const { can } = useProject();
+  const { can, readOnly } = useProject();
   const { session, userById } = useSession();
   const uid = useId();
   const fileRef = useRef<HTMLInputElement>(null);
 
   // A question with nobody named (agent questions on real data, #111) is anyone's to answer who may answer.
   const assigned = q.assigneeIds.length === 0 || q.assigneeIds.includes(session.user.id);
-  const mayAnswer = can("question.answer") && assigned && !ws.historical;
+  // A finished project is read-only (#182): nothing on it can be answered or edited.
+  const mayAnswer = can("question.answer") && assigned && !ws.historical && !readOnly;
   // While a card waits, only a bare option goes through (#125).
   const optionOnly = Boolean(cardWaits) && answerableWhileCardWaits(q);
   const canAnswer = mayAnswer && (!cardWaits || optionOnly);
@@ -324,9 +325,9 @@ export function QuestionCard({ question: q, nested, cardWaits }: { question: Que
                 <Lock className="size-3" aria-hidden />
                 {t("question.lockedHint")}
               </span>
-            ) : (
+            ) : q.status === "answered" && canAnswer ? (
               <span>{t("question.answeredHint")}</span>
-            )}
+            ) : null}
             {q.status === "answered" && pendingAttachments && <span>{t("question.waitingAttachments")}</span>}
           </div>
           {q.status === "answered" && canAnswer && (
