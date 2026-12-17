@@ -13,7 +13,8 @@ import { useSession } from "@/components/app/session";
 import { cn } from "@/lib/utils";
 import { HomeBriefing } from "@/components/home/home-briefing";
 
-export function HomePage() {
+/** `briefing` false: the Projects page, which shows only the projects. */
+export function HomePage({ briefing = true }: { briefing?: boolean } = {}) {
   const { t, stageName, relativeTime } = useI18n();
   const services = useServices();
   const { session } = useSession();
@@ -31,7 +32,7 @@ export function HomePage() {
   return (
     <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto bg-surface outline-none">
       <div className="mx-auto max-w-6xl px-8 py-10">
-        {owner && <HomeBriefing />}
+        {briefing && owner && <HomeBriefing />}
         <div className="mb-8 flex items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">{t("home.title")}</h1>
