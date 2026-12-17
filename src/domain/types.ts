@@ -1244,6 +1244,8 @@ export interface SpendReport {
     yesterday: number;
     /** The 10 days before yesterday, oldest first. */
     previous10: { date: BillingDate; amount: number }[];
+    /** Daily-spend percentiles over the last `days` days (org-brain #637). */
+    percentiles?: { days: number; from: BillingDate; to: BillingDate; p75: number; p90: number };
   };
   daily: { date: BillingDate; total: number; estimated: boolean }[];
   vendors: SpendVendor[];

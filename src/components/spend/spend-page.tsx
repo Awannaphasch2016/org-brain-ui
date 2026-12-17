@@ -253,14 +253,15 @@ function YesterdayCard({ report, onOpen }: { report: SpendReport; onOpen: () => 
   );
 }
 
-/** Each day's spend per vendor, stacked; the 10-day average dashed. A bar opens that day by service. */
+/** Each day's spend per vendor, stacked; the 10-day average and the 30-day 75th and 90th percentiles dashed. A bar opens that day by service. */
 function DailyChart({ report }: { report: SpendReport }) {
   const { t } = useI18n();
   const day = useDay();
   const [open, setOpen] = useState<BillingDate | null>(null);
   const vendors = report.vendors.filter((v) => v.connected && v.daily?.length);
   const days = report.daily;
-  const max = Math.max(...days.map((d) => d.total), report.total.average10d, 0.01);
+  const pct = report.total.percentiles;
+  const max = Math.max(...days.map((d) => d.total), report.total.average10d, pct?.p75 ?? 0, pct?.p90 ?? 0, 0.01);
   // The two highest days carry their amount, as drawn.
   const labelled = new Set(
     [...days]
@@ -278,6 +279,16 @@ function DailyChart({ report }: { report: SpendReport }) {
         <div className="absolute inset-x-0 border-t border-dashed border-muted-foreground/50" style={{ bottom: 20 + (avgPct / 100) * H }} aria-hidden>
           <span className="absolute -top-4 right-0 text-[10px] text-foreground">{t("spend.avg", { amount: dollars(report.total.average10d) })}</span>
         </div>
+        {pct && (
+          <>
+            <div className="absolute inset-x-0 border-t border-dotted border-foreground/45" style={{ bottom: 20 + (pct.p75 / max) * H }} aria-hidden>
+              <span className="absolute top-0.5 left-0 text-[10px] text-muted-foreground">{t("spend.p75Short", { amount: dollars(pct.p75) })}</span>
+            </div>
+            <div className="absolute inset-x-0 border-t-2 border-dashed border-foreground/30" style={{ bottom: 20 + (pct.p90 / max) * H }} aria-hidden>
+              <span className="absolute -top-4 left-0 text-[10px] text-muted-foreground">{t("spend.p90Short", { amount: dollars(pct.p90) })}</span>
+            </div>
+          </>
+        )}
         <ol className="absolute inset-0 flex items-end gap-2">
           {days.map((d) => {
             const isOpen = open === d.date;
@@ -477,6 +488,18 @@ function Legend({ report, average }: { report: SpendReport; average?: boolean })
           <span className="w-3 border-t border-dashed border-muted-foreground" aria-hidden />
           {t("spend.averageLegend")}
         </span>
+      )}
+      {average && report.total.percentiles && (
+        <>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 border-t border-dotted border-foreground/45" aria-hidden />
+            {t("spend.p75Legend", { days: report.total.percentiles.days })}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 border-t-2 border-dashed border-foreground/30" aria-hidden />
+            {t("spend.p90Legend", { days: report.total.percentiles.days })}
+          </span>
+        </>
       )}
     </div>
   );
