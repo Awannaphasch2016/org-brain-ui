@@ -462,7 +462,7 @@ export const en = {
     hintWaiting: "The agent is waiting for an answer to its question above. Answer it in the card: a reply here counts as that answer.",
     hintReplied: "The agent replied without a card. Send an instruction, or \"continue\", to go on.",
     hintStopped: "A reply continues the agent's work from where it stopped.",
-    hintFailed: "This step's run failed: use Try again above to run it again. A reply here does not restart it.",
+    hintFailed: "This step's run failed: use Try again above to run it again.",
     hintNotStarted: "Nothing from the agent in this step yet. It may be starting: if nothing appears within a few minutes, send \"continue\".",
     hintRevisionNotDelivered: "Your revision request did not reach the agent. A reply sends it again, with anything you add.",
     blockedByCard: "This step is waiting for a decision on its card, so a message here would not reach the agent. Use the buttons on the card.",
