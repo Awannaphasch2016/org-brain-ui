@@ -1131,6 +1131,54 @@ export interface PlatformAgent {
   onHold: number;
 }
 
+// ---------------------------------------------------------------------------
+// Goals (first release step 4): the company's goals and the evidence each needs. Platform owners only.
+// ---------------------------------------------------------------------------
+
+export type GoalKind = "capability" | "deliverable" | "outcome";
+export type EvidenceType = "run_result" | "artifact" | "human_judgment";
+export type EvidenceState = "nothing_yet" | "produced" | "verified" | "rejected";
+
+export interface GoalJudgment {
+  verdict: "verified" | "rejected";
+  note: string | null;
+  at: ISODateString;
+  by: string;
+}
+
+export interface GoalEvidence {
+  position: number;
+  statement: string;
+  type: EvidenceType;
+  /** Who is to produce it, e.g. "Mei". */
+  producedBy: string | null;
+  /** Who checks it, e.g. "owner". */
+  checkedBy: string | null;
+  state: EvidenceState;
+  produced: { at: ISODateString; by: string; url: string | null; summary: string; eventId: string } | null;
+  judgment: GoalJudgment | null;
+}
+
+export interface Goal {
+  /** "goal-3" */
+  key: string;
+  number: number;
+  name: string;
+  kind: GoalKind;
+  /** Free text, e.g. "Before Fri 18 Dec · 15:00". */
+  deadline: string | null;
+  verified: number;
+  total: number;
+  evidence: GoalEvidence[];
+}
+
+/** From GET /web/goals. */
+export interface GoalsReport {
+  goals: Goal[];
+  /** False when Org Brain cannot read the agent bus, so evidence may be behind. */
+  busConnected: boolean;
+}
+
 /** A message the owner sent a platform agent from the Platform agents page (first release step 3). */
 export interface PlatformAgentMessage {
   id: string;

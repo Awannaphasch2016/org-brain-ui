@@ -539,3 +539,12 @@ No `?org`: what waits on the signed-in person in every organization they belong 
 or `platform_agent_request` (platform owners only; shows its `platformAgent` and `url`). A question is open by the same rules
 as `withAgentQuestions` (#111, #159). Until Org Brain serves the route (404), the page says "Not available yet", never an empty list, so
 "nothing waiting" is never shown wrongly.
+
+## GET /web/goals and POST /web/goals/:key/evidence/:position/judgment (first release step 4)
+
+Platform owners only (403 otherwise). `GET /web/goals` → `{ goals: Goal[], busConnected }`, with `Goal`, `GoalEvidence`
+and `GoalJudgment` as in `src/domain/types.ts`. The Goals page (`/goals`, Figma "Karant.ai and WeWebPlus · all screens",
+Goals frames) shows the goals on the left and the selected goal's evidence on the right. Evidence that was produced, or
+that is the owner's own judgment, shows Verify and Reject. Judging posts `{ verdict: "verified" | "rejected", note? }` →
+`201 { judgment }`; a rejection needs a note (400 otherwise). Until Org Brain serves the route (404), the page says
+"Not available yet".

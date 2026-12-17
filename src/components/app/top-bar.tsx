@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignOutButton, useUser } from "@clerk/nextjs";
-import { Bot, ChartColumn, Check, FileText, FlaskConical, Globe, Home, Inbox, LogOut, Menu, Users, Wallet } from "lucide-react";
+import { Bot, ChartColumn, Target, Check, FileText, FlaskConical, Globe, Home, Inbox, LogOut, Menu, Users, Wallet } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
@@ -34,6 +34,8 @@ export function TopBar() {
 
   const links = [
     { href: "/", label: t("nav.home"), Icon: Home, active: pathname === "/" },
+    // Platform owners only (first release step 4): the goals and their evidence.
+    ...(session.capabilities.includes("report.read") ? [{ href: "/goals", label: t("nav.goals"), Icon: Target, active: pathname.startsWith("/goals"), count: 0 }] : []),
     { href: "/waiting", label: t("nav.waiting"), Icon: Inbox, active: pathname.startsWith("/waiting"), count: pending },
     // Every member may register their own delegate agents (#129).
     { href: "/delegate-agents", label: t("nav.delegates"), Icon: Bot, active: pathname.startsWith("/delegate-agents"), count: 0 },
