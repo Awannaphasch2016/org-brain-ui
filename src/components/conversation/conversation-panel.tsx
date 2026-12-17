@@ -118,7 +118,9 @@ export function ConversationPanel({ className }: { className?: string } = {}) {
   const openQuestion = Object.values(data?.questions ?? {}).some(
     (q) => q.stage === ws.stage && q.status === "open" && (!cardWaits || answerableWhileCardWaits(q)),
   );
-  const notStarted = !openQuestion && messages.length === 0 && (!run || (run.status !== "running" && run.status !== "starting"));
+  // A run that failed or stopped before posting is not "not started": its status line says so and offers Try again (#200).
+  const ended = run && ["failed", "may_have_stopped", "stopped_before_start"].includes(run.status);
+  const notStarted = !openQuestion && !ended && messages.length === 0 && (!run || (run.status !== "running" && run.status !== "starting"));
   // A run that has ended (`done`, final) isn't working, even while the project says it runs (#118).
   // Nor is one `waiting` with no question here to answer: its turn is over (#118).
   const idleWait = run?.status === "waiting_for_answer" && !openQuestion;
