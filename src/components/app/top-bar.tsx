@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignOutButton, useUser } from "@clerk/nextjs";
-import { Bot, ChartColumn, Target, Check, FileText, FlaskConical, Globe, Home, Inbox, LogOut, Menu, Scale, Users, Wallet } from "lucide-react";
+import { Bot, ChartColumn, Target, Check, FileText, FolderKanban, FlaskConical, Globe, Home, Inbox, LogOut, Menu, Scale, Users, Wallet } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
@@ -34,6 +34,8 @@ export function TopBar() {
 
   const links = [
     { href: "/", label: t("nav.home"), Icon: Home, active: pathname === "/" },
+    // Every member (owner, 17 Dec 2026): the projects and Create project, one click from anywhere.
+    { href: "/projects", label: t("nav.projects"), Icon: FolderKanban, active: pathname.startsWith("/projects"), count: 0 },
     // Platform owners only (first release step 4): the goals and their evidence.
     ...(session.capabilities.includes("report.read") ? [{ href: "/goals", label: t("nav.goals"), Icon: Target, active: pathname.startsWith("/goals"), count: 0 }] : []),
     { href: "/waiting", label: t("nav.waiting"), Icon: Inbox, active: pathname.startsWith("/waiting"), count: pending },

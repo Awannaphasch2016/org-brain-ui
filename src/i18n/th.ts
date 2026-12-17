@@ -11,6 +11,7 @@ export const th: Dictionary = {
   },
   nav: {
     home: "หน้าแรก",
+    projects: "โปรเจกต์",
     waiting: "รอคุณดำเนินการ",
     costs: "ค่าใช้จ่าย",
     delegates: "เอเจนต์ตัวแทน",

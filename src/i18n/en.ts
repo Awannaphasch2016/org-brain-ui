@@ -9,6 +9,7 @@ export const en = {
   },
   nav: {
     home: "Home",
+    projects: "Projects",
     waiting: "Waiting on You",
     goals: "Goals",
     decisions: "Decisions",
