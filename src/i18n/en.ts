@@ -79,6 +79,7 @@ export const en = {
     uat: "User acceptance (UAT)",
     rel: "Release",
     cls: "Closure",
+    uiux: "UI/UX design",
     trackerLabel: "Software Factory stages",
     locked: "Locked — not started",
     completed: "Completed — view read-only",

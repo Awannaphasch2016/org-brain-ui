@@ -58,7 +58,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       locale,
       setLocale,
       t,
-      stageName: (stage) => t(`stages.${stage}` as TranslationKey),
+      // Org Brain can name a step this build has no label for (uiux, #177): show its name, never the key.
+      stageName: (stage) => {
+        const name = t(`stages.${stage}` as TranslationKey);
+        return name === `stages.${stage}` ? String(stage).toUpperCase() : name;
+      },
       formatDateTime: (iso) => dtf.format(new Date(iso)),
       relativeTime: (iso) => {
         const diff = Math.max(0, Date.now() - new Date(iso).getTime());
