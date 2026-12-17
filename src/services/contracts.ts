@@ -14,6 +14,7 @@ import type {
   AgentRun,
   AttentionItem,
   WaitingItem,
+  PlatformAgentMessage,
   PlatformAgentsReport,
   SpendReport,
   ReportView,
@@ -313,9 +314,15 @@ export interface DelegateAgentService {
   disable(agentId: string): Promise<void>;
 }
 
-/** Read-only: which platform agents are alive and what each is working on (every signed-in person). */
+/** Which platform agents are alive and what each is working on (every signed-in person). */
 export interface PlatformAgentService {
   get(): Promise<PlatformAgentsReport>;
+  /**
+   * Message a platform agent on the agent bus; it reads it as the platform owner's own words.
+   * Platform owners only (`permission` otherwise). `not_found`: no active platform agent by that name;
+   * `unavailable`: the bus is not connected.
+   */
+  message(name: string, text: string): Promise<PlatformAgentMessage>;
 }
 
 /** The company's vendor spend (#142). Platform owners only: anyone else gets `permission`. */

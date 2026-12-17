@@ -1,14 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
-import type { PlatformAgent, PlatformAgentState, PlatformAgentsReport } from "@/domain/types";
+import { toast } from "sonner";
+import { ChevronDown, ChevronRight, ExternalLink, MessageSquare } from "lucide-react";
+import type { PlatformAgent, PlatformAgentMessage, PlatformAgentState, PlatformAgentsReport } from "@/domain/types";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
-import { ErrorState, LoadingState } from "@/components/common/states";
+import { isServiceError } from "@/services/errors";
+import { useSession } from "@/components/app/session";
+import { ErrorState, LoadingState, errorMessage } from "@/components/common/states";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { everyWhileVisible } from "@/lib/visible-interval";
+
+/** POST /web/platform-agents/:name/messages takes 1 to 4000 characters, trimmed. */
+const MAX_MESSAGE = 4000;
 
 /** The page reloads itself this often; a platform agent's heartbeat is 30 s. */
 const REFRESH_MS = 30_000;
@@ -17,14 +25,18 @@ const STATE_STYLE: Record<PlatformAgentState, { pill: string; dot: string }> = {
   working: { pill: "bg-success-soft text-success", dot: "bg-success" },
   idle: { pill: "bg-warning-soft text-warning", dot: "bg-warning" },
   silent: { pill: "bg-danger-soft text-destructive", dot: "bg-destructive" },
-  no_session: { pill: "bg-muted text-muted-foreground", dot: "bg-muted-foreground" },
+  no_session: {
+    pill: "bg-muted text-muted-foreground",
+    dot: "bg-muted-foreground",
+  },
 };
 
 const display = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
 
 /**
  * Platform agents: the AI workers that build and run Org Brain (org-brain GLOSSARY.md).
- * Read-only. Not the delegate agents an organization registers in Settings.
+ * A platform owner can message one that has a session; it reads the message as the owner's own words.
+ * Not the delegate agents an organization registers in Settings.
  */
 export function PlatformAgentsPage() {
   const { t, relativeTime } = useI18n();
@@ -45,17 +57,13 @@ export function PlatformAgentsPage() {
           </div>
           {data ? (
             <p className="text-xs text-muted-foreground" data-testid="platform-agents-updated">
-              {t("platformAgents.updated", { time: relativeTime(data.updatedAt) })}
+              {t("platformAgents.updated", {
+                time: relativeTime(data.updatedAt),
+              })}
             </p>
           ) : null}
         </div>
-        {loading ? (
-          <LoadingState />
-        ) : error && !data ? (
-          <ErrorState error={error} onRetry={reload} />
-        ) : data ? (
-          <Report report={data} stale={Boolean(error)} />
-        ) : null}
+        {loading ? <LoadingState /> : error && !data ? <ErrorState error={error} onRetry={reload} /> : data ? <Report report={data} stale={Boolean(error)} /> : null}
       </div>
     </main>
   );
@@ -63,7 +71,12 @@ export function PlatformAgentsPage() {
 
 function Report({ report, stale }: { report: PlatformAgentsReport; stale: boolean }) {
   const { t, relativeTime } = useI18n();
+  const { session } = useSession();
   const [open, setOpen] = useState(false);
+  // Platform owners only. Org Brain has the last word: a 403 on send hides the boxes.
+  const [forbidden, setForbidden] = useState(false);
+  const canMessage = session.capabilities.includes("report.read") && !forbidden;
+  const rowProps = { canMessage, onForbidden: () => setForbidden(true) };
   const present = report.agents.filter((agent) => agent.state !== "no_session");
   const absent = report.agents.filter((agent) => agent.state === "no_session");
   const absentWaiting = absent.reduce((sum, agent) => sum + agent.waiting, 0);
@@ -105,7 +118,7 @@ function Report({ report, stale }: { report: PlatformAgentsReport; stale: boolea
         ) : (
           <ul className="divide-y">
             {present.map((agent) => (
-              <AgentRow key={agent.name} agent={agent} />
+              <AgentRow key={agent.name} agent={agent} {...rowProps} />
             ))}
             {absent.length > 0 ? (
               <li>
@@ -125,7 +138,7 @@ function Report({ report, stale }: { report: PlatformAgentsReport; stale: boolea
                 {open ? (
                   <ul className="divide-y border-t">
                     {absent.map((agent) => (
-                      <AgentRow key={agent.name} agent={agent} />
+                      <AgentRow key={agent.name} agent={agent} {...rowProps} />
                     ))}
                   </ul>
                 ) : null}
@@ -139,7 +152,14 @@ function Report({ report, stale }: { report: PlatformAgentsReport; stale: boolea
         <p className="flex flex-wrap items-center gap-x-2 text-sm" data-testid="platform-agents-unclaimed">
           <span aria-hidden className="size-2 rounded-full bg-attention" />
           <span className="font-medium">{t(report.unclaimed.count === 1 ? "platformAgents.unclaimedOne" : "platformAgents.unclaimedMany", { n: report.unclaimed.count })}</span>
-          {report.unclaimed.oldestAt ? <span className="text-xs text-muted-foreground">· {t("platformAgents.oldest", { time: relativeTime(report.unclaimed.oldestAt) })}</span> : null}
+          {report.unclaimed.oldestAt ? (
+            <span className="text-xs text-muted-foreground">
+              ·{" "}
+              {t("platformAgents.oldest", {
+                time: relativeTime(report.unclaimed.oldestAt),
+              })}
+            </span>
+          ) : null}
         </p>
       ) : null}
     </div>
@@ -159,8 +179,12 @@ function TaskTitle({ title, url, className }: { title: string; url: string | nul
   );
 }
 
-function AgentRow({ agent }: { agent: PlatformAgent }) {
+function AgentRow({ agent, canMessage, onForbidden }: { agent: PlatformAgent; canMessage: boolean; onForbidden: () => void }) {
   const { t, relativeTime } = useI18n();
+  const [writing, setWriting] = useState(false);
+  const [sent, setSent] = useState<PlatformAgentMessage[]>([]);
+  // A platform agent without a session cannot read the bus: Org Brain answers 404.
+  const messageable = canMessage && agent.state !== "no_session";
   const style = STATE_STYLE[agent.state];
   const name = display(agent.name);
   const lastFinished = agent.lastFinished ? t("platformAgents.lastFinished", { title: agent.lastFinished.title }) : "";
@@ -169,7 +193,11 @@ function AgentRow({ agent }: { agent: PlatformAgent }) {
   const detail = agent.task
     ? t("platformAgents.started", { time: relativeTime(agent.task.since) })
     : [
-        agent.since ? t(`platformAgents.since.${agent.state}`, { time: relativeTime(agent.since) }) : "",
+        agent.since
+          ? t(`platformAgents.since.${agent.state}`, {
+              time: relativeTime(agent.since),
+            })
+          : "",
         agent.state === "no_session" && agent.waiting > 0 ? t("platformAgents.tasksWaiting", { n: agent.waiting }) : lastFinished,
       ]
         .filter(Boolean)
@@ -195,25 +223,107 @@ function AgentRow({ agent }: { agent: PlatformAgent }) {
         </div>
       </div>
       <div className="min-w-0">
-        {agent.task ? (
-          <TaskTitle title={headline} url={agent.task.url} className="block text-sm font-medium" />
-        ) : (
-          <span className="block text-sm text-muted-foreground">{headline}</span>
-        )}
+        {agent.task ? <TaskTitle title={headline} url={agent.task.url} className="block text-sm font-medium" /> : <span className="block text-sm text-muted-foreground">{headline}</span>}
         {detail ? <span className="mt-0.5 block text-xs text-muted-foreground">{detail}</span> : null}
       </div>
-      <div className="min-w-0">
-        {agent.note ? (
-          <>
-            <span className="block text-sm lg:text-sm">{agent.note.text}</span>
-            <span className="mt-0.5 block text-xs text-muted-foreground">{relativeTime(agent.note.at)}</span>
-          </>
-        ) : (
-          <span aria-hidden className="hidden text-sm text-muted-foreground lg:block">
-            —
-          </span>
-        )}
+      <div className="flex min-w-0 items-start justify-between gap-3">
+        <div className="min-w-0">
+          {agent.note ? (
+            <>
+              <span className="block text-sm lg:text-sm">{agent.note.text}</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">{relativeTime(agent.note.at)}</span>
+            </>
+          ) : (
+            <span aria-hidden className="hidden text-sm text-muted-foreground lg:block">
+              —
+            </span>
+          )}
+        </div>
+        {messageable && !writing ? (
+          <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setWriting(true)} data-testid={`message-${agent.name}`}>
+            <MessageSquare className="size-3.5" aria-hidden />
+            {t("platformAgents.message")}
+          </Button>
+        ) : null}
       </div>
+      {sent.length > 0 ? (
+        <ul className="space-y-1 lg:col-span-4" aria-label={t("platformAgents.sentList", { name })}>
+          {sent.map((m) => (
+            <li key={m.id} className="rounded-lg bg-surface px-3 py-2 text-sm">
+              <span className="text-xs text-muted-foreground">{t("platformAgents.youWrote", { time: relativeTime(m.sentAt) })}</span>
+              <span className="mt-0.5 block whitespace-pre-wrap">{m.text}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {messageable && writing ? (
+        <MessageForm
+          agent={agent}
+          onCancel={() => setWriting(false)}
+          onSent={(m) => {
+            setSent((list) => [...list, m]);
+            setWriting(false);
+          }}
+          onForbidden={onForbidden}
+        />
+      ) : null}
     </li>
+  );
+}
+
+function MessageForm({ agent, onCancel, onSent, onForbidden }: { agent: PlatformAgent; onCancel: () => void; onSent: (m: PlatformAgentMessage) => void; onForbidden: () => void }) {
+  const { t } = useI18n();
+  const services = useServices();
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const name = display(agent.name);
+  const body = text.trim();
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (!body || body.length > MAX_MESSAGE || sending) return;
+    setSending(true);
+    try {
+      onSent(await services.platformAgents.message(agent.name, body));
+      toast.success(t("platformAgents.sent", { name }));
+    } catch (error) {
+      if (isServiceError(error) && error.code === "permission") {
+        onForbidden();
+        toast.error(t("platformAgents.notOwner"));
+      } else if (isServiceError(error) && error.code === "not_found") {
+        toast.error(t("platformAgents.gone", { name }));
+      } else if (isServiceError(error) && error.code === "unavailable") {
+        toast.error(t("platformAgents.busDown"));
+      } else {
+        toast.error(errorMessage(t, error));
+      }
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={send} className="rounded-lg border bg-background p-3 lg:col-span-4" data-testid={`message-form-${agent.name}`}>
+      <Textarea
+        autoFocus
+        aria-label={t("platformAgents.messageTo", { name })}
+        placeholder={t("platformAgents.messageTo", { name })}
+        value={text}
+        maxLength={MAX_MESSAGE}
+        onChange={(e) => setText(e.target.value)}
+        rows={3}
+      />
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">{t("platformAgents.asYourWords", { name })}</p>
+        <div className="flex gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+            {t("platformAgents.cancel")}
+          </Button>
+          <Button type="submit" size="sm" disabled={!body || sending}>
+            {t("platformAgents.send")}
+          </Button>
+        </div>
+      </div>
+    </form>
   );
 }
