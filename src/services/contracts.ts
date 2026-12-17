@@ -16,6 +16,7 @@ import type {
   WaitingItem,
   GoalJudgment,
   GoalsReport,
+  DecisionsReport,
   PlatformAgentMessage,
   PlatformAgentsReport,
   SpendReport,
@@ -342,6 +343,11 @@ export interface GoalService {
   judge(goalKey: string, position: number, verdict: GoalJudgment["verdict"], note?: string): Promise<GoalJudgment>;
 }
 
+/** The organization's decision log (first release step 5). Organization admins only (`permission` otherwise). */
+export interface DecisionService {
+  list(organizationId: OrganizationId, range?: { since?: string; until?: string }): Promise<DecisionsReport>;
+}
+
 export interface ReportService {
   get(range?: { since?: string; until?: string }): Promise<ReportView>;
 }
@@ -387,6 +393,7 @@ export interface WeWebPlusServices {
   spend: SpendService;
   report: ReportService;
   goals: GoalService;
+  decisions: DecisionService;
   system: SystemService;
   localization: LocalizationService;
 }

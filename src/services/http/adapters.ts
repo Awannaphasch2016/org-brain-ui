@@ -1109,6 +1109,13 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         }
       },
     },
+    decisions: {
+      // GET /web/orgs/:orgId/decisions (first release step 5): organization admins only; Org Brain defaults to 30 days.
+      list(orgId, range = {}) {
+        const q = new URLSearchParams(Object.entries(range).filter(([, v]) => v) as [string, string][]).toString();
+        return call("GET", `/web/orgs/${enc(orgId)}/decisions${q ? `?${q}` : ""}`);
+      },
+    },
     goals: {
       // GET /web/goals (first release step 4, org-brain #626): platform owners only.
       list: () => call("GET", "/web/goals"),

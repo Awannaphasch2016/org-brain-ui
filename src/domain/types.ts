@@ -1312,3 +1312,37 @@ export interface ReportView {
     notCounted: string[];
   };
 }
+
+// ---------------------------------------------------------------------------
+// Decisions (first release step 5)
+// ---------------------------------------------------------------------------
+
+export type DecisionType = "authority" | "acceptance" | "recovery" | "people" | "product" | "method" | "resources";
+
+/** holds: still in force; did-not-take: it was recorded but nothing came of it; no-longer-holds: taken back or replaced. */
+export type DecisionMark = "holds" | "did-not-take" | "no-longer-holds";
+
+export interface DecisionEntry {
+  id: string;
+  at: ISODateString;
+  /** YYYY-MM-DD in Bangkok time. */
+  day: string;
+  /** Written by Org Brain; shown as is. */
+  text: string;
+  type: DecisionType;
+  scope: { kind: "project" | "new-projects" | "organization"; projectKey: string | null; name: string | null };
+  by: { kind: "you" | "delegate-agent" | "claude-code" | "person"; name: string | null };
+  effect: { used: number; approved: number; sentBack: number; rejected: number; answered: number; lastUsedAt: ISODateString | null } | null;
+  mark: DecisionMark;
+  withoutYou: boolean;
+}
+
+/** From GET /web/orgs/:orgId/decisions (organization admins only). Newest first. */
+export interface DecisionsReport {
+  organization: { id: OrganizationId; name: string };
+  since: ISODateString;
+  until: ISODateString;
+  /** The earliest date Org Brain has decisions for. */
+  dataSince: ISODateString | null;
+  decisions: DecisionEntry[];
+}

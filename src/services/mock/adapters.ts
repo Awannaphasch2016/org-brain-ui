@@ -9,6 +9,7 @@ import { mockCostReport } from "./costs";
 import { mockReport } from "./report";
 import { mockPlatformAgents } from "./platform-agents";
 import { judgeMockGoal, mockGoals } from "./goals";
+import { mockDecisions } from "./decisions";
 import { mockSpend } from "./spend";
 import {
   STAGE_KEYS,
@@ -1255,6 +1256,14 @@ export function createMockServices(): WeWebPlusServices {
         const db = getDb();
         if (!orgCapabilities(db).includes("spend.view")) throw new ServiceError("permission", "Only a platform owner can see spend");
         return latency(mockSpend(), 150);
+      },
+    },
+    decisions: {
+      async list(orgId) {
+        const db = getDb();
+        if (orgId !== db.organization.id) throw new ServiceError("not_found", "Organization not found");
+        if (!orgCapabilities(db).includes("org.manage")) throw new ServiceError("permission", "Only an organization admin can see decisions");
+        return latency(mockDecisions(db.organization), 150);
       },
     },
     goals: {
