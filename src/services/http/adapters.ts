@@ -10,6 +10,7 @@
 import type {
   AgentRun,
   AgentRunStatus,
+  PlatformAgentMessage,
   ConnectionState,
   WaitingItem,
   ConversationEvent,
@@ -1087,6 +1088,8 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     platformAgents: {
       // GET /web/platform-agents (web-api.md §10): no organization, the agents work on Org Brain itself.
       get: () => call("GET", "/web/platform-agents"),
+      // POST /web/platform-agents/:name/messages (first release step 3): platform owners only.
+      message: async (name, text) => (await call<{ message: PlatformAgentMessage }>("POST", `/web/platform-agents/${enc(name)}/messages`, { text })).message,
     },
     report: {
       // GET /web/report (org-brain lib/web-report.mjs): platform owners only.

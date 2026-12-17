@@ -1131,6 +1131,15 @@ export interface PlatformAgent {
   onHold: number;
 }
 
+/** A message the owner sent a platform agent from the Platform agents page (first release step 3). */
+export interface PlatformAgentMessage {
+  id: string;
+  /** The platform agent's name, e.g. "pia". */
+  agent: string;
+  text: string;
+  sentAt: ISODateString;
+}
+
 export interface PlatformAgentsReport {
   updatedAt: ISODateString;
   agents: PlatformAgent[];

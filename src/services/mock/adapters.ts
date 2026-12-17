@@ -1240,6 +1240,14 @@ export function createMockServices(): WeWebPlusServices {
 
     platformAgents: {
       get: () => latency(mockPlatformAgents(), 150),
+      async message(name, text) {
+        const db = getDb();
+        if (!orgCapabilities(db).includes("report.read")) throw new ServiceError("permission", "Only a platform owner can message a platform agent");
+        const body = text.trim();
+        if (!body || body.length > 4000) throw new ServiceError("validation", "A message is 1 to 4000 characters", { fieldErrors: { text: "1 to 4000 characters" } });
+        if (!mockPlatformAgents().agents.some((a) => a.name === name && a.state !== "no_session")) throw new ServiceError("not_found", `No active platform agent named ${name}`);
+        return latency({ id: `msg_${Date.now()}`, agent: name, text: body, sentAt: nowIso() }, 150);
+      },
     },
     spend: {
       async get() {
