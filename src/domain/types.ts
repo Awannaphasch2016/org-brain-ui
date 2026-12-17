@@ -797,6 +797,8 @@ export interface PreviewInfo {
   builds?: { buildId: PreviewBuildId; verifiedAt: ISODateString }[];
   /** The newest verified build; buildId differs from it when an older build is shown. */
   latestBuildId?: PreviewBuildId;
+  /** True when `url` is the live (production) site rather than a build's own preview: shown for a finished project. */
+  live?: boolean;
 }
 
 export interface CodeTreeNode {

@@ -463,7 +463,11 @@ export function toPreview(view: WireProjectView, buildId?: string): PreviewInfo 
   const bld = steps.find((s) => s.key === "bld");
   const building = bld?.state === "active" || bld?.state === "in_review" || bld?.state === "recording" ? bld.preview : undefined;
   const chosen = (buildId && builds.find((b) => b.buildId === buildId)) || latest;
-  const url = chosen?.url ?? building?.url;
+  // A finished project shows its live site: each build's own Vercel address sits behind Vercel's
+  // sign-in, which will not load inside this page (owner, 17 Dec). Older builds keep their own address.
+  const finished = view.steps.length > 0 && view.steps.every((s) => s.state === "approved");
+  const liveUrl = finished && chosen === latest && chosen?.url ? liveSiteOf(chosen.url) : undefined;
+  const url = liveUrl ?? chosen?.url ?? building?.url;
   const origin = url ? safeOrigin(url) : undefined;
   return {
     target: "application",
@@ -477,7 +481,22 @@ export function toPreview(view: WireProjectView, buildId?: string): PreviewInfo 
     newerBuildInProgress: !!chosen && !!building && !builds.some((b) => b.buildId === building.buildId),
     builds: builds.map((b) => ({ buildId: b.buildId, verifiedAt: b.verifiedAt })),
     latestBuildId: latest?.buildId,
+    live: !!liveUrl,
   };
+}
+
+/**
+ * Vercel names a deployment `<project>-<9-character id>-<team>.vercel.app` and serves the project's
+ * production site at `<project>.vercel.app`. Any other address is left alone.
+ */
+export function liveSiteOf(url: string): string | undefined {
+  try {
+    const u = new URL(url);
+    const m = /^(.+)-[a-z0-9]{9}-[a-z0-9-]+\.vercel\.app$/.exec(u.hostname);
+    return m ? `${u.protocol}//${m[1]}.vercel.app${u.pathname}` : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function safeOrigin(url: string): string | undefined {

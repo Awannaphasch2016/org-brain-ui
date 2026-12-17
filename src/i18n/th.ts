@@ -668,6 +668,7 @@ export const th: Dictionary = {
     size: "{n} KB",
   },
   preview: {
+    liveSite: "เว็บไซต์จริง",
     toolbar: "แถบเครื่องมือตัวอย่าง",
     refresh: "รีเฟรชตัวอย่าง",
     fullWidth: "แสดงเต็มความกว้าง",
