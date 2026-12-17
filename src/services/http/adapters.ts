@@ -1070,7 +1070,11 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       // GET /web/waiting (first release step 2): every organization the person belongs to, longest-waiting first.
       // Until Org Brain serves it, the 404 reaches the page, which says "not available yet": an
       // empty list would wrongly say nothing waits.
-      list: async () => (await call<{ items: WaitingItem[] }>("GET", "/web/waiting")).items,
+      // Org Brain names steps by its stage ids ("project-plan", "uiux"); the web's step keys where there is one.
+      list: async () =>
+        (await call<{ items: WaitingItem[] }>("GET", "/web/waiting")).items.map((item) =>
+          item.step ? { ...item, step: (STEP_OF_STAGE[item.step] ?? item.step) as WaitingItem["step"] } : item,
+        ),
       subscribe: poll,
       // A question is answered as a reply to its project's phase agent, in the item's organization (as the project page does).
       answer: async (item, text) => {

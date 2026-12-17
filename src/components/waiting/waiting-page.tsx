@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ExternalLink } from "lucide-react";
-import type { WaitingItem } from "@/domain/types";
+import { STAGE_KEYS, type StageKey, type WaitingItem } from "@/domain/types";
 import { useI18n, type TFunction } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { ServiceError } from "@/services/errors";
@@ -70,9 +70,13 @@ function kindLabel(t: TFunction, item: WaitingItem) {
   return item.kind === "question" ? t("waiting.kindQuestion") : item.kind === "approval" ? t("waiting.kindApproval") : t("waiting.kindAgent");
 }
 
+/** A web step's name; Org Brain's UI/UX design step has none of its own (#177). */
+const stepName = (t: TFunction, stageName: (s: StageKey) => string) => (step: string) =>
+  (STAGE_KEYS as readonly string[]).includes(step) ? stageName(step as StageKey) : step === "uiux" ? t("delegates.step.uiux") : step;
+
 /** "Plant tracker · acceptance testing", or the platform agent for a platform agent request. */
-function placeOf(item: WaitingItem, stageName: (s: NonNullable<WaitingItem["step"]>) => string) {
-  if (item.project) return [item.project.name, item.step ? stageName(item.step) : null].filter(Boolean).join(" · ");
+function placeOf(item: WaitingItem, stepName: (s: string) => string) {
+  if (item.project) return [item.project.name, item.step ? stepName(item.step) : null].filter(Boolean).join(" · ");
   return item.platformAgent ?? "";
 }
 
@@ -101,7 +105,7 @@ function Queue({ items, selected, onSelect }: { items: WaitingItem[]; selected: 
                   <span className="shrink-0 pt-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{kindLabel(t, item)}</span>
                 </span>
                 <span className="mt-1 block text-xs text-muted-foreground">
-                  {placeOf(item, stageName)}
+                  {placeOf(item, stepName(t, stageName))}
                   {elsewhere ? ` · ${t("waiting.otherOrganization", { organization: item.organization!.name })}` : null}
                 </span>
                 <span className="mt-0.5 block text-xs text-muted-foreground">
@@ -118,7 +122,7 @@ function Queue({ items, selected, onSelect }: { items: WaitingItem[]; selected: 
 
 function ItemCard({ item, onSent }: { item: WaitingItem; onSent: () => void }) {
   const { t, stageName, formatDateTime } = useI18n();
-  const place = placeOf(item, stageName);
+  const place = placeOf(item, stepName(t, stageName));
   return (
     <section aria-labelledby="waiting-item-title" className="self-start rounded-xl border bg-surface p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
