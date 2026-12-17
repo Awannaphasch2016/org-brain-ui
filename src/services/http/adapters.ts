@@ -10,6 +10,7 @@
 import type {
   AgentRun,
   AgentRunStatus,
+  GoalJudgment,
   PlatformAgentMessage,
   ConnectionState,
   WaitingItem,
@@ -1103,6 +1104,12 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
           throw e;
         }
       },
+    },
+    goals: {
+      // GET /web/goals (first release step 4, org-brain #626): platform owners only.
+      list: () => call("GET", "/web/goals"),
+      judge: async (goalKey, position, verdict, note) =>
+        (await call<{ judgment: GoalJudgment }>("POST", `/web/goals/${enc(goalKey)}/evidence/${position}/judgment`, { verdict, ...(note ? { note } : {}) })).judgment,
     },
     report: {
       // GET /web/report (org-brain lib/web-report.mjs): platform owners only.

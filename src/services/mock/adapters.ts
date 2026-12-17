@@ -8,6 +8,7 @@
 import { mockCostReport } from "./costs";
 import { mockReport } from "./report";
 import { mockPlatformAgents } from "./platform-agents";
+import { judgeMockGoal, mockGoals } from "./goals";
 import { mockSpend } from "./spend";
 import {
   STAGE_KEYS,
@@ -1254,6 +1255,19 @@ export function createMockServices(): WeWebPlusServices {
         const db = getDb();
         if (!orgCapabilities(db).includes("spend.view")) throw new ServiceError("permission", "Only a platform owner can see spend");
         return latency(mockSpend(), 150);
+      },
+    },
+    goals: {
+      async list() {
+        const db = getDb();
+        if (!orgCapabilities(db).includes("report.read")) throw new ServiceError("permission", "Only a platform owner can see the goals");
+        return latency(mockGoals(), 150);
+      },
+      async judge(goalKey, position, verdict, note) {
+        const db = getDb();
+        if (!orgCapabilities(db).includes("report.read")) throw new ServiceError("permission", "Only a platform owner can judge evidence");
+        if (verdict === "rejected" && !note?.trim()) throw new ServiceError("validation", "A rejection needs a note", { fieldErrors: { note: "Say why" } });
+        return latency(judgeMockGoal(goalKey, position, verdict, note?.trim() || null), 150);
       },
     },
     report: {

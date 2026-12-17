@@ -14,6 +14,8 @@ import type {
   AgentRun,
   AttentionItem,
   WaitingItem,
+  GoalJudgment,
+  GoalsReport,
   PlatformAgentMessage,
   PlatformAgentsReport,
   SpendReport,
@@ -331,6 +333,15 @@ export interface SpendService {
 }
 
 /** Read-only: the owner's Report page (platform owners only). */
+/**
+ * The company's goals and their evidence (first release step 4). Platform owners only (`permission` otherwise).
+ * `judge` records the owner's judgment of one piece of evidence; a rejection needs a note (`validation`).
+ */
+export interface GoalService {
+  list(): Promise<GoalsReport>;
+  judge(goalKey: string, position: number, verdict: GoalJudgment["verdict"], note?: string): Promise<GoalJudgment>;
+}
+
 export interface ReportService {
   get(range?: { since?: string; until?: string }): Promise<ReportView>;
 }
@@ -375,6 +386,7 @@ export interface WeWebPlusServices {
   platformAgents: PlatformAgentService;
   spend: SpendService;
   report: ReportService;
+  goals: GoalService;
   system: SystemService;
   localization: LocalizationService;
 }
