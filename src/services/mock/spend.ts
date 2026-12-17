@@ -58,6 +58,7 @@ export function mockSpend(now = Date.now()): SpendReport {
         { date: "2026-12-11", amount: 5.2 },
         { date: "2026-12-12", amount: 9.83 },
       ],
+      percentiles: { days: 30, from: "2026-11-15", to: "2026-12-14", p75: 5.4, p90: 9.2 },
     },
     daily,
     vendors: [
