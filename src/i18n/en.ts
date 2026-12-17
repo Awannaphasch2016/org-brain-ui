@@ -114,6 +114,17 @@ export const en = {
     rejected: "Rejected",
   },
   home: {
+    summary: {
+      waiting: "{n} things wait on you; the oldest, “{summary}” on {project}, came in {time}.",
+      waitingOne: "One thing waits on you: “{summary}” on {project}, came in {time}.",
+      nothingWaiting: "Nothing waits on you.",
+      toJudgeOne: "One piece of evidence waits for your judgment, on goal {number}, {name}.",
+      toJudge: "{n} pieces of evidence wait for your judgment, starting with goal {number}, {name}.",
+      goals: "{verified} of {total} pieces of evidence across {goals} goals are verified.",
+      noneWorking: "No platform agent is on a task. Free: {idle}.",
+      oneWorking: "{name} is working on “{task}”. Free: {idle}.",
+      manyWorking: "{names} are working. Free: {idle}.",
+    },
     legend: { nothing_yet: "nothing yet", produced: "produced", verified: "verified" },
     needsYou: "Needs you",
     partUnavailable: "This part can't be read right now.",
