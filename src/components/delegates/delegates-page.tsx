@@ -415,7 +415,7 @@ function AgentCard({ agent, own, onChanged, onKey }: { agent: DelegateAgent; own
 // ---------------------------------------------------------------------------
 
 const formatDate = (iso: string, locale: string) =>
-  new Intl.DateTimeFormat(locale === "th" ? "th-TH" : "en-GB", { dateStyle: "medium" }).format(new Date(iso));
+  new Intl.DateTimeFormat(locale === "th" ? "th-TH" : "en-GB", { dateStyle: "medium", timeZone: "Asia/Bangkok" }).format(new Date(iso));
 
 function grantState(g: DelegateGrant): "active" | "expired" | "revoked" {
   if (g.revokedAt) return "revoked";
