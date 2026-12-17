@@ -566,7 +566,7 @@ function OptionText({ option }: { option: QuestionOption }) {
       </span>
       {description && (
         <span className="block text-xs text-muted-foreground">
-          {verdict === "good_if" && !showVerdict && !/^good if/i.test(description) ? t("question.goodIf", { text: description }) : description}
+          {verdict === "good_if" && !showVerdict && !/^(good|better) if/i.test(description) ? t("question.goodIf", { text: description }) : description}
         </span>
       )}
       {warning && (
