@@ -230,6 +230,8 @@ const RUN_STATES: Record<string, AgentRunStatus> = {
   starting: "starting",
   running: "running",
   waiting: "waiting_for_answer",
+  // step_runs.status "questions": the step runner asked and waits for answers (nrct-ecert, 17 Dec).
+  questions: "waiting_for_answer",
   // A card or question is open (org-brain #509): nothing is running, and nothing to retry.
   decision: "finished",
   stalled: "may_have_stopped",
