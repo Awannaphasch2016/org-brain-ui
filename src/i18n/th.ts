@@ -81,6 +81,7 @@ export const th: Dictionary = {
     uat: "การทดสอบการยอมรับ (UAT)",
     rel: "ออกรุ่น (Release)",
     cls: "ปิดโครงการ",
+    uiux: "ออกแบบ UI/UX",
     trackerLabel: "ขั้นตอนของโรงงานซอฟต์แวร์",
     locked: "ล็อก — ยังไม่เริ่ม",
     completed: "เสร็จสิ้น — ดูแบบอ่านอย่างเดียว",

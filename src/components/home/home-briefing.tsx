@@ -150,7 +150,7 @@ function HomeGoals() {
             const owners = [...new Set(g.evidence.map((e) => e.producedBy).filter((x): x is string => Boolean(x) && x !== "owner"))];
             return (
               <li key={g.key} className="border-b">
-                <Link href={`/goals?goal=${g.key}`} className="grid grid-cols-[28px_1fr] items-center gap-3 py-3 hover:bg-muted/40 sm:grid-cols-[28px_1fr_auto_140px_170px]">
+                <Link href={`/goals?goal=${g.key}`} className="grid grid-cols-[28px_1fr] items-center gap-3 py-3 hover:bg-muted/40 sm:grid-cols-[28px_1fr_auto_auto_150px]">
                   <span className="text-xl font-semibold tabular-nums">{g.number}</span>
                   <span className="min-w-0">
                     <span className="block text-sm font-medium">{g.name}</span>
@@ -159,7 +159,7 @@ function HomeGoals() {
                   <span className="hidden sm:block">
                     <KindChip kind={g.kind} />
                   </span>
-                  <span className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
+                  <span className="hidden items-center gap-2 text-xs whitespace-nowrap text-muted-foreground sm:flex">
                     <Marks evidence={g.evidence} />
                     {t("home.verified", { n: g.verified, total: g.total })}
                   </span>
