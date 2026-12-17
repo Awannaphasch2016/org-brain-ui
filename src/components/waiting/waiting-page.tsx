@@ -17,6 +17,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 /** Where an item opens in its project: an approval's card, or the step a question waits in. */
+/**
+ * Org Brain writes some summaries with the step's key ("Decide on the srs card", #177): name the step instead.
+ * "release" is Org Brain's word for the rel step; uiux has its own label.
+ */
+export function readableSummary(summary: string, stageName: (stage: StageKey) => string): string {
+  return summary.replace(/\bthe (tor|plan|srs|arc|iss|bld|tst|uat|rel|cls|uiux|release) card\b/g, (_, key: string) => `the ${stageName((key === "release" ? "rel" : key) as StageKey)} card`);
+}
+
 export function waitingHref(item: WaitingItem) {
   if (!item.project || !item.step) return null;
   const base = `/projects/${item.project.id}/stages/${item.step}`;
@@ -101,7 +109,7 @@ function Queue({ items, selected, onSelect }: { items: WaitingItem[]; selected: 
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-start gap-3">
-                  <span className="flex-1 text-sm font-medium">{item.summary}</span>
+                  <span className="flex-1 text-sm font-medium">{readableSummary(item.summary, stageName)}</span>
                   <span className="shrink-0 pt-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{kindLabel(t, item)}</span>
                 </span>
                 <span className="mt-1 block text-xs text-muted-foreground">
@@ -130,7 +138,7 @@ function ItemCard({ item, onSent }: { item: WaitingItem; onSent: () => void }) {
         <span className="text-xs text-muted-foreground">{t("waiting.header", { place, time: formatDateTime(item.waitingSince) })}</span>
       </div>
       <h2 id="waiting-item-title" className="mt-3 text-xl font-semibold leading-snug">
-        {item.question?.prompt ?? item.summary}
+        {item.question?.prompt ?? readableSummary(item.summary, stageName)}
       </h2>
       {item.kind === "question" && item.question ? (
         <AnswerForm item={item} onSent={onSent} />

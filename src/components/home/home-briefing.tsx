@@ -6,7 +6,7 @@ import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
 import type { GoalsReport, PlatformAgentsReport, WaitingItem } from "@/domain/types";
 import { KindChip, Mark, Marks } from "@/components/goals/goals-page";
-import { waitingHref } from "@/components/waiting/waiting-page";
+import { readableSummary, waitingHref } from "@/components/waiting/waiting-page";
 import { cn } from "@/lib/utils";
 
 const NEEDS_YOU_SHOWN = 4;
@@ -38,7 +38,7 @@ export function HomeBriefing() {
  * to it (owner, 17 Dec: no claim without a record). A sentence whose record cannot be read is left out.
  */
 function HomeSummary() {
-  const { t, relativeTime, locale } = useI18n();
+  const { t, relativeTime, locale, stageName } = useI18n();
   const services = useServices();
   const waiting = useSafe<WaitingItem[]>(
     () => services.waiting.list(),
@@ -57,7 +57,7 @@ function HomeSummary() {
             href: waitingHref(oldest) ?? oldest.url ?? "/waiting",
             text: t(waiting.length === 1 ? "home.summary.waitingOne" : "home.summary.waiting", {
               n: waiting.length,
-              summary: oldest.summary,
+              summary: readableSummary(oldest.summary, stageName),
               project: oldest.project?.name ?? oldest.organization?.name ?? "",
               time: relativeTime(oldest.waitingSince),
             }),
@@ -164,7 +164,7 @@ function NeedsYou() {
                 </span>
                 <span className="min-w-0">
                   <Link href={href} className="block text-sm font-medium hover:underline">
-                    {item.summary}
+                    {readableSummary(item.summary, stageName)}
                   </Link>
                   <span className="block text-xs text-muted-foreground">{where}</span>
                 </span>
