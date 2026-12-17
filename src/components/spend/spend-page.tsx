@@ -26,7 +26,14 @@ const SERIES = ["var(--primary)", "var(--muted-foreground)", "var(--input)"];
 const VENDOR_ORDER = ["vercel", "openrouter"];
 export const vendorColor = (vendors: SpendVendor[], id: string) => {
   const known = VENDOR_ORDER.indexOf(id);
-  const index = known >= 0 ? known : VENDOR_ORDER.length + Math.max(0, vendors.filter((v) => !VENDOR_ORDER.includes(v.id)).findIndex((v) => v.id === id));
+  const index =
+    known >= 0
+      ? known
+      : VENDOR_ORDER.length +
+        Math.max(
+          0,
+          vendors.filter((v) => !VENDOR_ORDER.includes(v.id)).findIndex((v) => v.id === id),
+        );
   return SERIES[index % SERIES.length];
 };
 
@@ -63,7 +70,11 @@ export function SpendPage() {
   const { t } = useI18n();
   const services = useServices();
   const { session } = useSession();
-  const { data, error, loading, reload } = useLive(() => services.spend.get(), [], (onChange) => everyWhileVisible(onChange, REFRESH_MS));
+  const { data, error, loading, reload } = useLive(
+    () => services.spend.get(),
+    [],
+    (onChange) => everyWhileVisible(onChange, REFRESH_MS),
+  );
 
   return (
     <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto bg-surface outline-none">
@@ -93,7 +104,10 @@ function Report({ report, onReload }: { report: SpendReport; onReload: () => voi
     <div className="space-y-6">
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">{t("spend.title")}</h1>
-        <div className="flex min-w-48 flex-1 items-center gap-2 text-xs text-muted-foreground" aria-label={t("spend.periodLabel", { start: day(period.start), end: day(period.end), today: day(period.today) })}>
+        <div
+          className="flex min-w-48 flex-1 items-center gap-2 text-xs text-muted-foreground"
+          aria-label={t("spend.periodLabel", { start: day(period.start), end: day(period.end), today: day(period.today) })}
+        >
           <span>{day(period.start)}</span>
           <span className="relative h-px flex-1 bg-border" aria-hidden>
             <span className="absolute inset-y-0 left-0 bg-foreground" style={{ width: `${progress * 100}%` }} />
@@ -248,7 +262,12 @@ function DailyChart({ report }: { report: SpendReport }) {
   const days = report.daily;
   const max = Math.max(...days.map((d) => d.total), report.total.average10d, 0.01);
   // The two highest days carry their amount, as drawn.
-  const labelled = new Set([...days].sort((a, b) => b.total - a.total).slice(0, 2).map((d) => d.date));
+  const labelled = new Set(
+    [...days]
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 2)
+      .map((d) => d.date),
+  );
   const avgPct = (report.total.average10d / max) * 100;
   const H = 160;
 
@@ -344,7 +363,12 @@ function RunningChart({ report }: { report: SpendReport }) {
   const credit = creditVendor?.credit;
   return (
     <div>
-      <svg viewBox={`0 -14 ${W} ${H + 34}`} className="w-full" role="img" aria-label={t("spend.runningLabel", { spent: dollars(total.spent), low: range(total.forecast.low.amount), high: range(total.forecast.high.amount) })}>
+      <svg
+        viewBox={`0 -14 ${W} ${H + 34}`}
+        className="w-full"
+        role="img"
+        aria-label={t("spend.runningLabel", { spent: dollars(total.spent), low: range(total.forecast.low.amount), high: range(total.forecast.high.amount) })}
+      >
         <path d={`M${X(nowX)},${Y(total.spent)} L${X(span)},${Y(total.forecast.high.amount)} L${X(span)},${Y(total.forecast.low.amount)} Z`} fill="var(--info-soft)" />
         <path d={`M${X(nowX)},${Y(total.spent)} L${X(span)},${Y(total.forecast.high.amount)}`} stroke="var(--primary)" strokeDasharray="4 3" fill="none" />
         <path d={`M${X(nowX)},${Y(total.spent)} L${X(span)},${Y(total.forecast.low.amount)}`} stroke="var(--primary)" strokeDasharray="4 3" fill="none" />
@@ -352,7 +376,9 @@ function RunningChart({ report }: { report: SpendReport }) {
           <>
             <line x1={0} x2={W} y1={Y(credit.included)} y2={Y(credit.included)} stroke="var(--warning)" strokeDasharray="2 3" />
             <text x={4} y={Y(credit.included) - 4} fontSize="10" fill="var(--warning)">
-              {credit.usedUpOn ? t("spend.creditUsed", { vendor: creditVendor!.name, amount: range(credit.included), date: day(credit.usedUpOn) }) : t("spend.credit", { vendor: creditVendor!.name, amount: range(credit.included) })}
+              {credit.usedUpOn
+                ? t("spend.creditUsed", { vendor: creditVendor!.name, amount: range(credit.included), date: day(credit.usedUpOn) })
+                : t("spend.credit", { vendor: creditVendor!.name, amount: range(credit.included) })}
             </text>
           </>
         )}
@@ -417,7 +443,11 @@ function CalendarView({ report }: { report: SpendReport }) {
               key={date}
               title={d ? `${day(date)} · ${dollars(d.total)}` : day(date)}
               className={cn("flex h-12 flex-col justify-between rounded-md border p-1 text-left", future && "border-dashed opacity-50", date === period.today && "border-foreground")}
-              style={d ? { background: `color-mix(in oklab, var(--primary) ${Math.round(8 + share * 60)}%, var(--background))`, color: share > 0.55 ? "var(--primary-foreground)" : undefined } : undefined}
+              style={
+                d
+                  ? { background: `color-mix(in oklab, var(--primary) ${Math.round(8 + share * 60)}%, var(--background))`, color: share > 0.55 ? "var(--primary-foreground)" : undefined }
+                  : undefined
+              }
             >
               <span className="text-[10px]">{Number(date.slice(8))}</span>
               {d && <span className="text-[10px] font-medium tabular-nums">{dollars(d.total)}</span>}
@@ -460,6 +490,47 @@ function Bar({ value, color }: { value: number; color: string }) {
   );
 }
 
+const amount = (n: number) => (Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+
+/** Neon's usage for the period (org-brain #634): compute, storage and transfer. */
+function Usage({ usage }: { usage: NonNullable<SpendVendor["usage"]> }) {
+  const { t } = useI18n();
+  return (
+    <div className="mb-3">
+      <h3 className="mb-1 text-xs font-medium">{t("spend.usage")}</h3>
+      <ul className="space-y-0.5 text-xs text-muted-foreground tabular-nums">
+        <li>{t("spend.computeHours", { n: amount(usage.computeHours) })}</li>
+        <li>{t("spend.storage", { n: amount(usage.storageGbMonth) })}</li>
+        <li>{t("spend.transfer", { n: amount(usage.transferGb), included: amount(usage.transferIncludedGbPerProject) })}</li>
+      </ul>
+    </div>
+  );
+}
+
+/** Neon's spend by database project (org-brain #634), largest first. */
+function VendorProjects({ projects, color }: { projects: NonNullable<SpendVendor["projects"]>; color: string }) {
+  const { t } = useI18n();
+  const sorted = [...projects].sort((a, b) => b.spent - a.spent);
+  const max = Math.max(...sorted.map((p) => p.spent), 0.01);
+  return (
+    <div className="mb-3">
+      <h3 className="mb-1 text-xs font-medium">{t("spend.byProject")}</h3>
+      <ul className="space-y-1.5">
+        {sorted.map((p) => (
+          <li key={p.id} className="grid grid-cols-[1fr_1.2fr_64px] items-center gap-3 text-xs">
+            <span className="min-w-0">
+              <span className="block truncate">{p.name}</span>
+              <span className="block text-muted-foreground tabular-nums">{t("spend.projectTransfer", { n: amount(p.transferGb) })}</span>
+            </span>
+            <Bar value={p.spent / max} color={color} />
+            <span className="text-right tabular-nums">{dollars(p.spent)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Vendors({ report }: { report: SpendReport }) {
   const { t } = useI18n();
   const [open, setOpen] = useState<string | null>(report.vendors.find((v) => v.connected)?.id ?? null);
@@ -484,7 +555,15 @@ function Vendors({ report }: { report: SpendReport }) {
                 onClick={() => setOpen(isOpen ? null : v.id)}
                 className="grid w-full grid-cols-[16px_1fr_1.4fr] items-center gap-3 py-3 text-left disabled:cursor-default sm:grid-cols-[16px_1fr_1.4fr_80px]"
               >
-                {v.connected ? (isOpen ? <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden /> : <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />) : <span />}
+                {v.connected ? (
+                  isOpen ? (
+                    <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
+                  ) : (
+                    <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />
+                  )
+                ) : (
+                  <span />
+                )}
                 <span className="flex min-w-0 items-center gap-2.5">
                   <span className="size-2.5 shrink-0 rounded-sm" style={{ background: vendorColor(report.vendors, v.id) }} aria-hidden />
                   <span className="min-w-0">
@@ -515,8 +594,12 @@ function Vendors({ report }: { report: SpendReport }) {
               </button>
               {isOpen && (
                 <div className="mb-3 rounded-lg bg-surface p-4">
+                  {v.usage && <Usage usage={v.usage} />}
+                  {v.projects?.length ? <VendorProjects projects={v.projects} color={vendorColor(report.vendors, v.id)} /> : null}
                   {rows.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">{t("spend.noDrivers")}</p>
+                    v.usage || v.projects?.length ? null : (
+                      <p className="text-xs text-muted-foreground">{t("spend.noDrivers")}</p>
+                    )
                   ) : (
                     <ul className="space-y-1.5">
                       {rows.map(([name, n]) => (

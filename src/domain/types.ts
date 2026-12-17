@@ -1226,6 +1226,10 @@ export interface SpendVendor {
   credit?: { included: number; usedUpOn: BillingDate | null } | null;
   daily?: SpendVendorDay[];
   estimated?: boolean;
+  /** Neon (org-brain #634): what the period used, at Launch list prices. */
+  usage?: { computeHours: number; storageGbMonth: number; transferGb: number; transferIncludedGbPerProject: number };
+  /** Neon (org-brain #634): the spend split by database project. */
+  projects?: { id: string; name: string; spent: number; transferGb: number }[];
 }
 
 /** From `GET /web/spend` (org-brain-ui #142). All amounts in US dollars. */
