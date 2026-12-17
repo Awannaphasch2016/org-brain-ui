@@ -57,15 +57,15 @@ export function TopBar() {
   ];
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 md:gap-6 md:px-4">
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 md:gap-4 md:px-4">
       <Link href="/" className="rounded-md focus-visible:outline-2" aria-label={`${t("app.name")} — ${t("nav.home")}`}>
         <Logo compact />
       </Link>
-      {/* Phone widths (#69): the links move into a menu so language and account stay on screen. */}
+      {/* Below 1280 px (#69; owner, 17 Dec): the links move into a menu so every tab stays on one line and language and account stay on screen. */}
       <DropdownMenu>
         <DropdownMenuTrigger
           data-testid="nav-menu"
-          className="relative inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground md:hidden"
+          className="relative inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground xl:hidden"
           aria-label={pending ? `${t("nav.menu")} — ${t("home.pending", { n: pending })}` : t("nav.menu")}
         >
           <Menu className="size-5" aria-hidden />
@@ -87,18 +87,19 @@ export function TopBar() {
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      <nav aria-label={t("nav.primary")} className="hidden items-center gap-1 md:flex">
+      <nav aria-label={t("nav.primary")} className="hidden min-w-0 items-center gap-0.5 xl:flex">
         {links.map(({ href, label, Icon, active, count }) => (
           <Link
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "inline-flex h-8 items-center gap-2 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+              "inline-flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
               active && "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground",
             )}
           >
-            <Icon className="size-4" aria-hidden />
+            {/* Icons only where every tab still fits on one line (owner, 17 Dec: no tab on two lines). */}
+            <Icon className="hidden size-4 2xl:block" aria-hidden />
             {label}
             {count ? (
               <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-attention px-1.5 text-[11px] font-semibold text-primary-foreground">
