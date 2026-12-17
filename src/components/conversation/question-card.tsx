@@ -546,7 +546,9 @@ function OptionText({ option }: { option: QuestionOption }) {
   const { t } = useI18n();
   const { verdict, description, warning } = option;
   // A label that already says "(Recommended)" needs no second badge.
-  const showVerdict = verdict && !(verdict === "recommended" && /\(recommended\)/i.test(option.label));
+  // A "good if" description that already states its condition ("Better if …") needs no "Good if" badge.
+  const selfConditioned = verdict === "good_if" && !!description && /^(good|better) if/i.test(description);
+  const showVerdict = verdict && !selfConditioned && !(verdict === "recommended" && /\(recommended\)/i.test(option.label));
   return (
     <span className="min-w-0">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
