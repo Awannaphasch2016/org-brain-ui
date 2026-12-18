@@ -96,7 +96,7 @@ function AcceptForm({ token }: { token: string }) {
     setBusy(true);
     setError(null);
     try {
-      await invitations.accept(token, name.trim() || undefined);
+      await invitations.accept(token, name.trim() || user?.fullName?.trim() || undefined, email);
       const session = await membership.getSession().catch(() => null);
       toast.success(session ? t("invite.joined", { organization: session.organization.name }) : t("invite.joinedFallback"));
       router.push("/");

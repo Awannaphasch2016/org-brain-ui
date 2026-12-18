@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { useUser } from "@clerk/nextjs";
 import type { CurrentSession, Role, User } from "@/domain/types";
 import { useLive } from "@/hooks/use-live";
 import { useServices } from "@/services/provider";
@@ -30,6 +31,21 @@ export function SessionProvider({ children, fallback }: { children: ReactNode; f
     },
     [],
   );
+  // Org Brain keeps the name and email it shows others (Members page): send the Clerk profile once
+  // per browser session when it changed (org-brain #656). Failures, such as a 404 before that
+  // route is served, are ignored.
+  const { user } = useUser();
+  const signedInId = data?.session.user.id;
+  const displayName = user?.fullName?.trim() || undefined;
+  const email = user?.primaryEmailAddress?.emailAddress || undefined;
+  useEffect(() => {
+    if (!signedInId || !membership.updateProfile || (!displayName && !email)) return;
+    const key = `ob.profileSent.${signedInId}`;
+    const value = JSON.stringify({ displayName, email });
+    if (window.sessionStorage.getItem(key) === value) return;
+    window.sessionStorage.setItem(key, value);
+    membership.updateProfile({ displayName, email }).catch(() => window.sessionStorage.removeItem(key));
+  }, [membership, signedInId, displayName, email]);
   // Without a session nothing can be drawn, not even the top bar. A failure used to leave the
   // loading skeleton up forever (a blank page with no way to sign out); now it says why.
   if (!data && error) return <SessionGate error={error} onRetry={reload} />;
