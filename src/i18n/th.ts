@@ -529,7 +529,7 @@ export const th: Dictionary = {
     approveWithDefects: "อนุมัติพร้อมข้อบกพร่องที่เปิดอยู่",
     title: "ตรวจทานขั้นตอน",
     closureTitle: "อนุมัติการปิดโครงการ",
-    round: "รอบที่ {n}",
+    round: "รอบตรวจทานที่ {n}",
     deliverables: "ผลงานที่ต้องตรวจทาน",
     changed: "มีการเปลี่ยนแปลง",
     verification: "การตรวจสอบ",
