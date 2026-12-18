@@ -97,12 +97,12 @@ export function TopBar() {
             href={href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "inline-flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+              "inline-flex h-8 shrink-0 items-center gap-2 rounded-md px-1.5 text-[13px] min-[1720px]:px-2.5 min-[1720px]:text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
               active && "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground",
             )}
           >
             {/* Icons only where every tab still fits on one line (owner, 17 Dec: no tab on two lines). */}
-            <Icon className="hidden size-4 2xl:block" aria-hidden />
+            <Icon className="hidden size-4 min-[1720px]:block" aria-hidden />
             {label}
             {count ? (
               <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-attention px-1.5 text-[11px] font-semibold text-primary-foreground">
