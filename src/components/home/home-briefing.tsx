@@ -249,7 +249,10 @@ function HomeGoals() {
       ) : (
         <ol className="mt-3 border-t-[length:var(--rule-weight)] border-rule">
           {data.goals.map((g) => {
-            const owners = [...new Set(g.evidence.map((e) => e.producedBy).filter((x): x is string => Boolean(x) && x !== "owner"))];
+            // "Not assigned" from Org Brain is no owner; long lists show the first and a count, all on hover.
+            const owners = [
+              ...new Set(g.evidence.map((e) => e.producedBy).filter((x): x is string => Boolean(x) && x !== "owner" && !/^(not assigned|unassigned)$/i.test(x!))),
+            ].map((o) => o.charAt(0).toUpperCase() + o.slice(1));
             return (
               <li key={g.key} className="border-b">
                 <Link href={`/goals?goal=${g.key}`} className="grid grid-cols-[28px_1fr] items-center gap-3 py-3 hover:bg-muted/40 sm:grid-cols-[28px_1fr_auto_auto_150px]">
@@ -265,8 +268,8 @@ function HomeGoals() {
                     <Marks evidence={g.evidence} />
                     {t("home.verified", { n: g.verified, total: g.total })}
                   </span>
-                  <span className="hidden truncate text-xs text-muted-foreground sm:block" title={owners.length ? undefined : t("home.noAgent")}>
-                    {owners.map((o) => o.charAt(0).toUpperCase() + o.slice(1)).join(" · ") || t("home.unassigned")}
+                  <span className="hidden truncate text-xs text-muted-foreground sm:block" title={owners.length ? owners.join(", ") : t("home.noAgent")}>
+                    {owners.length === 0 ? t("home.unassigned") : owners.length <= 2 ? owners.join(" · ") : t("home.ownersMore", { name: owners[0], n: owners.length - 1 })}
                   </span>
                 </Link>
               </li>

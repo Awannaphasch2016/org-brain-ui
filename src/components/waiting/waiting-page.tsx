@@ -224,7 +224,7 @@ function AnswerForm({ item, onSent }: { item: WaitingItem; onSent: () => void })
           })}
         </fieldset>
       )}
-      <Footer hint={t("waiting.goesTo", { agent: stepName(t, stageName)(item.question!.askedBy), project: item.project?.name ?? "" })}>
+      <Footer hint={t("waiting.goesTo", { agent: stepName(t, stageName)(item.step ?? item.question!.askedBy), project: item.project?.name ?? "" })}>
         <Button type="submit" disabled={!text || sending}>
           {t("waiting.send")}
         </Button>

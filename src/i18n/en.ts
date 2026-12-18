@@ -145,6 +145,7 @@ export const en = {
     verified: "{n} of {total} verified",
     noAgent: "No platform agent assigned",
     unassigned: "Unassigned",
+    ownersMore: "{name} +{n} more",
     title: "Projects",
     subtitle: "Software Factory projects you are a member of.",
     create: "Create project",

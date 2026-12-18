@@ -147,6 +147,7 @@ export const th: Dictionary = {
     verified: "ยืนยันแล้ว {n} จาก {total}",
     noAgent: "ยังไม่มีแพลตฟอร์มเอเจนต์รับผิดชอบ",
     unassigned: "ยังไม่มีผู้รับผิดชอบ",
+    ownersMore: "{name} และอีก {n}",
     title: "โครงการ",
     subtitle: "โครงการโรงงานซอฟต์แวร์ที่คุณเป็นสมาชิก",
     create: "สร้างโครงการ",
