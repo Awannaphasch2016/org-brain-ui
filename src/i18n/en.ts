@@ -527,7 +527,7 @@ export const en = {
     approveWithDefects: "Approve with open defects",
     title: "Stage review",
     closureTitle: "Closure approval",
-    round: "Round {n}",
+    round: "Review round {n}",
     deliverables: "Deliverables to review",
     changed: "Changed",
     verification: "Checks",
