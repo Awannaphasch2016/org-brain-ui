@@ -34,7 +34,8 @@
     "goals": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2433741023615662824", "nodes": { "karant": "158:386", "wewebplus": "158:1056" }, "code": "src/components/goals/goals-page.tsx" },
     "home": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2433876783719692039", "nodes": { "karant": "158:8", "wewebplus": "158:199" }, "code": "src/components/home/home-briefing.tsx" },
     "decisions": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2433867756235633713", "nodes": { "karant": "158:908", "wewebplus": "158:1578" }, "code": "src/components/decisions/decisions-page.tsx" },
-    "members": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2434195053709561817", "nodes": { "karant": "168:2", "wewebplus": "168:193" }, "code": "src/components/members/members-page.tsx" }
+    "members": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2434195053709561817", "nodes": { "karant": "168:2", "wewebplus": "168:193" }, "code": "src/components/members/members-page.tsx" },
+    "playground": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2434225380994209302", "nodes": { "karant": "169:79", "wewebplus": "169:162" }, "code": "src/components/playground/playground-page.tsx" }
   },
   "brands": {
     "$comment": "Where each brand file's colours come from. CI checks each file against its snapshot (no Figma access needed) and that each source version exists in its Figma file.",
