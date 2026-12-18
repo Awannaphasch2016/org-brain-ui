@@ -71,6 +71,10 @@ const JOB_ROLE: Record<string, JobRole> = {
   ae: "AE",
   dev: "Dev",
 };
+/** Org Brain stores job roles as keys (pm, sa, ae, dev; #211): send the key, read either form. */
+const jobRoleKey = (r: JobRole) => r.toLowerCase();
+const fromWireJobRole = (r: unknown): JobRole | undefined => (r == null ? undefined : JOB_ROLE[String(r).toLowerCase()]);
+const toMember = (m: OrganizationMember): OrganizationMember => ({ ...m, jobRole: fromWireJobRole(m.jobRole) });
 const initialsOf = (name: string) =>
   name
     .split(/\s+/)
@@ -924,11 +928,14 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       // org-brain GET/PATCH/DELETE /web/orgs/:orgId/members (Hugo, 18 Dec). Shapes to confirm with Hugo.
       list: async (orgId) => {
         const r = await call<{ members: OrganizationMember[] } | OrganizationMember[]>("GET", `/web/orgs/${enc(orgId)}/members`);
-        return Array.isArray(r) ? r : r.members;
+        return (Array.isArray(r) ? r : r.members).map(toMember);
       },
       update: async (orgId, userId, change) => {
-        const r = await call<{ member: OrganizationMember } | OrganizationMember>("PATCH", `/web/orgs/${enc(orgId)}/members/${enc(userId)}`, change);
-        return "member" in r ? r.member : r;
+        const r = await call<{ member: OrganizationMember } | OrganizationMember>("PATCH", `/web/orgs/${enc(orgId)}/members/${enc(userId)}`, {
+          ...change,
+          ...(change.jobRole !== undefined ? { jobRole: change.jobRole && jobRoleKey(change.jobRole) } : {}),
+        });
+        return toMember("member" in r ? r.member : r);
       },
       remove: async (orgId, userId) => {
         await call("DELETE", `/web/orgs/${enc(orgId)}/members/${enc(userId)}`);
@@ -936,7 +943,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
     },
     invitations: {
       accept: (token, name) => call("POST", "/web/invitations/accept", name ? { token, name } : { token }),
-      createLink: (orgId, jobRole) => call("POST", `/web/orgs/${enc(orgId)}/invitations`, jobRole ? { jobRole } : {}),
+      createLink: (orgId, jobRole) => call("POST", `/web/orgs/${enc(orgId)}/invitations`, jobRole ? { jobRole: jobRoleKey(jobRole) } : {}),
       sendSlackSignInLinks: (orgId) => call("POST", `/web/orgs/${enc(orgId)}/sign-in-links`),
     },
     stages: {

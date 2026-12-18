@@ -334,7 +334,8 @@ export const workingOrganization = (me: WireMe, chosen: string | null) => (chose
 export function toSession(me: WireMe, chosen: string | null = null): CurrentSession {
   const orgId = workingOrganization(me, chosen);
   const org = me.organizations.find((o) => o.id === orgId) ?? me.organizations[0];
-  const jobRole = org?.jobRole && ["PM", "SA", "AE", "Dev"].includes(String(org.jobRole)) ? (org.jobRole as JobRole) : undefined;
+  // Org Brain sends the key (pm, sa, ae, dev); older answers sent the label. Read either (#211).
+  const jobRole = org?.jobRole ? (["PM", "SA", "AE", "Dev"] as JobRole[]).find((r) => r.toLowerCase() === String(org.jobRole).toLowerCase()) : undefined;
   return {
     organization: {
       id: orgId,
