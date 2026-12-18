@@ -14,6 +14,7 @@ import type {
   AgentRun,
   AttentionItem,
   WaitingItem,
+  OrganizationMember,
   GoalJudgment,
   GoalsReport,
   DecisionsReport,
@@ -51,6 +52,7 @@ import type {
   JobRole,
   Message,
   OrganizationId,
+  UserId,
   PreviewInfo,
   PreviewTarget,
   Project,
@@ -113,6 +115,13 @@ export interface MembershipService {
   getAccess(projectId: ProjectId): Promise<ProjectAccess>;
   /** Work in another of the person's organizations from the next page load (real data only; #95). */
   chooseOrganization?(organizationId: string): void;
+}
+
+/** Organization admins only (`org.manage`). The last admin can't be removed or demoted: ServiceError("conflict", …, { reason: "last_admin" }). */
+export interface OrganizationMemberService {
+  list(organizationId: OrganizationId): Promise<OrganizationMember[]>;
+  update(organizationId: OrganizationId, userId: UserId, change: { jobRole?: JobRole | null; admin?: boolean }): Promise<OrganizationMember>;
+  remove(organizationId: OrganizationId, userId: UserId): Promise<void>;
 }
 
 export interface InvitationService {
@@ -373,6 +382,7 @@ export interface WeWebPlusServices {
   setup: SetupService;
   membership: MembershipService;
   invitations: InvitationService;
+  orgMembers: OrganizationMemberService;
   stages: StageService;
   conversation: ConversationService;
   questions: QuestionService;

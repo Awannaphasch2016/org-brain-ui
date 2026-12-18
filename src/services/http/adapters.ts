@@ -31,6 +31,7 @@ import type {
   SetupConnections,
   StageKey,
   User,
+  OrganizationMember,
 } from "@/domain/types";
 import type { DecisionOptions, Locale, WeWebPlusServices } from "../contracts";
 import { ServiceError, type ServiceErrorCode } from "../errors";
@@ -911,6 +912,20 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
           roleId: "",
           capabilities: view.capabilities ?? [],
         };
+      },
+    },
+    orgMembers: {
+      // org-brain GET/PATCH/DELETE /web/orgs/:orgId/members (Hugo, 18 Dec). Shapes to confirm with Hugo.
+      list: async (orgId) => {
+        const r = await call<{ members: OrganizationMember[] } | OrganizationMember[]>("GET", `/web/orgs/${enc(orgId)}/members`);
+        return Array.isArray(r) ? r : r.members;
+      },
+      update: async (orgId, userId, change) => {
+        const r = await call<{ member: OrganizationMember } | OrganizationMember>("PATCH", `/web/orgs/${enc(orgId)}/members/${enc(userId)}`, change);
+        return "member" in r ? r.member : r;
+      },
+      remove: async (orgId, userId) => {
+        await call("DELETE", `/web/orgs/${enc(orgId)}/members/${enc(userId)}`);
       },
     },
     invitations: {

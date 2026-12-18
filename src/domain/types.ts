@@ -96,6 +96,19 @@ export interface User {
   jobRole?: JobRole;
 }
 
+/** A person in the organization, for the admins' Members page (GET /web/orgs/:orgId/members). */
+export interface OrganizationMember {
+  userId: UserId;
+  name: string;
+  email?: string;
+  jobRole?: JobRole;
+  /** An organization admin (`org.manage`). */
+  admin: boolean;
+  /** Has signed in to the web at least once. */
+  webConnected: boolean;
+  slackId?: string;
+}
+
 export interface Role {
   id: RoleId;
   name: string;
