@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignOutButton, useUser } from "@clerk/nextjs";
-import { Bot, ChartColumn, Target, Check, FileText, FolderKanban, FlaskConical, Globe, Home, Inbox, LogOut, Menu, Scale, UserCog, Users, Wallet } from "lucide-react";
+import { Bot, ChartColumn, Target, Check, FileText, FolderKanban, FlaskConical, Globe, Home, Inbox, LogOut, Menu, Scale, SlidersHorizontal, UserCog, Users, Wallet } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
@@ -50,6 +50,8 @@ export function TopBar() {
     // Every signed-in person (owner, 15 Dec 2026): who in Org Brain's own team of AI workers is doing what.
     { href: "/platform-agents", label: t("nav.platformAgents"), Icon: Users, active: pathname.startsWith("/platform-agents"), count: 0 },
     // Platform owners only (owner, 15 Dec 2026): goals, what needs the owner, and model spend.
+    // Platform owners only (#209): run the SRS writer + verifier pair alone and compare playground runs.
+    ...(session.capabilities.includes("report.read") ? [{ href: "/playground", label: t("nav.playground"), Icon: SlidersHorizontal, active: pathname.startsWith("/playground"), count: 0 }] : []),
     ...(session.capabilities.includes("report.read") ? [{ href: "/report", label: t("nav.report"), Icon: FileText, active: pathname.startsWith("/report"), count: 0 }] : []),
   ];
   const locales: { id: Locale; label: string }[] = [

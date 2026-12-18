@@ -10,6 +10,7 @@
  * (see ./errors.ts) with code validation | permission | not_found | conflict |
  * unavailable. Subscriptions return an unsubscribe function.
  */
+import type { PlaygroundBudget, PlaygroundCatalog, PlaygroundRun, PlaygroundStart } from "@/domain/playground";
 import type {
   AgentRun,
   AttentionItem,
@@ -122,6 +123,13 @@ export interface OrganizationMemberService {
   list(organizationId: OrganizationId): Promise<OrganizationMember[]>;
   update(organizationId: OrganizationId, userId: UserId, change: { jobRole?: JobRole | null; admin?: boolean }): Promise<OrganizationMember>;
   remove(organizationId: OrganizationId, userId: UserId): Promise<void>;
+}
+
+/** Agent Playground (#209): platform owners only (403 → hide the page). */
+export interface PlaygroundService {
+  catalog(): Promise<PlaygroundCatalog>;
+  runs(ids?: string[]): Promise<{ runs: PlaygroundRun[]; budget: PlaygroundBudget }>;
+  start(body: PlaygroundStart): Promise<{ run: PlaygroundRun; budget: PlaygroundBudget }>;
 }
 
 export interface InvitationService {
@@ -383,6 +391,7 @@ export interface WeWebPlusServices {
   membership: MembershipService;
   invitations: InvitationService;
   orgMembers: OrganizationMemberService;
+  playground: PlaygroundService;
   stages: StageService;
   conversation: ConversationService;
   questions: QuestionService;

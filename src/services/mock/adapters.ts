@@ -10,6 +10,7 @@ import { mockReport } from "./report";
 import { mockPlatformAgents } from "./platform-agents";
 import { judgeMockGoal, mockGoals } from "./goals";
 import { mockDecisions } from "./decisions";
+import { mockPlaygroundCatalog, mockPlaygroundRuns, mockPlaygroundStart } from "./playground";
 import { mockSpend } from "./spend";
 import {
   STAGE_KEYS,
@@ -735,6 +736,20 @@ export function createMockServices(): WeWebPlusServices {
       },
     },
 
+    playground: {
+      async catalog() {
+        if (!orgCapabilities(getDb()).includes("report.read")) throw new ServiceError("permission", "Platform owners only");
+        return latency(mockPlaygroundCatalog());
+      },
+      async runs(ids) {
+        if (!orgCapabilities(getDb()).includes("report.read")) throw new ServiceError("permission", "Platform owners only");
+        return latency(mockPlaygroundRuns(ids));
+      },
+      async start(body) {
+        if (!orgCapabilities(getDb()).includes("report.read")) throw new ServiceError("permission", "Platform owners only");
+        return latency(mockPlaygroundStart(body));
+      },
+    },
     orgMembers: {
       // Mirrors org-brain GET/PATCH/DELETE /web/orgs/:orgId/members (Zoe's W1, 18 Dec): admins only; the last admin stays.
       async list(orgId) {

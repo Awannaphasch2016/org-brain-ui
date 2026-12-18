@@ -914,6 +914,12 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         };
       },
     },
+    playground: {
+      // Org Brain PR #650 (Ivy, org-brain-ui #209): platform owners only.
+      catalog: () => call("GET", "/web/playground/catalog"),
+      runs: (ids) => call("GET", `/web/playground/runs${ids?.length ? `?ids=${ids.map(enc).join(",")}` : ""}`),
+      start: (body) => call("POST", "/web/playground/runs", body),
+    },
     orgMembers: {
       // org-brain GET/PATCH/DELETE /web/orgs/:orgId/members (Hugo, 18 Dec). Shapes to confirm with Hugo.
       list: async (orgId) => {
