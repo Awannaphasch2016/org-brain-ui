@@ -250,9 +250,16 @@ function HomeGoals() {
         <ol className="mt-3 border-t-[length:var(--rule-weight)] border-rule">
           {data.goals.map((g) => {
             // "Not assigned" from Org Brain is no owner; long lists show the first and a count, all on hover.
+            // One evidence row may name several ("Zoe, Farah"): split, trim and dedupe case-blind.
             const owners = [
-              ...new Set(g.evidence.map((e) => e.producedBy).filter((x): x is string => Boolean(x) && x !== "owner" && !/^(not assigned|unassigned)$/i.test(x!))),
-            ].map((o) => o.charAt(0).toUpperCase() + o.slice(1));
+              ...new Set(
+                g.evidence
+                  .flatMap((e) => (e.producedBy ?? "").split(/\s*(?:,|·|&|\band\b)\s*/))
+                  .map((o) => o.trim())
+                  .filter((o) => o && o.toLowerCase() !== "owner" && !/^(not assigned|unassigned)$/i.test(o))
+                  .map((o) => o.charAt(0).toUpperCase() + o.slice(1)),
+              ),
+            ];
             return (
               <li key={g.key} className="border-b">
                 <Link href={`/goals?goal=${g.key}`} className="grid grid-cols-[28px_1fr] items-center gap-3 py-3 hover:bg-muted/40 sm:grid-cols-[28px_1fr_auto_auto_150px]">
