@@ -116,6 +116,8 @@ export interface MembershipService {
   getAccess(projectId: ProjectId): Promise<ProjectAccess>;
   /** Work in another of the person's organizations from the next page load (real data only; #95). */
   chooseOrganization?(organizationId: string): void;
+  /** The signed-in person sets their own name and email in Org Brain (PUT /web/me, org-brain #656). */
+  updateProfile?(profile: { displayName?: string; email?: string }): Promise<void>;
 }
 
 /** Organization admins only (`org.manage`). The last admin can't be removed or demoted: ServiceError("conflict", …, { reason: "last_admin" }). */
@@ -138,7 +140,7 @@ export interface InvitationService {
    * ServiceError("conflict", …, { reason: "invitation_closed" }) when the link
    * was used, has expired, or is for someone else.
    */
-  accept(token: string, name?: string): Promise<InvitationAcceptance>;
+  accept(token: string, name?: string, email?: string): Promise<InvitationAcceptance>;
   /** Admins only (`org.manage`): an open link for someone new. */
   createLink(organizationId: OrganizationId, jobRole?: JobRole): Promise<InvitationLink>;
   /** Admins only (`org.manage`): sends every Slack member their personal sign-in link. */

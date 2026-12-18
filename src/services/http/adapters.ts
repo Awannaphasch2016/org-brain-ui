@@ -900,6 +900,9 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         return toSession(await call<WireMe>("GET", `/web/me${chosen ? `?org=${enc(chosen)}` : ""}`), chosen);
       },
       chooseOrganization: (organizationId) => window.localStorage.setItem(ORG_KEY, organizationId),
+      updateProfile: async (profile) => {
+        await call("PUT", "/web/me", profile);
+      },
       // Org Brain lists the organization's people only as an open setup's candidates (web-api.md §6):
       // GET /web/setups reads them without opening one. With none open, the list is the signed-in person.
       listOrganizationUsers: async () => {
@@ -952,7 +955,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       },
     },
     invitations: {
-      accept: (token, name) => call("POST", "/web/invitations/accept", name ? { token, name } : { token }),
+      accept: (token, name, email) => call("POST", "/web/invitations/accept", { token, ...(name ? { name } : {}), ...(email ? { email } : {}) }),
       createLink: (orgId, jobRole) => call("POST", `/web/orgs/${enc(orgId)}/invitations`, jobRole ? { jobRole: jobRoleKey(jobRole) } : {}),
       sendSlackSignInLinks: (orgId) => call("POST", `/web/orgs/${enc(orgId)}/sign-in-links`),
     },
