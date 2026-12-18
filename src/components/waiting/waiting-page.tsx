@@ -178,7 +178,7 @@ function Footer({ hint, children }: { hint: string; children?: React.ReactNode }
 const OWN = "__own__";
 
 function AnswerForm({ item, onSent }: { item: WaitingItem; onSent: () => void }) {
-  const { t } = useI18n();
+  const { t, stageName } = useI18n();
   const services = useServices();
   const options = item.question!.options;
   const [choice, setChoice] = useState<string>(options[0]?.id ?? OWN);
@@ -224,7 +224,7 @@ function AnswerForm({ item, onSent }: { item: WaitingItem; onSent: () => void })
           })}
         </fieldset>
       )}
-      <Footer hint={t("waiting.goesTo", { agent: item.question!.askedBy, project: item.project?.name ?? "" })}>
+      <Footer hint={t("waiting.goesTo", { agent: stepName(t, stageName)(item.question!.askedBy), project: item.project?.name ?? "" })}>
         <Button type="submit" disabled={!text || sending}>
           {t("waiting.send")}
         </Button>

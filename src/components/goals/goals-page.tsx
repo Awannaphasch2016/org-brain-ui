@@ -190,7 +190,7 @@ function GoalDetail({ goal, onJudged }: { goal: Goal; onJudged: (position: numbe
               <th className="px-3 py-2.5 font-medium">{t("goals.col.evidence")}</th>
               <th className="px-3 py-2.5 font-medium">{t("goals.col.type")}</th>
               <th className="px-3 py-2.5 font-medium">{t("goals.col.producedBy")}</th>
-              <th className="px-3 py-2.5 font-medium">{t("goals.col.checkedBy")}</th>
+              <th className="px-3 py-2.5 font-medium whitespace-nowrap">{t("goals.col.checkedBy")}</th>
               <th className="w-64 px-3 py-2.5 font-medium">{t("goals.col.state")}</th>
             </tr>
           </thead>
