@@ -29,6 +29,8 @@ import {
   type InputNode,
   type Message,
   type OrganizationCapability,
+  type OrganizationMember,
+  type User,
   type PreviewInfo,
   type Project,
   type ProjectId,
@@ -81,6 +83,19 @@ function project(db: MockDb, pid: ProjectId): Project {
   if (!p) throw new ServiceError("not_found", "Project not found");
   if (!p.members.some((m) => m.userId === me(db))) throw new ServiceError("permission", "You are not a member of this project");
   return p;
+}
+
+function orgAdminDb(orgId: string): MockDb {
+  guardOnline();
+  const db = getDb();
+  if (orgId !== db.organization.id) throw new ServiceError("not_found", "Organization not found");
+  if (!orgCapabilities(db).includes("org.manage")) throw new ServiceError("permission", "Only an organization admin can manage members");
+  return db;
+}
+
+/** MOCK: everyone but Mali has signed in to the web. */
+function orgMember(db: MockDb, u: User): OrganizationMember {
+  return { userId: u.id, name: u.name, email: u.email, jobRole: u.jobRole, admin: (db.orgAdmins ?? ["u_nida"]).includes(u.id), webConnected: u.id !== "u_mali" };
 }
 
 function orgCapabilities(db: MockDb): OrganizationCapability[] {
@@ -720,6 +735,35 @@ export function createMockServices(): WeWebPlusServices {
       },
     },
 
+    orgMembers: {
+      // Mirrors org-brain GET/PATCH/DELETE /web/orgs/:orgId/members (Zoe's W1, 18 Dec): admins only; the last admin stays.
+      async list(orgId) {
+        const db = orgAdminDb(orgId);
+        return latency(db.users.map((u) => orgMember(db, u)));
+      },
+      async update(orgId, userId, change) {
+        const db = orgAdminDb(orgId);
+        const u = db.users.find((x) => x.id === userId);
+        if (!u) throw new ServiceError("not_found", "Member not found");
+        const admins = db.orgAdmins ?? ["u_nida"];
+        if (change.admin === false && admins.includes(userId) && admins.length === 1)
+          throw new ServiceError("conflict", "The last organization admin can't be removed", { reason: "last_admin" });
+        if (change.admin !== undefined) db.orgAdmins = change.admin ? [...new Set([...admins, userId])] : admins.filter((a) => a !== userId);
+        if (change.jobRole !== undefined) u.jobRole = change.jobRole ?? undefined;
+        persist();
+        return latency(orgMember(db, u));
+      },
+      async remove(orgId, userId) {
+        const db = orgAdminDb(orgId);
+        const admins = db.orgAdmins ?? ["u_nida"];
+        if (admins.includes(userId) && admins.length === 1) throw new ServiceError("conflict", "The last organization admin can't be removed", { reason: "last_admin" });
+        if (!db.users.some((x) => x.id === userId)) throw new ServiceError("not_found", "Member not found");
+        db.users = db.users.filter((x) => x.id !== userId);
+        db.orgAdmins = admins.filter((a) => a !== userId);
+        persist();
+        return latency(undefined);
+      },
+    },
     invitations: {
       async accept(token) {
         guardOnline();

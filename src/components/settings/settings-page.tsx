@@ -114,7 +114,7 @@ export function SettingsPage() {
   );
 }
 
-function Card({ title, description, children, tone }: { title: string; description?: string; children: React.ReactNode; tone?: "danger" }) {
+export function Card({ title, description, children, tone }: { title: string; description?: string; children: React.ReactNode; tone?: "danger" }) {
   return (
     <section className={cn("min-w-0 rounded-xl border bg-background p-4 md:p-6", tone === "danger" && "border-destructive/30")}>
       <h2 className={cn("text-base font-semibold", tone === "danger" && "text-destructive")}>{title}</h2>
@@ -218,14 +218,21 @@ function MembersSection() {
             );
           })}
         </ul>
+        {session.capabilities.includes("org.manage") && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            {t("settings.inviteMoved")}{" "}
+            <Link href="/members" className="font-medium text-primary underline-offset-4 hover:underline">
+              {t("nav.members")}
+            </Link>
+          </p>
+        )}
       </Card>
-      {session.capabilities.includes("org.manage") && <InviteCard />}
     </div>
   );
 }
 
 /** Organization admins (`org.manage`) only: invitation links and Slack sign-in links. */
-function InviteCard() {
+export function InviteCard() {
   const { t, formatDateTime } = useI18n();
   const { invitations } = useServices();
   const { session } = useSession();

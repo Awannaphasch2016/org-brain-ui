@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignOutButton, useUser } from "@clerk/nextjs";
-import { Bot, ChartColumn, Target, Check, FileText, FolderKanban, FlaskConical, Globe, Home, Inbox, LogOut, Menu, Scale, Users, Wallet } from "lucide-react";
+import { Bot, ChartColumn, Target, Check, FileText, FolderKanban, FlaskConical, Globe, Home, Inbox, LogOut, Menu, Scale, UserCog, Users, Wallet } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
@@ -43,6 +43,7 @@ export function TopBar() {
     { href: "/delegate-agents", label: t("nav.delegates"), Icon: Bot, active: pathname.startsWith("/delegate-agents"), count: 0 },
     // Organization admins only: the cost dashboard shows each person's spend.
     ...(session.capabilities.includes("org.manage") ? [{ href: "/decisions", label: t("nav.decisions"), Icon: Scale, active: pathname.startsWith("/decisions"), count: 0 }] : []),
+    ...(session.capabilities.includes("org.manage") ? [{ href: "/members", label: t("nav.members"), Icon: UserCog, active: pathname.startsWith("/members"), count: 0 }] : []),
     ...(session.capabilities.includes("org.manage") ? [{ href: "/costs", label: t("nav.costs"), Icon: ChartColumn, active: pathname.startsWith("/costs"), count: 0 }] : []),
     // Platform owners only (#142): what the company pays each vendor.
     ...(session.capabilities.includes("spend.view") ? [{ href: "/spend", label: t("nav.spend"), Icon: Wallet, active: pathname.startsWith("/spend"), count: 0 }] : []),
