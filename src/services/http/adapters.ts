@@ -74,7 +74,17 @@ const JOB_ROLE: Record<string, JobRole> = {
 /** Org Brain stores job roles as keys (pm, sa, ae, dev; #211): send the key, read either form. */
 const jobRoleKey = (r: JobRole) => r.toLowerCase();
 const fromWireJobRole = (r: unknown): JobRole | undefined => (r == null ? undefined : JOB_ROLE[String(r).toLowerCase()]);
-const toMember = (m: OrganizationMember): OrganizationMember => ({ ...m, jobRole: fromWireJobRole(m.jobRole) });
+/** org-brain #652 (Hugo): { userId, displayName, jobRole, admin, webSignIn, slackUserId }; the older names are read too. */
+type WireOrgMember = Partial<OrganizationMember> & { userId: string; displayName?: string; webSignIn?: boolean; slackUserId?: string | null; jobRole?: string | null };
+const toMember = (m: WireOrgMember): OrganizationMember => ({
+  userId: m.userId,
+  name: m.displayName ?? m.name ?? m.userId,
+  ...(m.email ? { email: m.email } : {}),
+  jobRole: fromWireJobRole(m.jobRole),
+  admin: !!m.admin,
+  webConnected: !!(m.webSignIn ?? m.webConnected),
+  ...((m.slackUserId ?? m.slackId) ? { slackId: (m.slackUserId ?? m.slackId)! } : {}),
+});
 const initialsOf = (name: string) =>
   name
     .split(/\s+/)
@@ -925,13 +935,13 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       start: (body) => call("POST", "/web/playground/runs", body),
     },
     orgMembers: {
-      // org-brain GET/PATCH/DELETE /web/orgs/:orgId/members (Hugo, 18 Dec). Shapes to confirm with Hugo.
+      // org-brain GET/PATCH/DELETE /web/orgs/:orgId/members (Hugo, org-brain PR #652).
       list: async (orgId) => {
-        const r = await call<{ members: OrganizationMember[] } | OrganizationMember[]>("GET", `/web/orgs/${enc(orgId)}/members`);
+        const r = await call<{ members: WireOrgMember[] } | WireOrgMember[]>("GET", `/web/orgs/${enc(orgId)}/members`);
         return (Array.isArray(r) ? r : r.members).map(toMember);
       },
       update: async (orgId, userId, change) => {
-        const r = await call<{ member: OrganizationMember } | OrganizationMember>("PATCH", `/web/orgs/${enc(orgId)}/members/${enc(userId)}`, {
+        const r = await call<{ member: WireOrgMember } | WireOrgMember>("PATCH", `/web/orgs/${enc(orgId)}/members/${enc(userId)}`, {
           ...change,
           ...(change.jobRole !== undefined ? { jobRole: change.jobRole && jobRoleKey(change.jobRole) } : {}),
         });
