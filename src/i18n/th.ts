@@ -146,6 +146,7 @@ export const th: Dictionary = {
     noDeadline: "ไม่มีกำหนดเวลา",
     verified: "ยืนยันแล้ว {n} จาก {total}",
     noAgent: "ยังไม่มีแพลตฟอร์มเอเจนต์รับผิดชอบ",
+    unassigned: "ยังไม่มีผู้รับผิดชอบ",
     title: "โครงการ",
     subtitle: "โครงการโรงงานซอฟต์แวร์ที่คุณเป็นสมาชิก",
     create: "สร้างโครงการ",

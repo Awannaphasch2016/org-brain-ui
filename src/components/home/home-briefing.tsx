@@ -265,7 +265,9 @@ function HomeGoals() {
                     <Marks evidence={g.evidence} />
                     {t("home.verified", { n: g.verified, total: g.total })}
                   </span>
-                  <span className="hidden truncate text-xs text-muted-foreground sm:block">{owners.map((o) => o.charAt(0).toUpperCase() + o.slice(1)).join(" · ") || t("home.noAgent")}</span>
+                  <span className="hidden truncate text-xs text-muted-foreground sm:block" title={owners.length ? undefined : t("home.noAgent")}>
+                    {owners.map((o) => o.charAt(0).toUpperCase() + o.slice(1)).join(" · ") || t("home.unassigned")}
+                  </span>
                 </Link>
               </li>
             );

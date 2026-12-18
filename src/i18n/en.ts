@@ -144,6 +144,7 @@ export const en = {
     noDeadline: "No deadline set",
     verified: "{n} of {total} verified",
     noAgent: "No platform agent assigned",
+    unassigned: "Unassigned",
     title: "Projects",
     subtitle: "Software Factory projects you are a member of.",
     create: "Create project",
