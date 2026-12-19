@@ -1246,9 +1246,9 @@ export const en = {
     form: {
       scope: "What it may do",
       everything: "Everything I can do",
-      everythingHint: "On every project, as far as your own role allows.",
+      everythingHint: "On every project, as far as your own role allows, gate decisions included.",
       limit: "Limit it",
-      limitHint: "Choose the project, the steps and the decisions.",
+      limitHint: "Choose the project, the steps and the decisions. It starts with answering questions and running checks; tick approve, revise or reject to let it decide gates for you.",
       project: "Project",
       projectPlaceholder: "Choose a project",
       newProjects: "Every project started from now on",

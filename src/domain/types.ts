@@ -1065,6 +1065,10 @@ export interface InfraCostReport {
 // Try again (Org Brain lib/agent-delegation.mjs grants them; #1124 on the agent bus).
 export type DelegateAction = "approve" | "reject" | "revise" | "run.answer" | "run.check" | "run.retry" | "design.restart" | "project.create";
 export const DELEGATE_ACTIONS: readonly DelegateAction[] = ["approve", "reject", "revise", "run.answer", "run.check", "run.retry", "design.restart", "project.create"];
+/** The gate decisions: a delegate agent makes them only when the person ticked them, or gave everything. */
+export const GATE_DECISION_ACTIONS: readonly DelegateAction[] = ["approve", "reject", "revise"];
+/** What a new grant starts with: no gate decision until the person ticks one (owner, 2026-12-19). */
+export const NARROW_DEFAULT_ACTIONS: readonly DelegateAction[] = ["run.answer", "run.check"];
 /** Org Brain gives these only on a grant for new projects (`newProjects: true`); on one project it answers 400. */
 export const NEW_PROJECT_ACTIONS: readonly DelegateAction[] = ["project.create"];
 

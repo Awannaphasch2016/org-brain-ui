@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Bot, Check, ClipboardCheck, KeyRound, Loader2, Plus, TriangleAlert, X } from "lucide-react";
 import {
   DELEGATE_ACTIONS,
+  NARROW_DEFAULT_ACTIONS,
   NEW_PROJECT_ACTIONS,
   STAGE_KEYS,
   type DelegateAction,
@@ -507,12 +508,13 @@ function GrantForm({ agent, onDone, onCancel }: { agent: DelegateAgent; onDone: 
   const services = useServices();
   const id = useId();
   const { data: projects } = useLive(() => services.projects.list(), []);
-  // Owner, 2026-12-15: everything the person may do is the default; a scope is chosen only to limit it.
-  const [everything, setEverything] = useState(true);
+  // Owner, 2026-12-19 (replaces 2026-12-15's "everything" default): a new grant starts narrow, answering
+  // questions and running checks only. Gate decisions, or everything, are given only when the person ticks them.
+  const [everything, setEverything] = useState(false);
   const [project, setProject] = useState<string>("");
   const [allSteps, setAllSteps] = useState(true);
   const [steps, setSteps] = useState<StageKey[]>([]);
-  const [actions, setActions] = useState<DelegateAction[]>(["approve"]);
+  const [actions, setActions] = useState<DelegateAction[]>([...NARROW_DEFAULT_ACTIONS]);
   const [until, setUntil] = useState(() => dateInput(new Date(Date.now() + DEFAULT_DAYS * 86_400_000)));
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -566,7 +568,7 @@ function GrantForm({ agent, onDone, onCancel }: { agent: DelegateAgent; onDone: 
           className="gap-1.5"
           data-testid="delegate-grant-scope"
         >
-          {(["everything", "limit"] as const).map((v) => (
+          {(["limit", "everything"] as const).map((v) => (
             <Label
               key={v}
               htmlFor={`${id}-${v}`}
