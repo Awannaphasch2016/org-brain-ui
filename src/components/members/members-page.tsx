@@ -11,6 +11,8 @@ import { isServiceError } from "@/services/errors";
 import { useSession } from "@/components/app/session";
 import { EmptyState, ErrorState, LoadingState, errorMessage } from "@/components/common/states";
 import { Card, InviteCard } from "@/components/settings/settings-page";
+import { StopSwitchCard } from "@/components/delegates/stop-switch";
+import type { DelegationPause } from "@/domain/types";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -151,6 +153,8 @@ export function MembersPage() {
         )}
 
         {admin && <InviteCard />}
+        {/* The organization's stop switch for delegate agents (owner, 19 Dec 2026), with its other settings. */}
+        {admin && <OrgStopSwitch orgId={orgId} />}
       </div>
 
       <AlertDialog open={removing !== null} onOpenChange={(o) => !o && setRemoving(null)}>
@@ -176,4 +180,12 @@ export function MembersPage() {
       </AlertDialog>
     </main>
   );
+}
+
+function OrgStopSwitch({ orgId }: { orgId: string }) {
+  const services = useServices();
+  const { data, reload } = useLive(() => services.delegationControls.pause(orgId), [orgId]);
+  const [switched, setSwitched] = useState<{ over: DelegationPause | undefined; value: DelegationPause } | null>(null);
+  const pause = switched && switched.over === data ? switched.value : data;
+  return <StopSwitchCard pause={pause} onChanged={(next) => (setSwitched({ over: data, value: next }), reload())} />;
 }

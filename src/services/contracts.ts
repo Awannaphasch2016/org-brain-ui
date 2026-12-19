@@ -34,10 +34,13 @@ import type {
   CreateProjectInput,
   SetupConnections,
   CurrentSession,
+  DelegableOption,
+  DelegableScope,
   DelegateAgent,
   DelegateGrant,
   DelegateGrantInput,
   DelegateKey,
+  DelegationPause,
   DeliverableStructure,
   DocumentContent,
   DocumentId,
@@ -53,6 +56,7 @@ import type {
   JobRole,
   Message,
   OrganizationId,
+  PersonOnlySteps,
   UserId,
   PreviewInfo,
   PreviewTarget,
@@ -330,10 +334,31 @@ export interface DelegateAgentService {
   register(name: string): Promise<{ agent: DelegateAgent; key: string }>;
   /** A new key for the agent, returned once. */
   newKey(agentId: string): Promise<DelegateKey>;
+  /**
+   * What the person may delegate to their own delegate agent on this scope (owner, 19 Dec 2026): each
+   * action, per named step, eligible or not with Org Brain's reason. The grant form's "Select all" ticks
+   * the eligible ones.
+   */
+  delegable(agentId: string, scope: DelegableScope): Promise<DelegableOption[]>;
   grant(agentId: string, input: DelegateGrantInput): Promise<DelegateGrant>;
   revoke(grantId: string): Promise<void>;
   /** Permanent: the agent can decide nothing more and its keys stop working. */
   disable(agentId: string): Promise<void>;
+}
+
+/**
+ * Two controls over delegate agents that only take authority away (owner, 19 Dec 2026; org-brain
+ * lib/delegation-controls.mjs). Refusals arrive as ServiceError with Org Brain's message.
+ */
+export interface DelegationControlService {
+  /** The organization's stop switch: any member may read it. */
+  pause(organizationId: OrganizationId): Promise<DelegationPause>;
+  /** Pause or resume every delegate agent of the organization (organization admins, the platform owner). */
+  setPaused(organizationId: OrganizationId, paused: boolean): Promise<DelegationPause>;
+  /** The project's steps marked "decided by a person only". */
+  personOnly(projectId: ProjectId): Promise<PersonOnlySteps>;
+  /** Mark or unmark one step (whoever may change the project's approvers). */
+  setPersonOnly(projectId: ProjectId, step: StageKey, personOnly: boolean): Promise<PersonOnlySteps>;
 }
 
 /** Which platform agents are alive and what each is working on (every signed-in person). */
@@ -410,6 +435,7 @@ export interface WeWebPlusServices {
   waiting: WaitingService;
   costs: CostService;
   delegates: DelegateAgentService;
+  delegationControls: DelegationControlService;
   platformAgents: PlatformAgentService;
   spend: SpendService;
   report: ReportService;

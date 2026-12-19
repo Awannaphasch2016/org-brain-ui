@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { createContext, useContext, useId, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Copy, GitBranch, Link2, ListChecks, Loader2, Lock, Send, Users, Settings2 } from "lucide-react";
@@ -11,6 +11,8 @@ import { useProject } from "@/components/project/project-context";
 import { useSession } from "@/components/app/session";
 import { UserAvatar } from "@/components/common/user-avatar";
 import { ErrorState, errorMessage } from "@/components/common/states";
+import { useLive } from "@/hooks/use-live";
+import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/common/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,7 +28,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ServiceError } from "@/services/errors";
+import { ServiceError, hasErrorReason, isServiceError } from "@/services/errors";
 import { Checkbox } from "@/components/ui/checkbox";
 import { canApproveStep } from "@/domain/setup";
 import {
@@ -35,6 +37,7 @@ import {
   type ApprovalPolicy,
   type InvitationLink,
   type JobRole,
+  type PersonOnlySteps,
   type SlackSignInLinksResult,
   type StageKey,
   type UserId,
@@ -375,6 +378,11 @@ function ApprovalsEditor({ editable, readOnly }: { editable: boolean; readOnly: 
   const [policies, setPolicies] = useState(initialPolicies);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  // CD-050 (owner, 19 Dec 2026): Org Brain asks an organization admin for a reason to replace the approvers
+  // of a step whose card is waiting (400 reason_required); the form then asks for it and sends it again.
+  const [reasonStep, setReasonStep] = useState<StageKey | null>(null);
+  const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState<string | null>(null);
 
   const done = new Set(project.stages.filter((s) => s.status === "completed").map((s) => s.key));
   const single = (k: StageKey) => project.members.filter((m) => ticks[m.userId]?.includes(k)).length < 2;
@@ -386,33 +394,57 @@ function ApprovalsEditor({ editable, readOnly }: { editable: boolean; readOnly: 
 
   function toggle(userId: UserId, k: StageKey, on: boolean) {
     setServerError(null);
+    setReasonStep(null);
+    setReasonError(null);
     setTicks((prev) => {
       const steps = prev[userId] ?? [];
       return { ...prev, [userId]: STAGE_KEYS.filter((s) => (s === k ? on : steps.includes(s))) };
     });
   }
 
-  async function save() {
+  async function save(withReason?: string) {
     setSaving(true);
     setServerError(null);
+    setReasonError(null);
     try {
       await services.projects.updateApprovals(project.id, {
         approvers: project.members.map((m) => ({ userId: m.userId, approverFor: ticks[m.userId] ?? [] })),
         policies: effective,
+        ...(withReason !== undefined && { reason: withReason }),
       });
+      setReasonStep(null);
+      setReason("");
       toast.success(t("settings.approvalsSaved"));
     } catch (err) {
-      const stages = err instanceof ServiceError ? (err.details?.stages as StageKey[] | undefined) : undefined;
-      setServerError(stages?.length ? t("settings.approvalsNoApprover", { steps: stages.map(stepName).join(", ") }) : errorMessage(t, err));
+      const field = isServiceError(err, "validation") ? err.details?.fieldErrors?.reason : undefined;
+      if (isServiceError(err) && (hasErrorReason(err, "reason_required") || field)) {
+        // The step Org Brain names (a web step key); kept as it was when it names none.
+        const step = err.details?.step;
+        setReasonStep((was) => ((STAGE_KEYS as readonly string[]).includes(step ?? "") ? (step as StageKey) : (was ?? STAGE_KEYS[0])));
+        if (withReason !== undefined) setReasonError(reasonMessage(field, err.message));
+      } else if (hasErrorReason(err, "card_waiting")) {
+        // 409: not an organization admin. Org Brain's message says which step waits and who can change it.
+        setServerError(err.message || errorMessage(t, err));
+      } else {
+        const stages = err instanceof ServiceError ? (err.details?.stages as StageKey[] | undefined) : undefined;
+        setServerError(stages?.length ? t("settings.approvalsNoApprover", { steps: stages.map(stepName).join(", ") }) : errorMessage(t, err));
+      }
     } finally {
       setSaving(false);
     }
+  }
+  function reasonMessage(field: string | undefined, message: string) {
+    if (field === "too_long") return t("settings.approvalsReasonTooLong", { max: REASON_MAX });
+    if (field === "invalid") return t("settings.approvalsReasonInvalid");
+    if (field === "required") return t("settings.approvalsReasonRequired");
+    return message;
   }
 
   const problem = uncovered.length ? t("settings.approvalsNoApprover", { steps: uncovered.map(stepName).join(", ") }) : serverError;
 
   return (
     <Card title={t("settings.approvals")} description={t("settings.approvalsHint")}>
+      <PersonOnlyProvider projectId={project.id} editable={!readOnly}>
       {!editable && !readOnly && (
         <p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground" role="status">
           <Lock className="size-4" aria-hidden />
@@ -441,6 +473,7 @@ function ApprovalsEditor({ editable, readOnly }: { editable: boolean; readOnly: 
               <th scope="col" className="px-3 py-2 text-left font-medium">
                 {t("settings.approvalsPolicy")}
               </th>
+              <PersonOnlyHeader />
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -498,20 +531,68 @@ function ApprovalsEditor({ editable, readOnly }: { editable: boolean; readOnly: 
                     </span>
                   )}
                 </td>
+                <PersonOnlyCell step={k} stepLabel={stepName(k)} />
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      <PersonOnlyNote />
       <p className="mt-3 text-xs text-muted-foreground">{t("settings.approvalsApplyHint")}</p>
       {problem && (
         <p role="alert" className="mt-3 text-sm text-destructive" data-testid="approvals-error">
           {problem}
         </p>
       )}
-      {editable && (
+      {editable && reasonStep && dirty && (
+        <form
+          className="mt-4 space-y-2 rounded-lg border border-warning/40 bg-warning-soft/40 p-4"
+          data-testid="approvals-reason"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = reason.trim();
+            if (!text) return setReasonError(t("settings.approvalsReasonRequired"));
+            if (text.length > REASON_MAX) return setReasonError(t("settings.approvalsReasonTooLong", { max: REASON_MAX }));
+            void save(text);
+          }}
+        >
+          <h3 className="text-sm font-semibold">{t("settings.approvalsReasonTitle", { step: stepName(reasonStep) })}</h3>
+          <p className="text-sm text-muted-foreground">{t("settings.approvalsReasonExplain")}</p>
+          <Label htmlFor="approvals-reason-text" className="mt-2">
+            {t("settings.approvalsReasonLabel")}
+          </Label>
+          <Textarea
+            id="approvals-reason-text"
+            value={reason}
+            onChange={(e) => (setReason(e.target.value), setReasonError(null))}
+            maxLength={REASON_MAX}
+            rows={3}
+            aria-invalid={!!reasonError}
+            aria-describedby="approvals-reason-count"
+            data-testid="approvals-reason-text"
+          />
+          <p id="approvals-reason-count" className="text-xs text-muted-foreground">
+            {t("settings.approvalsReasonCount", { n: reason.trim().length, max: REASON_MAX })}
+          </p>
+          {reasonError && (
+            <p role="alert" className="text-sm text-destructive" data-testid="approvals-reason-error">
+              {reasonError}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={saving || !reason.trim()} data-testid="approvals-reason-submit">
+              {saving && <Loader2 className="animate-spin" aria-hidden />}
+              {t("settings.approvalsReasonSubmit")}
+            </Button>
+            <Button type="button" variant="ghost" disabled={saving} onClick={() => (setReasonStep(null), setReasonError(null))}>
+              {t("common.cancel")}
+            </Button>
+          </div>
+        </form>
+      )}
+      {editable && !reasonStep && (
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button onClick={save} disabled={!dirty || uncovered.length > 0 || saving} data-testid="approvals-save">
+          <Button onClick={() => save()} disabled={!dirty || uncovered.length > 0 || saving} data-testid="approvals-save">
             {saving && <Loader2 className="animate-spin" aria-hidden />}
             {saving ? t("settings.approvalsSaving") : t("settings.approvalsSave")}
           </Button>
@@ -528,8 +609,102 @@ function ApprovalsEditor({ editable, readOnly }: { editable: boolean; readOnly: 
           </Button>
         </div>
       )}
+      </PersonOnlyProvider>
     </Card>
   );
+}
+
+/** Org Brain keeps a reason to at most 500 characters (org-brain lib/project-access.mjs REASON_MAX). */
+const REASON_MAX = 500;
+
+// ---------------------------------------------------------------------------
+// Decided by a person only (owner, 19 Dec 2026; org-brain GLOSSARY.md): one checkbox per step, next to its
+// approvers. Nothing is marked by default; each tick is saved at once. Read-only unless Org Brain says this
+// person may change the project's approvers (mayChange).
+// ---------------------------------------------------------------------------
+
+type PersonOnlyState = {
+  read: PersonOnlySteps | undefined;
+  error: unknown;
+  editable: boolean;
+  busy: StageKey | null;
+  set: (step: StageKey, stepLabel: string, on: boolean) => void;
+};
+const PersonOnlyContext = createContext<PersonOnlyState | null>(null);
+
+function PersonOnlyProvider({ projectId, editable, children }: { projectId: string; editable: boolean; children: React.ReactNode }) {
+  const { t } = useI18n();
+  const services = useServices();
+  const { data, error, reload } = useLive(() => services.delegationControls.personOnly(projectId), [projectId]);
+  // The PUT's answer shows at once, until the next read replaces it.
+  const [saved, setSaved] = useState<{ over: PersonOnlySteps | undefined; value: PersonOnlySteps } | null>(null);
+  const [busy, setBusy] = useState<StageKey | null>(null);
+  const read = saved && data && saved.over === data ? { ...saved.value, mayChange: data.mayChange } : data;
+  async function set(step: StageKey, stepLabel: string, on: boolean) {
+    setBusy(step);
+    try {
+      const value = await services.delegationControls.setPersonOnly(projectId, step, on);
+      setSaved({ over: data, value });
+      toast.success(on ? t("settings.personOnlyOn", { step: stepLabel }) : t("settings.personOnlyOff", { step: stepLabel }));
+    } catch (err) {
+      toast.error(isServiceError(err) && err.code !== "unavailable" && /\s/.test(err.message) ? err.message : errorMessage(t, err));
+      reload();
+    } finally {
+      setBusy(null);
+    }
+  }
+  return <PersonOnlyContext.Provider value={{ read, error, editable, busy, set }}>{children}</PersonOnlyContext.Provider>;
+}
+
+const usePersonOnly = () => useContext(PersonOnlyContext)!;
+
+function PersonOnlyHeader() {
+  const { t } = useI18n();
+  return (
+    <th scope="col" className="px-3 py-2 text-left font-medium" data-testid="person-only-header">
+      <span className="block whitespace-nowrap">{t("settings.personOnly")}</span>
+      <span className="block max-w-48 text-[11px] font-normal leading-tight">{t("settings.personOnlyHint")}</span>
+    </th>
+  );
+}
+
+function PersonOnlyCell({ step, stepLabel }: { step: StageKey; stepLabel: string }) {
+  const { t } = useI18n();
+  const { read, error, editable, busy, set } = usePersonOnly();
+  if (!read || !read.known) {
+    return (
+      <td className="px-3 py-2 text-xs text-muted-foreground" data-testid={`person-only-${step}`}>
+        {read || error ? t("status.unknown") : "…"}
+      </td>
+    );
+  }
+  const on = read.steps.includes(step);
+  return (
+    <td className="px-3 py-2">
+      <Checkbox
+        checked={on}
+        disabled={!editable || !read.mayChange || busy !== null}
+        onCheckedChange={(v) => set(step, stepLabel, v === true)}
+        aria-label={`${t("settings.personOnlyTick", { step: stepLabel })} — ${t("settings.personOnlyHint")}`}
+        data-testid={`person-only-${step}`}
+      />
+    </td>
+  );
+}
+
+function PersonOnlyNote() {
+  const { t } = useI18n();
+  const { read, error, editable } = usePersonOnly();
+  if (error && !read) return <p className="mt-3 text-xs text-muted-foreground" data-testid="person-only-unknown">{t("settings.personOnlyUnknown")}</p>;
+  if (read && !read.known) return <p className="mt-3 text-xs text-muted-foreground" data-testid="person-only-unknown">{t("settings.personOnlyUnknown")}</p>;
+  if (read && editable && !read.mayChange)
+    return (
+      <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="person-only-read-only">
+        <Lock className="size-3.5" aria-hidden />
+        {t("settings.personOnlyReadOnly")}
+      </p>
+    );
+  return null;
 }
 
 function RepositoriesSection() {

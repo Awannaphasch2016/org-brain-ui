@@ -60,7 +60,18 @@ import {
   type WireProjectList,
   type WireProjectView,
 } from "./web-mapping";
-import { grantBody, keyOf, toDelegateAgent, toDelegateAgents, toDelegateGrant } from "./delegate-mapping";
+import {
+  ORG_BRAIN_STEP,
+  delegableQuery,
+  grantBody,
+  keyOf,
+  toDelegableOptions,
+  toDelegateAgent,
+  toDelegateAgents,
+  toDelegateGrant,
+  toDelegationPause,
+  toPersonOnlySteps,
+} from "./delegate-mapping";
 import { everyWhileVisible } from "@/lib/visible-interval";
 
 /** A person a setup may add to its team (web-api.md §6). */
@@ -171,6 +182,8 @@ type ErrorBody = {
   steps?: { stage: string; state: string }[];
   /** Setup's Create: with name_taken, the plan with the free name Org Brain suggests. */
   plan?: { name?: string };
+  /** Approvals (CD-050): the step a reason_required or card_waiting answer is about, as a web step key. */
+  step?: string;
 };
 
 /** Org Brain's stage ids (web-api.md §6) for the web's step keys; Org Brain's `uiux` has no web step. */
@@ -342,6 +355,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         files: payload.files,
         ...(payload.steps && { stages: payload.steps.map((x) => x.stage) }),
         ...(payload.plan?.name && { suggestedName: payload.plan.name }),
+        ...(typeof payload.step === "string" && { step: payload.step }),
       });
     }
     if (res.status === 204) return undefined as T;
@@ -1216,6 +1230,8 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
         return { agent: toDelegateAgent(made.agent ?? made), key: keyOf(made) };
       },
       newKey: async (agentId) => ({ key: keyOf(await call("POST", await withOrg(`/web/agents/${enc(agentId)}/keys`), {})) }),
+      // GET /web/agents/:agentId/delegable?org=&project=&phases= | &newProjects=1 (owner, 19 Dec 2026).
+      delegable: async (agentId, scope) => toDelegableOptions(await call("GET", await withOrg(`/web/agents/${enc(agentId)}/delegable?${delegableQuery(scope)}`))),
       grant: async (agentId, input) => {
         const made = await call<{ grant?: unknown }>("POST", await withOrg(`/web/agents/${enc(agentId)}/grants`), grantBody(input));
         return toDelegateGrant(made?.grant ?? made);
@@ -1225,6 +1241,21 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       },
       disable: async (agentId) => {
         await call("POST", await withOrg(`/web/agents/${enc(agentId)}/disable`), {});
+      },
+    },
+    // Owner, 19 Dec 2026 (org-brain lib/delegation-controls.mjs): the stop switch and person-only steps.
+    delegationControls: {
+      pause: async (orgId) => toDelegationPause(await call("GET", `/web/orgs/${enc(orgId)}/delegation`)),
+      setPaused: async (orgId, paused) => toDelegationPause(await call("PUT", `/web/orgs/${enc(orgId)}/delegation`, { paused })),
+      personOnly: async (projectId) => {
+        const orgId = (await session()).organizationId;
+        return toPersonOnlySteps(await call("GET", `/web/orgs/${enc(orgId)}/projects/${enc(projectId)}/person-only`), projectId);
+      },
+      // The PUT answers { project, step, personOnly, steps } without mayChange: it was allowed, so yes.
+      setPersonOnly: async (projectId, step, personOnly) => {
+        const orgId = (await session()).organizationId;
+        const path = `/web/orgs/${enc(orgId)}/projects/${enc(projectId)}/steps/${enc(ORG_BRAIN_STEP[step])}/person-only`;
+        return toPersonOnlySteps(await call("PUT", path, { personOnly }), projectId, true);
       },
     },
     system: {

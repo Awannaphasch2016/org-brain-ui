@@ -299,6 +299,12 @@ export interface Project extends ProjectSummary {
 export interface ApprovalsInput {
   approvers: { userId: UserId; approverFor: StageKey[] }[];
   policies: Partial<Record<StageKey, ApprovalPolicy>>;
+  /**
+   * CD-050 (owner, 19 Dec 2026): why an organization admin replaces the approvers of a step whose
+   * card is waiting for a decision. Org Brain asks for it (400 reason_required) only then; at most 500
+   * characters. The people taken off the step are told.
+   */
+  reason?: string;
 }
 
 /** The setup's team step: one member, their project role and the steps they approve. */
@@ -1065,7 +1071,7 @@ export interface InfraCostReport {
 // Try again (Org Brain lib/agent-delegation.mjs grants them; #1124 on the agent bus).
 export type DelegateAction = "approve" | "reject" | "revise" | "run.answer" | "run.check" | "run.retry" | "design.restart" | "project.create";
 export const DELEGATE_ACTIONS: readonly DelegateAction[] = ["approve", "reject", "revise", "run.answer", "run.check", "run.retry", "design.restart", "project.create"];
-/** The gate decisions: a delegate agent makes them only when the person ticked them, or gave everything. */
+/** The gate decisions: a delegate agent makes them only when the person ticked them. */
 export const GATE_DECISION_ACTIONS: readonly DelegateAction[] = ["approve", "reject", "revise"];
 /** What a new grant starts with: no gate decision until the person ticks one (owner, 2026-12-19). */
 export const NARROW_DEFAULT_ACTIONS: readonly DelegateAction[] = ["run.answer", "run.check"];
@@ -1074,8 +1080,8 @@ export const NEW_PROJECT_ACTIONS: readonly DelegateAction[] = ["project.create"]
 
 export interface DelegateGrant {
   id: string;
-  /** Owner, 2026-12-15: by default a delegate agent may do everything its owner may, on every project
-   * (Org Brain `covers: "all"`). Project, steps and actions then say nothing. */
+  /** A grant given before 19 Dec 2026 that covers everything its owner may do, on every project
+   * (Org Brain `covers: "all"`). Project, steps and actions then say nothing. New grants never do. */
   everything?: boolean;
   /** The one project the grant covers; null with `newProjects`. */
   project: { id: ProjectId; name: string } | null;
@@ -1088,6 +1094,11 @@ export interface DelegateGrant {
   createdAt?: ISODateString;
   /** Set once the grant was taken back. */
   revokedAt?: ISODateString | null;
+  /**
+   * Owner, 19 Dec 2026: the steps of the grant's project marked "decided by a person only" that the
+   * grant would otherwise give gate decisions on. The delegate agent may not decide them. Empty when none.
+   */
+  excludedPersonOnly: (StageKey | string)[];
 }
 
 /** One of an agent's latest decisions, or a decision Org Brain refused. */
@@ -1115,15 +1126,67 @@ export interface DelegateAgent {
   decisions: DelegateDecision[];
 }
 
+/**
+ * A new grant always names its actions (owner, 19 Dec 2026): there is no "everything" grant. The form's
+ * "Select all" ticks every action Org Brain says the person may delegate (DelegableOption).
+ */
 export interface DelegateGrantInput {
-  /** Everything the person may do, on every project; project, steps and actions are then not sent. */
-  everything?: boolean;
   /** A project id, or "new" for every project started from now on. */
   project: ProjectId | "new";
   /** Empty for every step. */
   steps: StageKey[];
-  actions: DelegateAction[];
+  /** Known actions, or an action Org Brain offered that this app has no words for yet (shown as named). */
+  actions: (DelegateAction | string)[];
   expiresAt: ISODateString;
+}
+
+/**
+ * What the person may delegate to their own delegate agent, from
+ * `GET /web/agents/:agentId/delegable` (owner, 19 Dec 2026): one entry per action, and with a project and
+ * named steps one per action on each step. Unknown is a value: an entry without `eligible: true` is
+ * not eligible, and its reason is kept as Org Brain sent it (null when it sent none).
+ */
+export interface DelegableOption {
+  action: DelegateAction | string;
+  /** The step this entry is about; null when the entry is not about one step. */
+  step: StageKey | string | null;
+  eligible: boolean;
+  reason: string | null;
+}
+
+/** The scope a "what may I delegate" read is about: a project (or "new") and its steps (empty: every step). */
+export interface DelegableScope {
+  project: ProjectId | "new";
+  steps: StageKey[];
+}
+
+/**
+ * The organization's stop switch for delegate agents (owner, 19 Dec 2026; org-brain GLOSSARY.md).
+ * `GET /web/orgs/:orgId/delegation`. "unknown" when Org Brain did not say whether they are paused:
+ * never read as running.
+ */
+export type DelegationState = "paused" | "active" | "unknown";
+export interface DelegationPause {
+  organization: { id: OrganizationId; name: string } | null;
+  state: DelegationState;
+  /** Who last switched it, and when; null when Org Brain sent none. */
+  by: { id: UserId; name: string | null } | null;
+  at: ISODateString | null;
+  /** May this person switch it (an organization admin, or the platform owner). Missing means no. */
+  mayChange: boolean;
+}
+
+/**
+ * A project's steps marked "decided by a person only" (owner, 19 Dec 2026; org-brain GLOSSARY.md).
+ * `known: false` when Org Brain's answer had no list: which steps are marked is then unknown,
+ * never "none".
+ */
+export interface PersonOnlySteps {
+  project: ProjectId;
+  steps: (StageKey | string)[];
+  known: boolean;
+  /** May this person mark and unmark steps (whoever may change the project's approvers). Missing means no. */
+  mayChange: boolean;
 }
 
 /** A key is returned once, when the agent is registered or a new key is issued, and never again. */

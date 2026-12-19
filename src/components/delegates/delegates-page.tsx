@@ -1,19 +1,21 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Bot, Check, ClipboardCheck, KeyRound, Loader2, Plus, TriangleAlert, X } from "lucide-react";
 import {
   DELEGATE_ACTIONS,
-  NARROW_DEFAULT_ACTIONS,
   NEW_PROJECT_ACTIONS,
   STAGE_KEYS,
+  type DelegableOption,
   type DelegateAction,
   type DelegateAgent,
   type DelegateDecision,
   type DelegateGrant,
+  type DelegationPause,
   type StageKey,
 } from "@/domain/types";
+import { allEligible, delegableChoices, keepEligible, narrowDefault } from "@/domain/delegation";
 import { useI18n, type TFunction } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
@@ -25,7 +27,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -40,6 +41,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { everyWhileVisible } from "@/lib/visible-interval";
+import { PausedBanner, StopSwitchCard } from "@/components/delegates/stop-switch";
 
 /** How often the page reads the agents again, so a delegate agent's new decisions appear (#129). */
 const REFRESH_MS = 30_000;
@@ -74,6 +76,16 @@ export function DelegatesPage() {
   // Org Brain may name a project by id only; the person's project list gives its name.
   const { data: projects } = useLive(() => services.projects.list().catch(() => []), []);
   const [key, setKey] = useState<{ agentName: string; key: string } | null>(null);
+  // The stop switch (owner, 19 Dec 2026): read with the agents, so the banner follows a pause made elsewhere.
+  const orgId = session.organization.id;
+  const { data: readPause, reload: reloadPause } = useLive(
+    () => services.delegationControls.pause(orgId),
+    [orgId],
+    (onChange) => everyWhileVisible(onChange, REFRESH_MS),
+  );
+  // The switch's own answer shows at once; the next read replaces it.
+  const [switched, setSwitched] = useState<{ over: DelegationPause | undefined; value: DelegationPause } | null>(null);
+  const pause = switched && switched.over === readPause ? switched.value : readPause;
 
   const agents = withProjectNames(rawAgents, projects);
   const mine = agents?.filter((a) => !a.owner || a.owner.id === session.user.id) ?? [];
@@ -88,6 +100,9 @@ export function DelegatesPage() {
           <h1 className="text-xl font-semibold">{t("delegates.title")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t("delegates.intro")}</p>
         </header>
+
+        <PausedBanner pause={pause} />
+        <StopSwitchCard pause={pause} onChanged={(next) => (setSwitched({ over: readPause, value: next }), reloadPause())} />
 
         <RegisterCard onRegistered={(agentName, k) => (setKey({ agentName, key: k }), reload())} />
 
@@ -457,6 +472,11 @@ function GrantRow({ grant, onRevoke }: { grant: DelegateGrant; onRevoke?: () => 
     <li className={cn("flex items-start justify-between gap-3 rounded-lg border px-3 py-2 text-sm", state !== "active" && "text-muted-foreground")} data-testid="delegate-grant">
       <div className="min-w-0">
         <p>{grantSentence(t, locale, grant, formatDate)}</p>
+        {grant.excludedPersonOnly.length > 0 && (
+          <p className="mt-0.5 text-xs text-muted-foreground" data-testid="delegate-grant-excluded">
+            {t("delegates.excluded", { steps: list(locale, grant.excludedPersonOnly.map((s) => stepName(t, s)), "conjunction") })}
+          </p>
+        )}
         {state !== "active" && (
           <p className="mt-0.5 text-xs">
             {state === "revoked" ? t("delegates.revokedOn", { date: formatDate(grant.revokedAt!, locale) }) : t("delegates.expired")}
@@ -483,7 +503,12 @@ function DecisionRow({ decision: d }: { decision: DelegateDecision }) {
           {d.refused ? t("delegates.refusedWhat", { action: d.action ? actionWords(t, d.action) : "—" }) : what}
           {where && <span className="text-muted-foreground"> · {where}</span>}
         </p>
-        {d.refused && d.reason && <p className="mt-0.5 text-xs text-muted-foreground">{t("delegates.refusedReason", { reason: d.reason })}</p>}
+        {/* Owner, 19 Dec 2026: a delegate agent gives a reason for every decision; a refusal carries Org Brain's. */}
+        {d.reason && (
+          <p className="mt-0.5 text-xs text-muted-foreground" data-testid="delegate-decision-reason">
+            {d.refused ? t("delegates.refusedReason", { reason: d.reason }) : t("delegates.decisionReason", { reason: d.reason })}
+          </p>
+        )}
       </div>
       {d.at ? (
         <time dateTime={d.at} className="shrink-0 text-xs text-muted-foreground">
@@ -508,34 +533,69 @@ function GrantForm({ agent, onDone, onCancel }: { agent: DelegateAgent; onDone: 
   const services = useServices();
   const id = useId();
   const { data: projects } = useLive(() => services.projects.list(), []);
-  // Owner, 2026-12-19 (replaces 2026-12-15's "everything" default): a new grant starts narrow, answering
-  // questions and running checks only. Gate decisions, or everything, are given only when the person ticks them.
-  const [everything, setEverything] = useState(false);
+  // Owner, 19 Dec 2026: there is no "everything" grant. What the person may give comes from Org Brain for the
+  // chosen project and steps; "Select all" ticks every eligible action. A new grant still starts narrow
+  // (W0-6, 19 Dec 2026): answering questions and running checks, where eligible.
   const [project, setProject] = useState<string>("");
   const [allSteps, setAllSteps] = useState(true);
   const [steps, setSteps] = useState<StageKey[]>([]);
-  const [actions, setActions] = useState<DelegateAction[]>([...NARROW_DEFAULT_ACTIONS]);
+  const [actions, setActions] = useState<(DelegateAction | string)[]>([]);
   const [until, setUntil] = useState(() => dateInput(new Date(Date.now() + DEFAULT_DAYS * 86_400_000)));
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
+  const scopeSteps = allSteps ? [] : steps;
+  const scopeReady = !!project && (allSteps || steps.length > 0);
+  const scopeKey = scopeReady ? JSON.stringify([project, scopeSteps]) : "";
+  const [options, setOptions] = useState<{ key: string; list?: DelegableOption[]; error?: unknown } | null>(null);
+  // The first read starts narrow; later reads keep what is ticked and still eligible.
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    if (!scopeKey) return;
+    let live = true;
+    const [p, s] = JSON.parse(scopeKey) as [string, StageKey[]];
+    services.delegates.delegable(agent.id, { project: p, steps: s }).then(
+      (list) => {
+        if (!live) return;
+        const choices = delegableChoices(list);
+        setOptions({ key: scopeKey, list });
+        setActions((ticked) => (started ? keepEligible(ticked, choices) : narrowDefault(choices)));
+        setStarted(true);
+      },
+      (error) => live && setOptions({ key: scopeKey, error }),
+    );
+    return () => {
+      live = false;
+    };
+    // `started` is read once per scope, not a reason to read again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopeKey, agent.id, services]);
+  const current = options?.key === scopeKey ? options : null;
+  // Finishing a project's setup is offered only for new projects (Org Brain answers it as ineligible on one project).
+  const choices = delegableChoices(current?.list ?? []).filter((c) => project === "new" || !(NEW_PROJECT_ACTIONS as readonly string[]).includes(c.action));
+  const eligible = allEligible(choices);
+  const ticked = actions.filter((a) => eligible.includes(a));
+
   const today = dateInput(new Date());
   // The end of the chosen day, in the person's own time zone.
   const expiresAt = until ? new Date(`${until}T23:59:59`).toISOString() : "";
-  const scoped = !!project && actions.length > 0 && (allSteps || steps.length > 0);
-  const ready = (everything || scoped) && !!until && until >= today;
+  const ready = scopeReady && !!current?.list && ticked.length > 0 && !!until && until >= today;
   const preview: DelegateGrant | null = ready
     ? {
         id: "preview",
-        everything,
         project: project === "new" ? null : { id: project, name: projects?.find((p) => p.id === project)?.name ?? project },
         newProjects: project === "new",
-        steps: allSteps ? [] : steps,
-        actions,
+        steps: scopeSteps,
+        actions: ticked,
         expiresAt,
+        excludedPersonOnly: [],
       }
     : null;
   const toggle = <T,>(list: T[], v: T, on: boolean) => (on ? [...list, v] : list.filter((x) => x !== v));
+  const blockedText = (c: (typeof choices)[number]) =>
+    c.blocked
+      .map((b) => (b.step ? t("delegates.form.blockedOn", { step: stepName(t, b.step), reason: b.reason ?? t("delegates.form.noReason") }) : t("delegates.form.blocked", { reason: b.reason ?? t("delegates.form.noReason") })))
+      .join(" · ");
 
   return (
     <form
@@ -547,10 +607,7 @@ function GrantForm({ agent, onDone, onCancel }: { agent: DelegateAgent; onDone: 
         setBusy(true);
         setRefusal(null);
         try {
-          await services.delegates.grant(
-            agent.id,
-            everything ? { everything: true, project: "new", steps: [], actions: [], expiresAt } : { project, steps: allSteps ? [] : steps, actions, expiresAt },
-          );
+          await services.delegates.grant(agent.id, { project, steps: scopeSteps, actions: ticked, expiresAt });
           toast.success(t("delegates.granted"));
           onDone();
         } catch (err) {
@@ -560,44 +617,12 @@ function GrantForm({ agent, onDone, onCancel }: { agent: DelegateAgent; onDone: 
         }
       }}
     >
-      <fieldset>
-        <legend className="mb-1.5 text-sm font-medium">{t("delegates.form.scope")}</legend>
-        <RadioGroup
-          value={everything ? "everything" : "limit"}
-          onValueChange={(v) => setEverything(v === "everything")}
-          className="gap-1.5"
-          data-testid="delegate-grant-scope"
-        >
-          {(["limit", "everything"] as const).map((v) => (
-            <Label
-              key={v}
-              htmlFor={`${id}-${v}`}
-              className="flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2 font-normal has-data-[state=checked]:border-primary has-data-[state=checked]:bg-accent"
-            >
-              <RadioGroupItem id={`${id}-${v}`} value={v} className="mt-0.5" data-testid={`delegate-grant-${v}`} />
-              <span>
-                <span className="block font-medium">{t(`delegates.form.${v}`)}</span>
-                <span className="block text-xs text-muted-foreground">{t(`delegates.form.${v}Hint`)}</span>
-              </span>
-            </Label>
-          ))}
-        </RadioGroup>
-      </fieldset>
-
-      {!everything && (
-        <div className="space-y-4" data-testid="delegate-grant-limits">
+      <p className="text-sm text-muted-foreground">{t("delegates.form.intro")}</p>
       <div>
         <Label htmlFor={`${id}-project`} className="mb-1.5">
           {t("delegates.form.project")}
         </Label>
-        <Select
-          value={project}
-          onValueChange={(v) => {
-            setProject(v);
-            // Finishing a project's setup is given only for new projects (org-brain: 400 on one project).
-            if (v !== "new") setActions((x) => x.filter((a) => !NEW_PROJECT_ACTIONS.includes(a)));
-          }}
-        >
+        <Select value={project} onValueChange={setProject}>
           <SelectTrigger id={`${id}-project`} className="w-full" data-testid="delegate-grant-project">
             <SelectValue placeholder={t("delegates.form.projectPlaceholder")} />
           </SelectTrigger>
@@ -634,21 +659,67 @@ function GrantForm({ agent, onDone, onCancel }: { agent: DelegateAgent; onDone: 
         )}
       </fieldset>
 
-      <fieldset>
-        <legend className="mb-1.5 text-sm font-medium">{t("delegates.form.actions")}</legend>
-        <div className="space-y-2">
-          {DELEGATE_ACTIONS.filter((a) => project === "new" || !NEW_PROJECT_ACTIONS.includes(a)).map((a) => (
-            <div key={a} className="flex items-center gap-2">
-              <Checkbox id={`${id}-${a}`} checked={actions.includes(a)} onCheckedChange={(v) => setActions((x) => toggle(x, a, v === true))} />
-              <Label htmlFor={`${id}-${a}`} className="font-normal">
-                {t(`delegates.form.action.${a.replace(".", "_") as "approve"}`)}
-              </Label>
-            </div>
-          ))}
+      <fieldset data-testid="delegate-grant-actions">
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <legend className="text-sm font-medium">{t("delegates.form.actions")}</legend>
+          {current?.list && eligible.length > 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={eligible.every((a) => ticked.includes(a))}
+              onClick={() => setActions(eligible)}
+              data-testid="delegate-grant-select-all"
+            >
+              {t("delegates.form.selectAll")}
+            </Button>
+          )}
         </div>
+        {!scopeReady ? (
+          <p className="text-sm text-muted-foreground">{t("delegates.form.chooseScope")}</p>
+        ) : current?.error ? (
+          <Refusal text={`${t("delegates.form.optionsFailed")} ${refusalOf(t, current.error)}`} />
+        ) : !current?.list ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+            {t("delegates.form.loadingOptions")}
+          </p>
+        ) : choices.length === 0 || eligible.length === 0 ? (
+          <p className="text-sm text-muted-foreground" data-testid="delegate-grant-none">
+            {t("delegates.form.noneEligible")}
+          </p>
+        ) : null}
+        {current?.list && choices.length > 0 && (
+          <div className="mt-1 space-y-2">
+            {choices.map((c) => {
+              const key = c.action.replace(".", "_");
+              const known = (DELEGATE_ACTIONS as readonly string[]).includes(c.action);
+              return (
+                <div key={c.action} className="flex items-start gap-2" data-testid={`delegate-grant-action-${key}`}>
+                  <Checkbox
+                    id={`${id}-${key}`}
+                    className="mt-0.5"
+                    checked={c.eligible && ticked.includes(c.action)}
+                    disabled={!c.eligible}
+                    onCheckedChange={(v) => setActions((x) => toggle(x, c.action, v === true))}
+                    aria-describedby={c.eligible ? undefined : `${id}-${key}-why`}
+                  />
+                  <div className="min-w-0">
+                    <Label htmlFor={`${id}-${key}`} className={cn("font-normal", !c.eligible && "text-muted-foreground")}>
+                      {known ? t(`delegates.form.action.${key as "approve"}`) : c.action}
+                    </Label>
+                    {!c.eligible && (
+                      <p id={`${id}-${key}-why`} className="mt-0.5 text-xs text-muted-foreground">
+                        {blockedText(c)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </fieldset>
-        </div>
-      )}
 
       <div>
         <Label htmlFor={`${id}-until`} className="mb-1.5">
