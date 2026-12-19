@@ -5,7 +5,10 @@
  *   GET  /web/agents                         agents with `grants` and their last 20 `decisions`
  *   POST /web/agents { name }                → { agent, key }   (the key is returned once)
  *   POST /web/agents/:agentId/keys           → { key }
+ *   GET  /web/agents/:agentId/delegable?project=KEY&phases=a,b | ?newProjects=1
+ *                                            → { options: [{ action, phase?, eligible, reason? }] }
  *   POST /web/agents/:agentId/grants { project, phases, actions, expiresAt } | { newProjects: true, phases, … }
+ *                                            (no `everything: true` since 19 Dec 2026: Org Brain answers 400)
  *   POST /web/agent-grants/:grantId/revoke
  *   POST /web/agents/:agentId/disable
  *
@@ -13,7 +16,16 @@
  * readers below accept the field names the issue uses and their obvious variants, and the
  * whole mapping lives here, in one place, to correct once Org Brain confirms them.
  */
-import type { DelegateAgent, DelegateDecision, DelegateGrant, DelegateGrantInput, StageKey } from "@/domain/types";
+import type {
+  DelegableOption,
+  DelegateAgent,
+  DelegateDecision,
+  DelegateGrant,
+  DelegateGrantInput,
+  DelegationPause,
+  PersonOnlySteps,
+  StageKey,
+} from "@/domain/types";
 
 /** Org Brain's step ids ↔ the web's step keys (the same table as adapters.ts). */
 export const ORG_BRAIN_STEP: Record<StageKey, string> = {
@@ -30,7 +42,7 @@ export const ORG_BRAIN_STEP: Record<StageKey, string> = {
 };
 const WEB_STEP: Record<string, StageKey> = Object.fromEntries(Object.entries(ORG_BRAIN_STEP).map(([k, v]) => [v, k as StageKey]));
 /** An Org Brain step id as the web's step key; ids the web has no step for (such as `uiux`) are kept as given. */
-const webStep = (id: string): StageKey | string => WEB_STEP[id] ?? (id in ORG_BRAIN_STEP ? (id as StageKey) : id);
+export const webStep = (id: string): StageKey | string => WEB_STEP[id] ?? (id in ORG_BRAIN_STEP ? (id as StageKey) : id);
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -84,7 +96,15 @@ export function toDelegateGrant(raw: unknown): DelegateGrant {
     expiresAt: str(pick(o, "expiresAt", "expires_at")) ?? null,
     createdAt: str(pick(o, "createdAt", "created_at")),
     revokedAt: str(pick(o, "revokedAt", "revoked_at")) ?? null,
+    // Owner, 19 Dec 2026: the person-only steps this grant leaves out (org-brain lib/agent-api.mjs).
+    excludedPersonOnly: stepList(pick(o, "excludedPersonOnly")) ?? [],
   };
+}
+
+/** A list of Org Brain step ids as the web's step keys; undefined when it is not a list. */
+function stepList(raw: unknown): (StageKey | string)[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return [...new Set(raw.map(str).filter((x): x is string => !!x).map(webStep))];
 }
 
 /** A decision or a refusal: `refused: true`, or an outcome/result/status of refused, denied or rejected_by_policy. */
@@ -136,11 +156,72 @@ export function keyOf(raw: unknown): string {
   return (isObj(k) ? str(pick(k, "secret", "key", "token", "value")) : str(k)) ?? "";
 }
 
-/** The grant body Org Brain takes (#129). */
+/** The grant body Org Brain takes (#129). It always names its actions: there is no `everything` (owner, 19 Dec 2026). */
 export function grantBody(input: DelegateGrantInput) {
-  if (input.everything) return { everything: true, expiresAt: input.expiresAt };
   const phases = input.steps.length ? input.steps.map((s) => ORG_BRAIN_STEP[s]) : ["*"];
   return input.project === "new"
     ? { newProjects: true, phases, actions: input.actions, expiresAt: input.expiresAt }
     : { project: input.project, phases, actions: input.actions, expiresAt: input.expiresAt };
+}
+
+/** The query of `GET /web/agents/:agentId/delegable` (without `org`, which every call adds). */
+export function delegableQuery(scope: { project: string; steps: StageKey[] }) {
+  const q = new URLSearchParams();
+  if (scope.project === "new") q.set("newProjects", "1");
+  else q.set("project", scope.project);
+  q.set("phases", scope.steps.length ? scope.steps.map((s) => ORG_BRAIN_STEP[s]).join(",") : "*");
+  return q.toString();
+}
+
+/**
+ * `{ options: [{ action, phase?, eligible, reason? }] }` (owner, 19 Dec 2026). Unknown is a value: an
+ * entry is eligible only when Org Brain said `eligible: true`; an entry without an action is dropped,
+ * as it names nothing that could be ticked.
+ */
+export function toDelegableOptions(raw: unknown): DelegableOption[] {
+  const list = Array.isArray(raw) ? raw : isObj(raw) && Array.isArray(raw.options) ? raw.options : [];
+  return list.flatMap((entry): DelegableOption[] => {
+    const o = isObj(entry) ? entry : {};
+    const action = str(pick(o, "action"));
+    if (!action) return [];
+    const step = str(pick(o, "phase", "step", "stage"));
+    const eligible = pick(o, "eligible") === true;
+    return [{ action: actionOf(action), step: step ? webStep(step) : null, eligible, reason: str(pick(o, "reason")) ?? null }];
+  });
+}
+
+/**
+ * `GET|PUT /web/orgs/:orgId/delegation` → `{ organization, paused, by, at, mayChange }` (owner, 19 Dec 2026).
+ * `paused` other than true or false is "unknown", never "active"; a missing `mayChange` is no.
+ */
+export function toDelegationPause(raw: unknown): DelegationPause {
+  const o = isObj(raw) ? raw : {};
+  const org = pick(o, "organization");
+  const orgId = isObj(org) ? str(pick(org, "id")) : undefined;
+  const by = pick(o, "by");
+  const byId = isObj(by) ? str(pick(by, "id")) : str(by);
+  const paused = pick(o, "paused");
+  return {
+    organization: orgId && isObj(org) ? { id: orgId, name: str(pick(org, "name")) ?? orgId } : null,
+    state: paused === true ? "paused" : paused === false ? "active" : "unknown",
+    by: byId ? { id: byId, name: (isObj(by) ? str(pick(by, "name")) : undefined) ?? null } : null,
+    at: str(pick(o, "at")) ?? null,
+    mayChange: pick(o, "mayChange") === true,
+  };
+}
+
+/**
+ * `GET /web/orgs/:orgId/projects/:project/person-only` → `{ project, steps, mayChange }`, and the PUT's
+ * `{ project, step, personOnly, steps }` (owner, 19 Dec 2026). Without a `steps` list, which steps are
+ * marked is unknown (`known: false`), never "none"; a missing `mayChange` is no.
+ */
+export function toPersonOnlySteps(raw: unknown, projectId: string, mayChange?: boolean): PersonOnlySteps {
+  const o = isObj(raw) ? raw : {};
+  const steps = stepList(pick(o, "steps"));
+  return {
+    project: str(pick(o, "project")) ?? projectId,
+    steps: steps ?? [],
+    known: steps !== undefined,
+    mayChange: mayChange ?? pick(o, "mayChange") === true,
+  };
 }

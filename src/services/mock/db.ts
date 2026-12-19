@@ -142,6 +142,10 @@ export interface MockDb {
   decisionKeys: Record<string, { reviewId: string; result: Review }>;
   /** Delegate agents (#129). Absent in older stored data: seeded on first read. Keys are never stored, as in Org Brain. */
   delegates?: DelegateAgent[];
+  /** The organization's stop switch for delegate agents (owner, 19 Dec 2026). Absent: not paused. */
+  delegationPause?: { paused: boolean; by: { id: string; name: string } | null; at: string | null };
+  /** Each project's steps marked "decided by a person only" (owner, 19 Dec 2026). Absent: none. */
+  personOnly?: Record<ProjectId, StageKey[]>;
   seq: number;
 }
 

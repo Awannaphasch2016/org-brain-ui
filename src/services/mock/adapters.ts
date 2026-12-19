@@ -22,8 +22,14 @@ import {
   type CodeTreeNode,
   type ConnectionState,
   type ConversationEvent,
+  DELEGATE_ACTIONS,
+  GATE_DECISION_ACTIONS,
+  NEW_PROJECT_ACTIONS,
+  type DelegableOption,
   type DelegateAgent,
   type DelegateGrant,
+  type DelegationPause,
+  type PersonOnlySteps,
   type DeliverableFolder,
   type DocumentContent,
   type DocumentSummary,
@@ -187,6 +193,7 @@ function delegates(db: MockDb): DelegateAgent[] {
                     expiresAt: new Date(Date.now() + 14 * day).toISOString(),
                     createdAt: new Date(Date.now() - 3 * day).toISOString(),
                     revokedAt: null,
+                    excludedPersonOnly: [],
                   },
                 ]
               : [],
@@ -203,6 +210,27 @@ function delegate(db: MockDb, agentId: string): DelegateAgent {
   const admin = orgCapabilities(db).includes("org.manage");
   if (!agent || (!admin && agent.owner?.id !== me(db))) throw new ServiceError("not_found", "Delegate agent not found");
   return agent;
+}
+
+/** Owner, 19 Dec 2026: the stop switch as Org Brain answers it. */
+function pauseView(db: MockDb): DelegationPause {
+  const state = db.delegationPause ?? { paused: false, by: null, at: null };
+  return {
+    organization: { id: db.organization.id, name: db.organization.name },
+    state: state.paused ? "paused" : "active",
+    by: state.by,
+    at: state.at,
+    mayChange: orgCapabilities(db).includes("org.manage"),
+  };
+}
+
+const personOnlyOf = (db: MockDb, pid: ProjectId): StageKey[] => db.personOnly?.[pid] ?? [];
+
+/** The person-only steps a grant leaves out: its gate decisions on marked steps. */
+function excludedPersonOnly(db: MockDb, g: Pick<DelegateGrant, "project" | "steps" | "actions">): StageKey[] {
+  if (!g.project || !g.actions.some((a) => (GATE_DECISION_ACTIONS as readonly string[]).includes(a))) return [];
+  const marked = personOnlyOf(db, g.project.id);
+  return g.steps.length ? marked.filter((s) => g.steps.includes(s)) : marked;
 }
 
 /** Mock test helper: the agent records a decision on the first project (or a refusal with Org Brain's reason). */
@@ -566,6 +594,27 @@ export function createMockServices(): WeWebPlusServices {
         // TR-X-04: every step keeps at least one approver, approved ones too (an approved step can open again; org-brain #495).
         const uncovered = STAGE_KEYS.filter((k) => !p.members.some((m) => (byUser.get(m.userId) ?? []).includes(k)));
         if (uncovered.length) throw new ServiceError("validation", "A step has no approver", { reason: "no_approver", stages: uncovered });
+        // CD-050 (owner, 19 Dec 2026), as Org Brain: a step whose card waits changes only for an organization
+        // admin who gives a reason (at most 500 characters); anyone else gets card_waiting.
+        const reason = input.reason?.trim() ?? "";
+        if (reason.length > 500) throw new ServiceError("validation", "Keep the reason to 500 characters.", { fieldErrors: { reason: "too_long" } });
+        const changing = STAGE_KEYS.filter((k) => {
+          const before = p.members.filter((m) => m.approverFor?.includes(k)).map((m) => m.userId).sort();
+          const after = p.members.filter((m) => (byUser.get(m.userId) ?? []).includes(k)).map((m) => m.userId).sort();
+          return JSON.stringify(before) !== JSON.stringify(after);
+        });
+        const waiting = changing.find((k) => Object.values(db.reviews).some((r) => r.projectId === pid && r.stage === k && r.status === "pending"));
+        if (waiting) {
+          const title = `${STAGE_KEYS.indexOf(waiting) + 1}. ${waiting}`;
+          if (!orgCapabilities(db).includes("org.manage"))
+            throw new ServiceError("conflict", `${title} of ${pid} has a card waiting for a decision, so its approvers can't change now.`, { reason: "card_waiting", step: waiting });
+          if (!reason)
+            throw new ServiceError("validation", `${title} of ${pid} has a card waiting for a decision. To replace its approvers now, say why. Nothing was changed.`, {
+              reason: "reason_required",
+              step: waiting,
+              fieldErrors: { reason: "required" },
+            });
+        }
         for (const m of p.members) m.approverFor = STAGE_KEYS.filter((k) => (byUser.get(m.userId) ?? []).includes(k));
         p.stagePolicies = { ...p.stagePolicies, ...input.policies };
         // As in Slack (org-brain #492): "all" is kept only for a step with two or more approvers.
@@ -1358,7 +1407,10 @@ export function createMockServices(): WeWebPlusServices {
         guardOnline();
         const db = getDb();
         const admin = orgCapabilities(db).includes("org.manage");
-        return latency(clone(delegates(db).filter((a) => admin || a.owner?.id === me(db))), 150);
+        const list = delegates(db)
+          .filter((a) => admin || a.owner?.id === me(db))
+          .map((a) => ({ ...a, grants: a.grants.map((g) => ({ ...g, excludedPersonOnly: excludedPersonOnly(db, g) })) }));
+        return latency(clone(list), 150);
       },
       async register(name) {
         guardOnline();
@@ -1386,31 +1438,58 @@ export function createMockServices(): WeWebPlusServices {
         if (agent.disabled) throw new ServiceError("conflict", "This delegate agent is disabled");
         return latency({ key: newDelegateKey() }, 200);
       },
+      // As Org Brain (owner, 19 Dec 2026): every action, per named step; a person-only step's gate decisions
+      // are not eligible, and finishing a setup only for new projects.
+      async delegable(agentId, scope) {
+        guardOnline();
+        const db = getDb();
+        const agent = delegate(db, agentId);
+        if (agent.owner?.id !== me(db)) throw new ServiceError("not_found", "You can delegate only to an agent you registered");
+        if (agent.disabled) throw new ServiceError("conflict", "This agent is disabled");
+        const p = scope.project === "new" ? null : project(db, scope.project);
+        const marked = p ? personOnlyOf(db, p.id) : [];
+        const options: DelegableOption[] = DELEGATE_ACTIONS.flatMap((action): DelegableOption[] => {
+          if ((NEW_PROJECT_ACTIONS as readonly string[]).includes(action))
+            return [p ? { action, step: null, eligible: false, reason: `${action} only for new projects: a project being set up does not exist yet` } : { action, step: null, eligible: true, reason: null }];
+          if (p && scope.steps.length)
+            return scope.steps.map((step) =>
+              (GATE_DECISION_ACTIONS as readonly string[]).includes(action) && marked.includes(step)
+                ? { action, step, eligible: false, reason: "decided by a person only" }
+                : { action, step, eligible: true, reason: null },
+            );
+          return [{ action, step: null, eligible: true, reason: null }];
+        });
+        return latency(options, 150);
+      },
       async grant(agentId, input) {
         guardOnline();
         const db = getDb();
         const agent = delegate(db, agentId);
         if (agent.owner?.id !== me(db)) throw new ServiceError("permission", "You can only give grants to a delegate agent you registered");
         if (agent.disabled) throw new ServiceError("conflict", "This delegate agent is disabled");
-        if (!input.everything && !input.actions.length) throw new ServiceError("validation", "Choose at least one decision", { fieldErrors: { actions: "required" } });
+        if (!input.actions.length) throw new ServiceError("validation", "Choose at least one decision", { fieldErrors: { actions: "required" } });
         if (!(new Date(input.expiresAt).getTime() > Date.now())) throw new ServiceError("validation", "The expiry must be in the future", { fieldErrors: { expiresAt: "past" } });
-        if (!input.everything && input.project !== "new" && input.actions.includes("project.create"))
+        if (input.project !== "new" && input.actions.includes("project.create"))
           throw new ServiceError("validation", "Finishing a project's setup can be given only for new projects", { fieldErrors: { actions: "new_projects_only" } });
-        const p = input.everything || input.project === "new" ? null : project(db, input.project);
+        const p = input.project === "new" ? null : project(db, input.project);
+        if (p && input.steps.length && input.actions.some((a) => (GATE_DECISION_ACTIONS as readonly string[]).includes(a))) {
+          const marked = personOnlyOf(db, p.id).filter((s) => input.steps.includes(s));
+          if (marked.length) throw new ServiceError("validation", `A person must decide ${marked.join(", ")} on ${p.id}: marked "decided by a person only".`);
+        }
         const grant: DelegateGrant = {
           id: nextId("dgr"),
-          ...(input.everything ? { everything: true } : {}),
           project: p ? { id: p.id, name: p.name } : null,
-          newProjects: !input.everything && input.project === "new",
-          steps: input.everything ? [] : [...input.steps],
-          actions: input.everything ? [] : [...input.actions],
+          newProjects: input.project === "new",
+          steps: [...input.steps],
+          actions: [...input.actions],
           expiresAt: input.expiresAt,
           createdAt: nowIso(),
           revokedAt: null,
+          excludedPersonOnly: [],
         };
         agent.grants.push(grant);
         flush();
-        return latency(clone(grant), 200);
+        return latency(clone({ ...grant, excludedPersonOnly: excludedPersonOnly(db, grant) }), 200);
       },
       async revoke(grantId) {
         guardOnline();
@@ -1429,6 +1508,40 @@ export function createMockServices(): WeWebPlusServices {
         agent.disabled = true;
         flush();
         await latency(undefined, 150);
+      },
+    },
+    delegationControls: {
+      async pause(orgId) {
+        guardOnline();
+        const db = getDb();
+        if (orgId !== db.organization.id) throw new ServiceError("not_found", "There is no such organization.");
+        return latency(pauseView(db), 120);
+      },
+      async setPaused(orgId, paused) {
+        guardOnline();
+        const db = getDb();
+        if (orgId !== db.organization.id) throw new ServiceError("not_found", "There is no such organization.");
+        if (!orgCapabilities(db).includes("org.manage")) throw new ServiceError("permission", "Only an organization admin or the platform owner can pause or resume delegate agents.");
+        if ((db.delegationPause?.paused ?? false) !== paused) {
+          const user = db.users.find((u) => u.id === me(db));
+          db.delegationPause = { paused, by: user ? { id: user.id, name: user.name } : null, at: nowIso() };
+          flush();
+        }
+        return latency(pauseView(db), 200);
+      },
+      async personOnly(pid) {
+        const db = getDb();
+        project(db, pid);
+        return latency({ project: pid, steps: [...personOnlyOf(db, pid)], known: true, mayChange: capabilities(db, pid).includes("project.manage") } satisfies PersonOnlySteps, 120);
+      },
+      async setPersonOnly(pid, step, on) {
+        const db = getDb();
+        project(db, pid);
+        if (!capabilities(db, pid).includes("project.manage")) throw new ServiceError("permission", "Only someone who may change this project's approvers can mark its steps.");
+        const marked = personOnlyOf(db, pid).filter((s) => s !== step);
+        db.personOnly = { ...db.personOnly, [pid]: STAGE_KEYS.filter((s) => (s === step ? on : marked.includes(s))) };
+        flush();
+        return latency({ project: pid, steps: [...db.personOnly[pid]], known: true, mayChange: true } satisfies PersonOnlySteps, 200);
       },
     },
     system: {
