@@ -117,6 +117,7 @@ export const th: Dictionary = {
     failed: "ล้มเหลว",
     cancelled: "ยกเลิกแล้ว",
     rejected: "ปฏิเสธแล้ว",
+    unknown: "ไม่ทราบสถานะ",
   },
   home: {
     summary: {
@@ -629,6 +630,7 @@ export const th: Dictionary = {
     draft_rejected: "ปฏิเสธร่างแล้ว",
     rejected: "ปฏิเสธแล้ว",
     superseded: "ถูกแทนที่",
+    unknown: "ไม่ทราบผลการตัดสิน",
     revisionTitle: "ขอแก้ไข",
     revisionDescription: "อธิบายสิ่งที่ต้องแก้ไข AI จะเสนอแผนแก้ไขและขออนุมัติก่อนทำงานใหม่",
     confirmRevision: "ขอแก้ไข",

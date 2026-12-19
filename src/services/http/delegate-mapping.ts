@@ -96,7 +96,7 @@ export function toDelegateDecision(raw: unknown, index: number): DelegateDecisio
   const reason = pick(o, "reason", "refusal", "error", "message");
   return {
     id: str(pick(o, "id", "decisionId")) ?? `${index}`,
-    at: str(pick(o, "at", "createdAt", "decidedAt", "created_at")) ?? new Date(0).toISOString(),
+    at: str(pick(o, "at", "createdAt", "decidedAt", "created_at")) ?? null,
     project: projectOf(o),
     step: step ? webStep(step) : null,
     action: ((a) => (a ? actionOf(a) : null))(str(pick(o, "action"))),
@@ -121,7 +121,7 @@ export function toDelegateAgent(raw: unknown): DelegateAgent {
     disabled: pick(o, "disabled") === true || !!pick(o, "disabledAt", "disabled_at") || status === "disabled",
     createdAt: str(pick(o, "createdAt", "created_at")),
     grants: Array.isArray(grants) ? grants.map(toDelegateGrant) : [],
-    decisions: (Array.isArray(decisions) ? decisions.map(toDelegateDecision) : []).sort((a, b) => b.at.localeCompare(a.at)),
+    decisions: (Array.isArray(decisions) ? decisions.map(toDelegateDecision) : []).sort((a, b) => (b.at ?? "").localeCompare(a.at ?? "")),
   };
 }
 

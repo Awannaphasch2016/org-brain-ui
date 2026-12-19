@@ -24,6 +24,7 @@ const DOT: Record<ProjectStatus, string> = {
   failed: "bg-destructive",
   cancelled: "bg-muted-foreground/50",
   rejected: "bg-destructive",
+  unknown: "bg-muted-foreground/50",
 };
 
 export function ProjectSidebar({ activeProjectId }: { activeProjectId: string }) {

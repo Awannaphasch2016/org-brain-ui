@@ -366,7 +366,8 @@ const PROJECT_STATUS: Record<string, ProjectStatus> = {
   cancelled: "cancelled",
 };
 
-export const toProjectStatus = (s: string): ProjectStatus => PROJECT_STATUS[s] ?? "running";
+/** An unrecognised status is `unknown`, not `running`: the app never guesses a state it was not told. */
+export const toProjectStatus = (s: string): ProjectStatus => PROJECT_STATUS[s] ?? "unknown";
 
 /**
  * Org Brain sends `null` for some dates and names on older projects (#102); the web sorts and
@@ -724,7 +725,7 @@ const CHECK_OUTCOME: Record<string, VerificationOutcome> = {
 };
 
 export function toReview(projectId: string, card: WireCard, step: WireStep | undefined, policy: ApprovalPolicy = "any"): Review {
-  const status: ReviewStatus = card.state === "replaced" ? "superseded" : card.state === "decided" ? (DECISION_STATUS[card.decision ?? ""] ?? "approved") : "pending";
+  const status: ReviewStatus = card.state === "replaced" ? "superseded" : card.state === "decided" ? (DECISION_STATUS[card.decision ?? ""] ?? "unknown") : "pending";
   const readiness = card.readiness;
   const firstFailed = readiness?.checks.find((c) => c.status === "failed");
   const approveBlockedBy =

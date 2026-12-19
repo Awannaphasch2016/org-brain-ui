@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, CircleDot, Clock, Loader2, MessageCircleQuestion, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDot, Clock, Loader2, HelpCircle, MessageCircleQuestion, XCircle } from "lucide-react";
 import type { ProjectStatus } from "@/domain/types";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,7 @@ const STYLES: Record<ProjectStatus, { cls: string; Icon: typeof CircleDot; spin?
   failed: { cls: "bg-danger-soft text-destructive border-destructive/20", Icon: AlertTriangle },
   cancelled: { cls: "bg-muted text-muted-foreground border-border", Icon: XCircle },
   rejected: { cls: "bg-danger-soft text-destructive border-destructive/20", Icon: XCircle },
+  unknown: { cls: "bg-muted text-muted-foreground border-border", Icon: HelpCircle },
 };
 
 /** `blocked`: the step's approval cannot be recorded (recording_blocked, D11); only meaningful with status "recording". */
