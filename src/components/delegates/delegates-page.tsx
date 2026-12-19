@@ -484,9 +484,13 @@ function DecisionRow({ decision: d }: { decision: DelegateDecision }) {
         </p>
         {d.refused && d.reason && <p className="mt-0.5 text-xs text-muted-foreground">{t("delegates.refusedReason", { reason: d.reason })}</p>}
       </div>
-      <time dateTime={d.at} className="shrink-0 text-xs text-muted-foreground">
-        {formatDateTime(d.at)}
-      </time>
+      {d.at ? (
+        <time dateTime={d.at} className="shrink-0 text-xs text-muted-foreground">
+          {formatDateTime(d.at)}
+        </time>
+      ) : (
+        <span className="shrink-0 text-xs text-muted-foreground">{t("status.unknown")}</span>
+      )}
     </li>
   );
 }

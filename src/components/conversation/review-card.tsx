@@ -60,6 +60,7 @@ const STATUS_CLS: Record<ReviewStatus, string> = {
   draft_rejected: "bg-info-soft text-accent-foreground",
   rejected: "bg-danger-soft text-destructive",
   superseded: "bg-muted text-muted-foreground",
+  unknown: "bg-muted text-muted-foreground",
 };
 
 type DecisionMode = "revision" | "rejectDraft" | "reject";

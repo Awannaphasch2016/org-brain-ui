@@ -204,7 +204,9 @@ export type ProjectStatus =
   | "failed"
   | "cancelled"
   /** Terminal: a reviewer rejected a step; the pull request was closed and nothing was merged. */
-  | "rejected";
+  | "rejected"
+  /** Org Brain sent a status this app does not know. Shown as "Unknown", never as a guess. */
+  | "unknown";
 
 export type StageStatus = "locked" | "active" | "completed";
 
@@ -567,7 +569,8 @@ export interface SubmitAnswerInput {
  * rejected           — terminal: the pull request was closed, nothing was merged, and the project stopped
  * superseded         — replaced by a newer card (see replacedById) or closed when the project stopped
  */
-export type ReviewStatus = "pending" | "approved" | "revision_requested" | "draft_rejected" | "rejected" | "superseded";
+/** `unknown`: the card is decided but its decision is missing or not one this app knows; never shown as approved. */
+export type ReviewStatus = "pending" | "approved" | "revision_requested" | "draft_rejected" | "rejected" | "superseded" | "unknown";
 
 /** `running` while a mandatory check has not finished yet. */
 export type VerificationOutcome = "running" | "pass" | "warning" | "fail" | "info";
@@ -1086,7 +1089,8 @@ export interface DelegateGrant {
 /** One of an agent's latest decisions, or a decision Org Brain refused. */
 export interface DelegateDecision {
   id: string;
-  at: ISODateString;
+  /** null when Org Brain sent no time: shown as unknown, never as 1 January 1970. */
+  at: ISODateString | null;
   project: { id: ProjectId; name: string } | null;
   step: StageKey | string | null;
   action: DelegateAction | string | null;

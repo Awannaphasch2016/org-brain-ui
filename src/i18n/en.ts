@@ -115,6 +115,7 @@ export const en = {
     failed: "Failed",
     cancelled: "Cancelled",
     rejected: "Rejected",
+    unknown: "Unknown",
   },
   home: {
     summary: {
@@ -627,6 +628,7 @@ export const en = {
     draft_rejected: "Draft rejected",
     rejected: "Rejected",
     superseded: "Superseded",
+    unknown: "Decision unknown",
     revisionTitle: "Request revision",
     revisionDescription: "Explain what needs to change. The AI will propose a correction plan and ask for approval before redoing the work.",
     confirmRevision: "Request revision",
