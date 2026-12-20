@@ -13,32 +13,33 @@ export interface PlaygroundBudget {
 
 export interface PlaygroundModelRef {
   id: string;
-  reasoning?: string;
+  reasoning?: string | null;
 }
 
 export interface PlaygroundSubagent {
   name: string;
   kind: "fixed" | "harness";
   description?: string;
-  model?: { source: "environment"; env?: string[]; fallback?: PlaygroundModelRef } | { source: "harness"; definitionModel?: string; variants?: PlaygroundModelRef[] };
+  model?: { source: "environment"; env?: string[]; fallback?: PlaygroundModelRef } | { source: "harness"; definitionModel?: string | null; variants?: PlaygroundModelRef[] };
   files?: { agent?: string; instructions?: string[]; skills?: string[] };
   skills?: string[];
   tools?: string[];
-  unit?: { id: string; role: "writer" | "verifier"; rubric?: unknown; playground?: boolean } | null;
+  unit?: { id: string; role: "writer" | "verifier"; rubric?: string; playground?: boolean } | null;
   output?: unknown;
 }
 
 export interface PlaygroundAgent {
   name: string;
   kind: string;
-  step?: string;
+  step?: string | null;
   dir?: string;
   model?: { env?: string[]; fallback?: PlaygroundModelRef; variants?: PlaygroundModelRef[] };
-  files?: { agent?: string; core?: string };
+  files?: { agent?: string; core?: string | null };
   tools?: string[];
-  variants?: { index: number; workflows?: string[]; model?: PlaygroundModelRef | null; instructions?: string[]; skills?: { name: string; file: string }[]; subagents?: string[] }[];
+  variants?: { index: number; workflows?: string[]; model?: PlaygroundModelRef | null; core?: string; instructions?: string[]; skills?: { name: string; file: string }[]; subagents?: string[]; loop?: unknown; execution?: string | null }[];
   subagents?: PlaygroundSubagent[];
-  unit?: { id: string; playground?: boolean } | null;
+  unit?: { id: string; tool?: string; writer?: string; verifier?: string; rubric?: string; playground?: boolean } | null;
+  input?: { kind: string; runsAlone: boolean };
 }
 
 export interface PlaygroundModel {
@@ -50,6 +51,7 @@ export interface PlaygroundModel {
 
 export interface PlaygroundCatalog {
   version: number;
+  generatedFrom?: string[];
   agents: PlaygroundAgent[];
   playground: {
     pairs: { pair: string; agent: string; writer: string; verifier: string }[];
