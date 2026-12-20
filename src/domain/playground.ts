@@ -36,7 +36,7 @@ export interface PlaygroundAgent {
   model?: { env?: string[]; fallback?: PlaygroundModelRef; variants?: PlaygroundModelRef[] };
   files?: { agent?: string; core?: string };
   tools?: string[];
-  variants?: { index: number; workflows?: string[]; model?: string; instructions?: string[]; skills?: { name: string; file: string }[]; subagents?: string[] }[];
+  variants?: { index: number; workflows?: string[]; model?: PlaygroundModelRef | null; instructions?: string[]; skills?: { name: string; file: string }[]; subagents?: string[] }[];
   subagents?: PlaygroundSubagent[];
   unit?: { id: string; playground?: boolean } | null;
 }
@@ -45,7 +45,7 @@ export interface PlaygroundModel {
   name: string;
   model: string;
   host?: string;
-  prices?: { input: number; output: number; cacheRead?: number };
+  prices?: { input: number; output: number; cacheRead?: number } | null;
 }
 
 export interface PlaygroundCatalog {

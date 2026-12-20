@@ -227,7 +227,8 @@ function Detail({ agent, sub }: { agent: PlaygroundAgent; sub?: PlaygroundSubage
           {env?.length ? <div className="text-xs text-muted-foreground">{t("playground.envSetting", { names: env.join(", ") })}</div> : null}
           {agent.variants?.map((v) => (
             <div key={v.index} className="text-xs text-muted-foreground">
-              {(v.workflows ?? []).join(", ") || `#${v.index}`}: {v.model ?? "—"}
+              {(v.workflows ?? []).join(", ") || `#${v.index}`}: {v.model?.id ?? "—"}
+              {v.model?.reasoning && <span> · {t("playground.reasoning", { effort: v.model.reasoning })}</span>}
             </div>
           ))}
           {!fallback && !env?.length && !agent.variants?.length && "—"}
