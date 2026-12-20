@@ -84,7 +84,7 @@ export function mockPlaygroundCatalog(): PlaygroundCatalog {
           },
         ],
         unit: { id: "srs", tool: "run_unit", writer: "srs-writer", verifier: "srs-verifier", rubric: "knowledge/rubrics/srs.md", playground: true },
-        input: { kind: "tor", runsAlone: true },
+        input: { kind: "tor", runsAlone: false },
       },
       {
         name: "planner",

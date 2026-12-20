@@ -35,7 +35,7 @@
     "home": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2434237355356334679", "nodes": { "karant": "158:8", "wewebplus": "158:199" }, "code": "src/components/home/home-briefing.tsx" },
     "decisions": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2434237355356334679", "nodes": { "karant": "158:908", "wewebplus": "158:1578" }, "code": "src/components/decisions/decisions-page.tsx" },
     "members": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2434237355356334679", "nodes": { "karant": "168:2", "wewebplus": "168:193" }, "code": "src/components/members/members-page.tsx" },
-    "playground": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2434237355356334679", "nodes": { "karant": "169:79", "wewebplus": "169:162" }, "code": "src/components/playground/playground-page.tsx" }
+    "playground": { "fileKey": "MXynI8zZCtK7NHvYfduALX", "version": "2435002025987307821", "nodes": { "karant": "169:79", "wewebplus": "169:162" }, "code": "src/components/playground/playground-page.tsx" }
   },
   "brands": {
     "$comment": "Where each brand file's colours come from. CI checks each file against its snapshot (no Figma access needed) and that each source version exists in its Figma file.",

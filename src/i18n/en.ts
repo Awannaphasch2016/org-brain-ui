@@ -266,6 +266,7 @@ export const en = {
     notAvailableHint: "Org Brain doesn't serve the playground yet. It will appear here once it does.",
     catalog: "Phase agents and subagents",
     canRunAlone: "can run alone",
+    pairRunnable: "{pair} pair runnable",
     does: "Does",
     model: "Model",
     reasoning: "reasoning {effort}",

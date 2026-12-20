@@ -102,7 +102,10 @@ export function PlaygroundPage() {
               <Card title={t("playground.catalog")}>
                 <ul className="space-y-1" data-testid="playground-catalog">
                   {entries.map((e) => {
-                    const alone = e.sub ? !!e.sub.unit?.playground : !!e.agent.unit?.playground;
+                    // Ivy, 20 Dec: an agent runs alone by input.runsAlone; a subagent by its unit's playground flag.
+                    // An agent whose writer/verifier pair runs in the playground says so separately.
+                    const alone = e.sub ? !!e.sub.unit?.playground : !!e.agent.input?.runsAlone;
+                    const pair = !e.sub && e.agent.unit?.playground ? e.agent.unit.id : null;
                     return (
                       <li key={e.key}>
                         <button
@@ -112,6 +115,7 @@ export function PlaygroundPage() {
                         >
                           <span className="truncate">{e.sub ? e.sub.name : e.agent.name}</span>
                           {alone && <Badge variant="secondary" className="shrink-0 text-[10px]">{t("playground.canRunAlone")}</Badge>}
+                          {pair && <Badge variant="outline" className="shrink-0 text-[10px]">{t("playground.pairRunnable", { pair: pair.toUpperCase() })}</Badge>}
                         </button>
                       </li>
                     );
