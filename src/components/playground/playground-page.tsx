@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, Play } from "lucide-react";
 import type { PlaygroundAgent, PlaygroundCatalog, PlaygroundRun, PlaygroundStart, PlaygroundSubagent } from "@/domain/playground";
+import { modelRef } from "@/domain/playground-labels";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
@@ -202,11 +203,16 @@ function Detail({ agent, sub }: { agent: PlaygroundAgent; sub?: PlaygroundSubage
   const { t } = useI18n();
   const model = sub?.model ?? (agent.model ? { source: "environment" as const, ...agent.model } : undefined);
   const env = model && "env" in model ? model.env : undefined;
-  const fallback = model && "fallback" in model ? model.fallback : undefined;
+  const fallback = modelRef(model && "fallback" in model ? model.fallback : undefined);
   const files = [sub?.files?.agent ?? (!sub ? agent.files?.agent : undefined), !sub ? agent.files?.core : undefined, ...(sub?.files?.instructions ?? []), ...(sub?.files?.skills ?? [])].filter(
     (x): x is string => !!x,
   );
   const tools = sub ? sub.tools : agent.tools;
+  const variantModel = (value: unknown) => {
+    const ref = modelRef(value);
+    if (!ref) return "—";
+    return ref.reasoning ? `${ref.id} · ${t("playground.reasoning", { effort: ref.reasoning })}` : ref.id;
+  };
   return (
     <Card title={sub ? `${agent.name} › ${sub.name}` : agent.name}>
       <dl className="grid gap-3 text-sm sm:grid-cols-[10rem_1fr]" data-testid="playground-detail">
@@ -227,8 +233,7 @@ function Detail({ agent, sub }: { agent: PlaygroundAgent; sub?: PlaygroundSubage
           {env?.length ? <div className="text-xs text-muted-foreground">{t("playground.envSetting", { names: env.join(", ") })}</div> : null}
           {agent.variants?.map((v) => (
             <div key={v.index} className="text-xs text-muted-foreground">
-              {(v.workflows ?? []).join(", ") || `#${v.index}`}: {v.model?.id ?? "—"}
-              {v.model?.reasoning && <span> · {t("playground.reasoning", { effort: v.model.reasoning })}</span>}
+              {(v.workflows ?? []).join(", ") || `#${v.index}`}: {variantModel(v.model)}
             </div>
           ))}
           {!fallback && !env?.length && !agent.variants?.length && "—"}
