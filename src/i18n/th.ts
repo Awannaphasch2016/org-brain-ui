@@ -268,6 +268,7 @@ export const th: Dictionary = {
     notAvailableHint: "Org Brain ยังไม่เปิดให้บริการสนามทดลอง จะแสดงที่นี่เมื่อพร้อม",
     catalog: "Phase agent และ subagent",
     canRunAlone: "รันเดี่ยวได้",
+    pairRunnable: "รันคู่ {pair} ได้",
     does: "หน้าที่",
     model: "โมเดล",
     reasoning: "การให้เหตุผล {effort}",
