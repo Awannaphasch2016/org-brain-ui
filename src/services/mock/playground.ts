@@ -49,6 +49,7 @@ export function mockPlaygroundCatalog(): PlaygroundCatalog {
         kind: "phase-agent",
         step: "srs",
         model: { env: ["SPECIFICATION_AGENT_MODEL"], fallback: { id: "deepseek/deepseek-v3", reasoning: "medium" } },
+        variants: [{ index: 0, workflows: ["iso"], model: { id: "deepseek/deepseek-v3", reasoning: "high" } }, { index: 1, model: null }],
         files: { agent: "agents/specification/agent.ts", core: "agents/specification/core.md" },
         tools: ["ask_question", "write_document", "run_unit"],
         subagents: [
