@@ -14,12 +14,23 @@ export interface AccountKey {
   expiresAt: string | null;
   revokedAt: string | null;
   status: AccountKeyStatus;
+  /** Set once the key was rolled over (CD-076): the id of its replacement. It keeps working for 24 hours. */
+  replacedBy?: string | null;
 }
 
 /** Lowercase letters, digits and dashes, starting with a letter (Org Brain refuses anything else). */
 export const KEY_NAME = /^[a-z][a-z0-9-]*$/;
 export const MAX_ACTIVE_KEYS = 20;
 export const MAX_EXPIRY_DAYS = 365;
+/** A live key this close to its expiry is marked "Expires soon", with Roll over suggested. */
+export const EXPIRES_SOON_DAYS = 7;
+
+/** Roll over is offered for a live key that hasn't been replaced yet. */
+export const canRoll = (k: AccountKey) => k.status === "active" && !k.replacedBy;
+
+/** A live, unreplaced key that expires within EXPIRES_SOON_DAYS. */
+export const expiresSoon = (k: AccountKey, now = Date.now()) =>
+  canRoll(k) && !!k.expiresAt && Date.parse(k.expiresAt) - now <= EXPIRES_SOON_DAYS * 86_400_000;
 
 export const isKeyName = (name: string) => KEY_NAME.test(name) && name.length <= 64;
 

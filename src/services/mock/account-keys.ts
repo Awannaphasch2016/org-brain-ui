@@ -4,6 +4,7 @@ import { ServiceError } from "../errors";
 /** MOCK: account keys in memory, refused the way Org Brain refuses them (#226). */
 const keys: AccountKey[] = [
   { id: "key_demo_1", name: "zoe", createdAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), expiresAt: null, revokedAt: null, status: "active" },
+  { id: "key_demo_2", name: "ivy", createdAt: new Date(Date.now() - 85 * 86_400_000).toISOString(), expiresAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), revokedAt: null, status: "active" },
   { id: "key_demo_0", name: "hugo", createdAt: new Date(Date.now() - 20 * 86_400_000).toISOString(), expiresAt: null, revokedAt: new Date(Date.now() - 10 * 86_400_000).toISOString(), status: "revoked" },
 ];
 
@@ -33,4 +34,18 @@ export function mockRevokeKey(id: string): AccountKey {
   if (i < 0 || fresh(keys[i]).status !== "active") throw new ServiceError("not_found", "There is no such active key on your account.");
   keys[i] = { ...keys[i], status: "revoked", revokedAt: new Date().toISOString() };
   return keys[i];
+}
+
+export function mockRollKey(id: string): { key: AccountKey; replaces: string; secret: string } {
+  const i = keys.findIndex((k) => k.id === id);
+  if (i < 0 || fresh(keys[i]).status !== "active" || keys[i].replacedBy)
+    throw new ServiceError("not_found", "There is no such active key on your account to roll over. Make a new key with the same name instead.");
+  const old = keys[i];
+  const now = Date.now();
+  const life = old.expiresAt ? Date.parse(old.expiresAt) - Date.parse(old.createdAt) : null;
+  const key: AccountKey = { id: `key_${now}`, name: old.name, createdAt: new Date(now).toISOString(), expiresAt: life === null ? null : new Date(now + life).toISOString(), revokedAt: null, status: "active", replacedBy: null };
+  const grace = now + 24 * 3600_000;
+  keys[i] = { ...old, replacedBy: key.id, expiresAt: new Date(old.expiresAt ? Math.min(Date.parse(old.expiresAt), grace) : grace).toISOString() };
+  keys.push(key);
+  return { key, replaces: old.id, secret: `obk_mock_${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}` };
 }

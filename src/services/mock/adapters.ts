@@ -12,7 +12,7 @@ import { judgeMockGoal, mockGoals } from "./goals";
 import { mockDecisions } from "./decisions";
 import { mockPlaygroundCatalog, mockPlaygroundRuns, mockPlaygroundStart } from "./playground";
 import { mockSpend } from "./spend";
-import { mockCreateKey, mockListKeys, mockRevokeKey } from "./account-keys";
+import { mockCreateKey, mockListKeys, mockRevokeKey, mockRollKey } from "./account-keys";
 import {
   STAGE_KEYS,
   type AgentRun,
@@ -790,6 +790,7 @@ export function createMockServices(): WeWebPlusServices {
       list: async () => latency(mockListKeys()),
       create: async (input) => latency(mockCreateKey(input)),
       revoke: async (keyId) => latency(mockRevokeKey(keyId)),
+      roll: async (keyId) => latency(mockRollKey(keyId)),
     },
 
     playground: {
