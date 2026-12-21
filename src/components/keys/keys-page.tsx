@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { KeyRound, Loader2, Plus } from "lucide-react";
-import { dopplerName, endOfBangkokDay, expiryRange, isKeyName, type AccountKey } from "@/domain/account-keys";
+import { canRoll, dopplerName, endOfBangkokDay, expiresSoon, expiryRange, isKeyName, type AccountKey } from "@/domain/account-keys";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
@@ -47,6 +47,7 @@ export function KeysPage() {
   const [showOld, setShowOld] = useState(false);
   const [made, setMade] = useState<{ name: string; secret: string } | null>(null);
   const [revoking, setRevoking] = useState<AccountKey | null>(null);
+  const [rolling, setRolling] = useState<AccountKey | null>(null);
   const [busy, setBusy] = useState(false);
 
   const keys = data ?? [];
@@ -64,6 +65,22 @@ export function KeysPage() {
       await reload();
     } catch (err) {
       toast.error(refusal(t, err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function roll(key: AccountKey) {
+    setBusy(true);
+    try {
+      const { key: next, secret } = await services.accountKeys.roll(key.id);
+      setRolling(null);
+      setMade({ name: next.name, secret });
+      await reload();
+    } catch (err) {
+      setRolling(null);
+      toast.error(refusal(t, err));
+      await reload();
     } finally {
       setBusy(false);
     }
@@ -117,16 +134,33 @@ export function KeysPage() {
                         <td className="px-3 py-2 text-muted-foreground">{formatDateTime(k.createdAt)}</td>
                         <td className="px-3 py-2 text-muted-foreground">{k.expiresAt ? formatDateTime(k.expiresAt) : t("keys.never")}</td>
                         <td className="px-3 py-2">
-                          <Badge variant={k.status === "active" ? "secondary" : "outline"} className={k.status === "active" ? "" : "text-muted-foreground"}>
-                            {t(`keys.state.${k.status}`)}
-                          </Badge>
-                        </td>
-                        <td className="px-3 py-2 text-right">
-                          {k.status === "active" && (
-                            <Button variant="outline" size="sm" className="text-destructive" onClick={() => setRevoking(k)}>
-                              {t("keys.revoke")}
-                            </Button>
+                          {k.status === "active" && k.replacedBy ? (
+                            <span className="text-muted-foreground" data-testid="key-replaced">
+                              {t("keys.replaced", { at: k.expiresAt ? formatDateTime(k.expiresAt) : "" })}
+                            </span>
+                          ) : expiresSoon(k) ? (
+                            <Badge variant="outline" className="border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300" data-testid="key-expires-soon">
+                              {t("keys.expiresSoon")}
+                            </Badge>
+                          ) : (
+                            <Badge variant={k.status === "active" ? "secondary" : "outline"} className={k.status === "active" ? "" : "text-muted-foreground"}>
+                              {t(`keys.state.${k.status}`)}
+                            </Badge>
                           )}
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="flex justify-end gap-2">
+                            {canRoll(k) && (
+                              <Button variant={expiresSoon(k) ? "default" : "outline"} size="sm" onClick={() => setRolling(k)}>
+                                {t("keys.roll")}
+                              </Button>
+                            )}
+                            {k.status === "active" && (
+                              <Button variant="outline" size="sm" className="text-destructive" onClick={() => setRevoking(k)}>
+                                {t("keys.revoke")}
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -163,6 +197,28 @@ export function KeysPage() {
           onClosed={() => setMade(null)}
         />
       )}
+
+      <AlertDialog open={!!rolling} onOpenChange={(o) => !o && !busy && setRolling(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("keys.rollTitle", { name: rolling?.name ?? "" })}</AlertDialogTitle>
+            <AlertDialogDescription>{t("keys.rollBody")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy}
+              onClick={(e) => {
+                e.preventDefault();
+                if (rolling) void roll(rolling);
+              }}
+            >
+              {busy && <Loader2 className="animate-spin" aria-hidden />}
+              {t("keys.roll")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!revoking} onOpenChange={(o) => !o && !busy && setRevoking(null)}>
         <AlertDialogContent>

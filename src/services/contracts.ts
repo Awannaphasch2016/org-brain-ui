@@ -146,6 +146,8 @@ export interface AccountKeyService {
   /** The secret is in this answer only. */
   create(input: { name: string; expiresAt?: string }): Promise<{ key: AccountKey; secret: string }>;
   revoke(keyId: string): Promise<AccountKey>;
+  /** CD-076: a new key with the same name; the old one works 24 more hours. The secret is in this answer only. */
+  roll(keyId: string): Promise<{ key: AccountKey; replaces: string; secret: string }>;
 }
 
 export interface InvitationService {

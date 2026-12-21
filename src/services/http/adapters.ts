@@ -951,6 +951,7 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
       list: async () => (await call<{ keys: AccountKey[] }>("GET", "/web/me/keys")).keys,
       create: (input) => call<{ key: AccountKey; secret: string }>("POST", "/web/me/keys", input),
       revoke: async (keyId) => (await call<{ key: AccountKey }>("POST", `/web/me/keys/${enc(keyId)}/revoke`)).key,
+      roll: (keyId) => call<{ key: AccountKey; replaces: string; secret: string }>("POST", `/web/me/keys/${enc(keyId)}/roll`),
     },
     playground: {
       // Org Brain PR #650 (Ivy, org-brain-ui #209): platform owners only.
