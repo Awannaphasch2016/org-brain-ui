@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Bot, Check, ClipboardCheck, KeyRound, Loader2, Plus, TriangleAlert, X } from "lucide-react";
+import { Bot, KeyRound, Loader2, Plus, TriangleAlert, X } from "lucide-react";
 import {
   DELEGATE_ACTIONS,
   NEW_PROJECT_ACTIONS,
@@ -28,7 +28,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,6 +41,7 @@ import {
 import { cn } from "@/lib/utils";
 import { everyWhileVisible } from "@/lib/visible-interval";
 import { PausedBanner, StopSwitchCard } from "@/components/delegates/stop-switch";
+import { SecretKeyDialog } from "@/components/keys/secret-key-dialog";
 
 /** How often the page reads the agents again, so a delegate agent's new decisions appear (#129). */
 const REFRESH_MS = 30_000;
@@ -145,7 +145,7 @@ export function DelegatesPage() {
           </>
         )}
       </div>
-      {key && <KeyPanel agentName={key.agentName} secret={key.key} onClosed={() => setKey(null)} />}
+      {key && <SecretKeyDialog title={t("delegates.keyTitle", { name: key.agentName })} hint={t("delegates.keyHint")} label={t("delegates.keyLabel")} secret={key.key} testId="delegate-key" onClosed={() => setKey(null)} />}
     </main>
   );
 }
@@ -219,60 +219,6 @@ function Refusal({ text }: { text: string }) {
       <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
       <span>{text}</span>
     </p>
-  );
-}
-
-/**
- * The key, shown exactly once (#129). It lives only in this panel's state: never stored,
- * logged or shown again. The panel closes only once the person confirms they saved it.
- */
-function KeyPanel({ agentName, secret, onClosed }: { agentName: string; secret: string; onClosed: () => void }) {
-  const { t } = useI18n();
-  const id = useId();
-  const [saved, setSaved] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [warn, setWarn] = useState(false);
-  const tryClose = () => (saved ? onClosed() : setWarn(true));
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && tryClose()}>
-      <DialogContent showCloseButton={false} className="sm:max-w-lg" data-testid="delegate-key-panel">
-        <DialogHeader>
-          <DialogTitle>{t("delegates.keyTitle", { name: agentName })}</DialogTitle>
-          <DialogDescription>{t("delegates.keyHint")}</DialogDescription>
-        </DialogHeader>
-        <div className="flex gap-2">
-          <Input readOnly value={secret} aria-label={t("delegates.keyLabel")} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} data-testid="delegate-key" />
-          <Button
-            type="button"
-            variant="outline"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(secret);
-                setCopied(true);
-              } catch {
-                toast.error(t("delegates.copyFailed"));
-              }
-            }}
-          >
-            {copied ? <Check aria-hidden /> : <ClipboardCheck aria-hidden />}
-            {copied ? t("delegates.copied") : t("delegates.copy")}
-          </Button>
-        </div>
-        <div className="flex items-start gap-2">
-          <Checkbox id={`${id}-saved`} checked={saved} onCheckedChange={(v) => (setSaved(v === true), setWarn(false))} data-testid="delegate-key-saved" />
-          <Label htmlFor={`${id}-saved`} className="leading-snug font-normal">
-            {t("delegates.keySaved")}
-          </Label>
-        </div>
-        {warn && <Refusal text={t("delegates.keyWarn")} />}
-        <DialogFooter>
-          <Button onClick={tryClose} disabled={!saved} data-testid="delegate-key-done">
-            {t("delegates.keyDone")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignOutButton, useUser } from "@clerk/nextjs";
-import { Bot, ChartColumn, Target, Check, FileText, FolderKanban, FlaskConical, Globe, Home, Inbox, LogOut, Menu, Scale, SlidersHorizontal, UserCog, Users, Wallet } from "lucide-react";
+import { Bot, ChartColumn, Target, Check, FileText, FolderKanban, FlaskConical, Globe, Home, Inbox, KeyRound, LogOut, Menu, Scale, SlidersHorizontal, UserCog, Users, Wallet } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useServices } from "@/services/provider";
 import { useLive } from "@/hooks/use-live";
@@ -187,6 +187,12 @@ export function TopBar() {
                 {t("nav.signedInAs", { name: signedInUser.primaryEmailAddress?.emailAddress ?? signedInUser.id })}
               </DropdownMenuLabel>
             )}
+            <DropdownMenuItem asChild>
+              <Link href="/account/keys" data-testid="nav-keys">
+                <KeyRound aria-hidden />
+                {t("nav.keys")}
+              </Link>
+            </DropdownMenuItem>
             <SignOutButton>
               <DropdownMenuItem>
                 <LogOut aria-hidden />

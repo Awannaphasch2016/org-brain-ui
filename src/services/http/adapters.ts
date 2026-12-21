@@ -7,6 +7,7 @@
  * components never import this file directly; select it with
  * NEXT_PUBLIC_WEWEBPLUS_ADAPTER=http.
  */
+import type { AccountKey } from "@/domain/account-keys";
 import type {
   AgentRun,
   AgentRunStatus,
@@ -944,6 +945,12 @@ export function createHttpServices(baseUrl: string): WeWebPlusServices {
           capabilities: view.capabilities ?? [],
         };
       },
+    },
+    // Org Brain PR #723 (CD-073, #226): the signed-in person's account keys.
+    accountKeys: {
+      list: async () => (await call<{ keys: AccountKey[] }>("GET", "/web/me/keys")).keys,
+      create: (input) => call<{ key: AccountKey; secret: string }>("POST", "/web/me/keys", input),
+      revoke: async (keyId) => (await call<{ key: AccountKey }>("POST", `/web/me/keys/${enc(keyId)}/revoke`)).key,
     },
     playground: {
       // Org Brain PR #650 (Ivy, org-brain-ui #209): platform owners only.

@@ -11,6 +11,7 @@
  * unavailable. Subscriptions return an unsubscribe function.
  */
 import type { PlaygroundBudget, PlaygroundCatalog, PlaygroundRun, PlaygroundStart } from "@/domain/playground";
+import type { AccountKey } from "@/domain/account-keys";
 import type {
   AgentRun,
   AttentionItem,
@@ -136,6 +137,15 @@ export interface PlaygroundService {
   catalog(): Promise<PlaygroundCatalog>;
   runs(ids?: string[]): Promise<{ runs: PlaygroundRun[]; budget: PlaygroundBudget }>;
   start(body: PlaygroundStart): Promise<{ run: PlaygroundRun; budget: PlaygroundBudget }>;
+}
+
+/** Account keys (#226, Org Brain CD-073): the signed-in person's own keys for the `ob` command line. */
+export interface AccountKeyService {
+  /** Newest first; never a secret. */
+  list(): Promise<AccountKey[]>;
+  /** The secret is in this answer only. */
+  create(input: { name: string; expiresAt?: string }): Promise<{ key: AccountKey; secret: string }>;
+  revoke(keyId: string): Promise<AccountKey>;
 }
 
 export interface InvitationService {
@@ -419,6 +429,7 @@ export interface WeWebPlusServices {
   invitations: InvitationService;
   orgMembers: OrganizationMemberService;
   playground: PlaygroundService;
+  accountKeys: AccountKeyService;
   stages: StageService;
   conversation: ConversationService;
   questions: QuestionService;
