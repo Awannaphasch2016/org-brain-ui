@@ -12,6 +12,7 @@ import { judgeMockGoal, mockGoals } from "./goals";
 import { mockDecisions } from "./decisions";
 import { mockPlaygroundCatalog, mockPlaygroundRuns, mockPlaygroundStart } from "./playground";
 import { mockSpend } from "./spend";
+import { mockCreateKey, mockListKeys, mockRevokeKey } from "./account-keys";
 import {
   STAGE_KEYS,
   type AgentRun,
@@ -783,6 +784,12 @@ export function createMockServices(): WeWebPlusServices {
         const m = p.members.find((x) => x.userId === me(db))!;
         return latency({ projectId: pid, userId: me(db), roleId: m.roleId, capabilities: capabilities(db, pid) }, 0);
       },
+    },
+
+    accountKeys: {
+      list: async () => latency(mockListKeys()),
+      create: async (input) => latency(mockCreateKey(input)),
+      revoke: async (keyId) => latency(mockRevokeKey(keyId)),
     },
 
     playground: {

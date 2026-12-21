@@ -1,0 +1,36 @@
+import { MAX_ACTIVE_KEYS, MAX_EXPIRY_DAYS, isKeyName, type AccountKey } from "@/domain/account-keys";
+import { ServiceError } from "../errors";
+
+/** MOCK: account keys in memory, refused the way Org Brain refuses them (#226). */
+const keys: AccountKey[] = [
+  { id: "key_demo_1", name: "zoe", createdAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), expiresAt: null, revokedAt: null, status: "active" },
+  { id: "key_demo_0", name: "hugo", createdAt: new Date(Date.now() - 20 * 86_400_000).toISOString(), expiresAt: null, revokedAt: new Date(Date.now() - 10 * 86_400_000).toISOString(), status: "revoked" },
+];
+
+const fresh = (k: AccountKey): AccountKey =>
+  k.status === "active" && k.expiresAt && Date.parse(k.expiresAt) <= Date.now() ? { ...k, status: "expired" } : k;
+
+export function mockListKeys(): AccountKey[] {
+  return keys.map(fresh).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function mockCreateKey({ name, expiresAt }: { name: string; expiresAt?: string }): { key: AccountKey; secret: string } {
+  if (!isKeyName(name)) throw new ServiceError("validation", "Name the key for the platform agent that will use it: lowercase letters, digits and dashes, such as zoe.");
+  if (expiresAt !== undefined) {
+    const at = Date.parse(expiresAt);
+    if (Number.isNaN(at)) throw new ServiceError("validation", "The expiry is not a date.");
+    if (at <= Date.now()) throw new ServiceError("validation", "The expiry is in the past.");
+    if (at - Date.now() > MAX_EXPIRY_DAYS * 86_400_000) throw new ServiceError("validation", "The expiry is more than 365 days away.");
+  }
+  if (mockListKeys().filter((k) => k.status === "active").length >= MAX_ACTIVE_KEYS) throw new ServiceError("conflict", "You have 20 active keys. Revoke one you no longer use first.");
+  const key: AccountKey = { id: `key_${Date.now()}`, name, createdAt: new Date().toISOString(), expiresAt: expiresAt ?? null, revokedAt: null, status: "active" };
+  keys.push(key);
+  return { key, secret: `obk_mock_${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}` };
+}
+
+export function mockRevokeKey(id: string): AccountKey {
+  const i = keys.findIndex((k) => k.id === id);
+  if (i < 0 || fresh(keys[i]).status !== "active") throw new ServiceError("not_found", "There is no such active key on your account.");
+  keys[i] = { ...keys[i], status: "revoked", revokedAt: new Date().toISOString() };
+  return keys[i];
+}
