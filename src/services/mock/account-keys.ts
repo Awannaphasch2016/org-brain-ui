@@ -8,6 +8,10 @@ const keys: AccountKey[] = [
   { id: "key_demo_0", name: "hugo", createdAt: new Date(Date.now() - 20 * 86_400_000).toISOString(), expiresAt: null, revokedAt: new Date(Date.now() - 10 * 86_400_000).toISOString(), status: "revoked" },
 ];
 
+// Two keys made in the same millisecond must not share an id, or revoke and roll over would hit the wrong one.
+let made = 0;
+const nextId = () => `key_${Date.now()}_${++made}`;
+
 const fresh = (k: AccountKey): AccountKey =>
   k.status === "active" && k.expiresAt && Date.parse(k.expiresAt) <= Date.now() ? { ...k, status: "expired" } : k;
 
@@ -24,7 +28,7 @@ export function mockCreateKey({ name, expiresAt }: { name: string; expiresAt?: s
     if (at - Date.now() > MAX_EXPIRY_DAYS * 86_400_000) throw new ServiceError("validation", "The expiry is more than 365 days away.");
   }
   if (mockListKeys().filter((k) => k.status === "active").length >= MAX_ACTIVE_KEYS) throw new ServiceError("conflict", "You have 20 active keys. Revoke one you no longer use first.");
-  const key: AccountKey = { id: `key_${Date.now()}`, name, createdAt: new Date().toISOString(), expiresAt: expiresAt ?? null, revokedAt: null, status: "active" };
+  const key: AccountKey = { id: nextId(), name, createdAt: new Date().toISOString(), expiresAt: expiresAt ?? null, revokedAt: null, status: "active" };
   keys.push(key);
   return { key, secret: `obk_mock_${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}` };
 }
@@ -43,7 +47,7 @@ export function mockRollKey(id: string): { key: AccountKey; replaces: string; se
   const old = keys[i];
   const now = Date.now();
   const life = old.expiresAt ? Date.parse(old.expiresAt) - Date.parse(old.createdAt) : null;
-  const key: AccountKey = { id: `key_${now}`, name: old.name, createdAt: new Date(now).toISOString(), expiresAt: life === null ? null : new Date(now + life).toISOString(), revokedAt: null, status: "active", replacedBy: null };
+  const key: AccountKey = { id: nextId(), name: old.name, createdAt: new Date(now).toISOString(), expiresAt: life === null ? null : new Date(now + life).toISOString(), revokedAt: null, status: "active", replacedBy: null };
   const grace = now + 24 * 3600_000;
   keys[i] = { ...old, replacedBy: key.id, expiresAt: new Date(old.expiresAt ? Math.min(Date.parse(old.expiresAt), grace) : grace).toISOString() };
   keys.push(key);
